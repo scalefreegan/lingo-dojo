@@ -549,6 +549,9 @@ function loadUnit(abs, report) {
     body,
     // Rendered at the very end of the assembled prompt (docs/CONTENT.md).
     closing: closingText(fm.closing, abs, report),
+    // Played instead of the body when the scenario is a drill: the same
+    // instruction without the scene, the character or the helper.
+    drill: drillText(fm.drill, abs, report),
     // Valid entries only; unknown targets are checked once every unit is
     // loaded (checkUnitRefs).
     conflicts: refList(fm.conflicts, "conflicts", abs, report, ["unit", "slot", "tag"]),
@@ -605,6 +608,17 @@ function closingText(v, abs, report) {
     return "";
   }
   report(abs, "warning", "closing must be text; ignored");
+  return "";
+}
+
+/** `drill:` (docs/CONTENT.md): the unit's text for a drill scenario, or ""
+ *  when it has none (the body is played, and frame-drill.md says how to
+ *  read a scene in it). Unlike `closing` it may hold {{phrase_review}}: it
+ *  stands in for the body, and the review check reads what is played. */
+function drillText(v, abs, report) {
+  if (v == null) return "";
+  if (typeof v === "string") return cleanBody(v.replace(/\r\n?/g, "\n"));
+  report(abs, "warning", "drill must be text; ignored");
   return "";
 }
 
