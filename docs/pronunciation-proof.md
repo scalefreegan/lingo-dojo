@@ -319,8 +319,9 @@ Everything above is synthesized speech. Real recordings are the next step: `npm 
 4. For each word: press **Listen** to hear it, press **Record** (or the space bar), say it, press **Stop** (or space again). The page plays your clip back.
 5. Press **Keep** (or Enter) if it is what you meant to say, or **Redo** (space) to try again. If you doubt you said it right, tick **Not sure I said it right** before keeping: that is useful, not a failure.
 6. Part 1 is 31 words and phrases said as shown. Part 2 is 12 words said in the *wrong* tone on purpose, each with a model to copy; the page explains it when you get there.
-7. Stop whenever you like (**Stop for now**, or just close the tab). Every kept clip is already saved; next time, pick your name on the first screen and it carries on where you stopped.
-8. When you have some clips, press Ctrl-C in the terminal and run `npm run pron:proof`. It prints how the scorer did for each speaker and writes the detail to `data/pronunciation-proof/recordings/report.md`.
+7. To help test the scorer in a room that echoes (a bathroom, a kitchen, a stairwell), go back to the start, give that room a short name under **Where are you?**, and record the list again there. Each room keeps its own progress; leave the field empty in your usual room. The recordings report then has a **By room** table.
+8. Stop whenever you like (**Stop for now**, or just close the tab). Every kept clip is already saved; next time, pick your name on the first screen and it carries on where you stopped.
+9. When you have some clips, press Ctrl-C in the terminal and run `npm run pron:proof`. It prints how the scorer did for each speaker and writes the detail to `data/pronunciation-proof/recordings/report.md`.
 
 After each kept clip the page shows a "test readout": what the scorer made of it. It is there to show the thing working and is not a grade; it is often unsure and sometimes wrong, which is what these recordings are for.
 
@@ -335,10 +336,11 @@ A label records what the speaker was **aiming for**, not what came out. A beginn
 `data/pronunciation-proof/recordings/labels.tsv` (with `LINGO_PROOF_DIR` set, its `recordings/` folder): one recording per line, tab-separated; the recorder writes it, and it can be written by hand:
 
 ```
-# file<TAB>text<TAB>said<TAB>speaker<TAB>group<TAB>unsure<TAB>processing
+# file<TAB>text<TAB>said<TAB>speaker<TAB>group<TAB>unsure<TAB>processing<TAB>room
 nihao-1.wav	你好
 rec-20261118-153012-ab12cd34.wav	妈	ma2	sam	adult		raw
 rec-20261118-153140-0f3e9a71.wav	我是学生		sam	adult	unsure	raw
+rec-20261129-201500-1a2b3c4d.wav	妈	ma2	sam	adult		raw	bathroom
 ```
 
 - `file`: WAV, M4A, MP3 or WebM in that folder; anything that isn't 16 kHz mono WAV is converted with ffmpeg (or macOS's afconvert) into `recordings/.wav16k/`. The recorder's files are already the right format.
@@ -348,6 +350,7 @@ rec-20261118-153140-0f3e9a71.wav	我是学生		sam	adult	unsure	raw
 - `group`: `adult` or `child` (optional).
 - `unsure`: `unsure` when the speaker ticked "not sure I said it right" (optional).
 - `processing`: `raw` when the microphone was recorded with the browser's echo cancellation, noise suppression and automatic gain off (what the recorder does now), `processed` with them on. A line without it is read as `processed`: the first recordings were made that way. When the labels hold both, the recordings report has each speaker once per setting, so a few prompts recorded again are a direct comparison.
+- `room`: where it was recorded, a short name in lower case (optional; empty is the speaker's usual room, which is every clip from before the column existed, and the recorder writes no column for it). When the labels hold more than one room, the recordings report has each speaker once per room: the clips from rooms that echo are what the echo check (bead ld-ne0.10) is to be set on.
 
 A syllable whose `said` tone is one the text accepts counts as said as shown (a flag on it is a false alarm); any other counts as wrong on purpose (a flag is a catch). Nothing is uploaded: the local scorer runs on this machine.
 

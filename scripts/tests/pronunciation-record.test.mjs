@@ -13,7 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { after, before, describe, it } from "node:test";
 import { encodeWav } from "../pronunciation.mjs";
 import {
-  LABELS_HEADER, MAX_UPLOAD_BYTES, PAGE_FUNCTIONS, PHRASES, SINGLES, azureSendable, buildPrompts, checkWav, cleanSpeaker, doneKeys, findSpeaker, formatLabel, isRecordingName, keyAction, newFileName, parseLabels,
+  LABELS_HEADER, MAX_UPLOAD_BYTES, PAGE_FUNCTIONS, PHRASES, SINGLES, azureSendable, buildPrompts, checkWav, cleanRoom, cleanSpeaker, doneKeys, findSpeaker, formatLabel, isRecordingName, keyAction, newFileName, parseLabels,
   processingOf, promptKey, readout, recordingsReport, saidTones, speakerTable, speakerTally,
 } from "../pronunciation-recordings.mjs";
 import { createRecorder, loopbackHost, trackedByGit } from "../pronunciation-record.mjs";
@@ -98,20 +98,37 @@ describe("the prompt list", () => {
 describe("labels.tsv", () => {
   it("writes a row and reads it back", () => {
     const rows = [
-      { file: "rec-20261118-153012-ab12cd34.wav", text: "妈", said: "ma2", speaker: "Sam", group: "adult", unsure: false, processing: "raw" },
-      { file: "rec-20261118-153140-0f3e9a71.wav", text: "我是学生", said: "", speaker: "小明", group: "child", unsure: true, processing: "processed" },
+      { file: "rec-20261118-153012-ab12cd34.wav", text: "妈", said: "ma2", speaker: "Sam", group: "adult", unsure: false, processing: "raw", room: "" },
+      { file: "rec-20261118-153140-0f3e9a71.wav", text: "我是学生", said: "", speaker: "小明", group: "child", unsure: true, processing: "processed", room: "bathroom" },
     ];
     const tsv = [LABELS_HEADER, ...rows.map(formatLabel), ""].join("\n");
     assert.deepEqual(parseLabels(tsv), { rows, problems: [] });
+    // The usual room adds no column: its lines are as before rooms.
+    assert.equal(formatLabel(rows[0]).split("\t").length, 7);
+    assert.equal(formatLabel(rows[1]).split("\t").at(-1), "bathroom");
+  });
+
+  it("names a room in lower case, safe for a cell, empty for the usual one", () => {
+    assert.equal(cleanRoom("  Big\tBathroom!\n"), "big bathroom");
+    assert.equal(cleanRoom(""), "");
+    assert.equal(cleanRoom(null), "");
+    assert.equal([...cleanRoom("x".repeat(40))].length, 24);
+    assert.equal(parseLabels("a.wav\t妈\t\tsam\tadult\t\traw\tKitchen").rows[0].room, "kitchen");
+    // keep() checks the stored room by reading it back: cleaning twice
+    // must give what cleaning once did, and a round trip the same again.
+    for (const x of ["Bath Room", " a\tb\nc ", "café", "Ünïcödé-room_2", "x".repeat(40), "(usual room)", "\u0928\u093f", "\t\n"]) {
+      assert.equal(cleanRoom(cleanRoom(x)), cleanRoom(x));
+      assert.equal(parseLabels(formatLabel({ file: "a.wav", text: "妈", room: x })).rows[0].room, cleanRoom(x));
+    }
   });
 
   it("reads the hand-written format from before the recorder", () => {
     const { rows, problems } = parseLabels("# file\ttext\tsaid\tspeaker\r\nnihao-1.wav\t你好\n\nma-wrong.wav\t妈\tma3\nx.m4a\t我是学生\two3 shi4 xue2 sheng2\tsam\n");
     assert.deepEqual(problems, []);
     assert.deepEqual(rows, [
-      { file: "nihao-1.wav", text: "你好", said: "", speaker: "speaker", group: "", unsure: false, processing: "processed" },
-      { file: "ma-wrong.wav", text: "妈", said: "ma3", speaker: "speaker", group: "", unsure: false, processing: "processed" },
-      { file: "x.m4a", text: "我是学生", said: "wo3 shi4 xue2 sheng2", speaker: "sam", group: "", unsure: false, processing: "processed" },
+      { file: "nihao-1.wav", text: "你好", said: "", speaker: "speaker", group: "", unsure: false, processing: "processed", room: "" },
+      { file: "ma-wrong.wav", text: "妈", said: "ma3", speaker: "speaker", group: "", unsure: false, processing: "processed", room: "" },
+      { file: "x.m4a", text: "我是学生", said: "wo3 shi4 xue2 sheng2", speaker: "sam", group: "", unsure: false, processing: "processed", room: "" },
     ]);
     // The recorder's first files had six columns and no `processing`:
     // those clips were recorded with the browser's processing on.
@@ -132,7 +149,7 @@ describe("labels.tsv", () => {
     const line = formatLabel({ file: "a.wav", text: "妈", said: "", speaker: "sam\tadult\nb.wav\t马", group: "pirate", unsure: 1 });
     assert.equal(line.split("\n").length, 1);
     assert.equal(line.split("\t").length, 7);
-    assert.deepEqual(parseLabels(line).rows, [{ file: "a.wav", text: "妈", said: "", speaker: "sam adult b.wav 马", group: "", unsure: true, processing: "processed" }]);
+    assert.deepEqual(parseLabels(line).rows, [{ file: "a.wav", text: "妈", said: "", speaker: "sam adult b.wav 马", group: "", unsure: true, processing: "processed", room: "" }]);
   });
 
   it("derives what a speaker has done from the rows alone", () => {
@@ -142,6 +159,13 @@ describe("labels.tsv", () => {
     assert.ok(done.has(promptKey({ text: "妈", said: "ma2" })));
     assert.ok(!done.has(promptKey({ text: "马", said: "" })));
     assert.equal(doneKeys(rows, "nobody").size, 0);
+  });
+
+  it("starts a speaker's list again in a new room", () => {
+    const { rows } = parseLabels(["a.wav\t妈\t\tsam", "b.wav\t马\t\tsam\t\t\tprocessed\tbathroom"].join("\n"));
+    assert.deepEqual([...doneKeys(rows, "sam")], [promptKey({ text: "妈" })]);
+    assert.deepEqual([...doneKeys(rows, "sam", "Bathroom")], [promptKey({ text: "马" })]);
+    assert.equal(doneKeys(rows, "sam", "kitchen").size, 0);
   });
 
   it("knows a speaker under any capitals, with the group first given", () => {
@@ -238,7 +262,7 @@ describe("the readout and the per-speaker tally", () => {
 });
 
 describe("the recordings report", () => {
-  const m = (speaker, unsure, wrong, verdict, processing = "processed") => ({ speaker, group: "adult", unsure, wrong, verdict, processing });
+  const m = (speaker, unsure, wrong, verdict, processing = "processed", room = "") => ({ speaker, group: "adult", unsure, wrong, verdict, processing, room });
   const marks = [
     m("sam", false, false, "ok"), m("sam", false, false, "ok"), m("sam", false, false, "off"), m("sam", false, false, "unsure"),
     m("sam", false, true, "off"), m("sam", false, true, "unsure"),
@@ -270,6 +294,23 @@ describe("the recordings report", () => {
       assert.ok(text.includes("| sam, raw | adult | 1 of 1 (100%) | 0 of 1 (0%) | 0 of 1 (0%) | none recorded | none recorded |"));
     }
     assert.ok(rep.markdown.includes("## By recording setting"));
+    assert.ok(!rep.markdown.includes("## By room"));
+  });
+
+  it("splits each speaker by room once a second room exists", () => {
+    const rooms = [...marks, m("sam", false, true, "ok", "processed", "bathroom"), m("sam", false, false, "ok", "processed", "bathroom")];
+    const rep = recordingsReport({ clips: 10, marks: rooms, date: "2026-11-29" });
+    for (const text of [rep.markdown, rep.console]) {
+      assert.ok(text.includes("| Speaker, room |"));
+      assert.ok(text.includes("| sam, bathroom | adult | 0 of 1 (0%) | 0 of 1 (0%) | 0 of 1 (0%) | none recorded | none recorded |"));
+      assert.ok(text.includes("| sam, (usual room) | adult | 1 of 2 (50%) | 1 of 4 (25%) | 1 of 4 (25%) | 0 of 1 (0%) | 0 of 1 (0%) |"));
+    }
+    assert.ok(rep.markdown.includes("## By room"));
+    assert.ok(!rep.markdown.includes("## By recording setting"));
+    // A room someone typed as "usual room" is not counted with the usual one.
+    const typed = recordingsReport({ clips: 9, marks: [...marks, m("sam", false, false, "ok", "processed", cleanRoom("Usual room"))], date: "2026-11-29" });
+    assert.ok(typed.markdown.includes("| sam, usual room | adult |"));
+    assert.ok(typed.markdown.includes("| sam, (usual room) | adult |"));
   });
 });
 
@@ -499,7 +540,7 @@ describe("the recorder's HTTP handler", () => {
     const first = recorder.prompts[0];
     assert.equal(first.text, "妈");
     const before = await call({ url: "/api/progress?speaker=%20Sam%20" });
-    assert.deepEqual(before.json, { speaker: "Sam", existing: null, done: [] });
+    assert.deepEqual(before.json, { speaker: "Sam", existing: null, room: "", done: [] });
 
     const res = await keep({ prompt: first.id, speaker: "Sam", group: "adult" }, wav(220, 222));
     assert.equal(res.status, 200);
@@ -524,7 +565,7 @@ describe("the recorder's HTTP handler", () => {
     const { rows, problems } = parseLabels(fs.readFileSync(path.join(dir, "labels.tsv"), "utf8"));
     assert.deepEqual(problems, []);
     assert.equal(rows.length, 2);
-    assert.deepEqual({ ...rows[1], file: "" }, { file: "", text: "妈", said: "ma2", speaker: "kim child x wav 马", group: "child", unsure: true, processing: "raw" });
+    assert.deepEqual({ ...rows[1], file: "" }, { file: "", text: "妈", said: "ma2", speaker: "kim child x wav 马", group: "child", unsure: true, processing: "raw", room: "" });
     assert.ok(isRecordingName(rows[1].file));
     // Everything written is in the recordings folder, under generated names.
     assert.deepEqual(files().filter((f) => f !== "labels.tsv").every(isRecordingName), true);
@@ -534,6 +575,28 @@ describe("the recorder's HTTP handler", () => {
     assert.deepEqual(speakers.json.speakers, [{ name: "Sam", group: "adult", done: 1 }, { name: "kim child x wav 马", group: "child", done: 1 }]);
     const again = await call({ url: `/api/progress?speaker=${encodeURIComponent("Sam")}` });
     assert.deepEqual(again.json.done, [promptKey(first)]);
+
+    // The same prompt in a room that echoes: its own row, its own progress.
+    const elsewhere = await call({ url: "/api/progress?speaker=Sam&room=%20Bath%09Room%20" });
+    assert.deepEqual({ room: elsewhere.json.room, done: elsewhere.json.done }, { room: "bath room", done: [] });
+    const third = await keep({ prompt: first.id, speaker: "Sam", group: "adult", room: "Bath Room" }, wav(220, 222));
+    assert.equal(third.status, 200);
+    assert.deepEqual(third.json.done, [promptKey(first)]);
+    const last = parseLabels(fs.readFileSync(path.join(dir, "labels.tsv"), "utf8")).rows.at(-1);
+    assert.equal(last.room, "bath room");
+    assert.ok(fs.readFileSync(path.join(dir, "labels.tsv"), "utf8").trimEnd().endsWith("\traw\tbath room"));
+    // The list of people counts the room asked about.
+    const inBath = await call({ url: "/api/speakers?room=BATH%20ROOM" });
+    assert.equal(inBath.json.room, "bath room");
+    assert.deepEqual(inBath.json.speakers.find((x) => x.name === "Sam"), { name: "Sam", group: "adult", done: 1 });
+    assert.equal(inBath.json.speakers.find((x) => x.name !== "Sam").done, 0);
+    assert.equal((await call({ url: "/api/speakers?room=kitchen" })).json.speakers.find((x) => x.name === "Sam").done, 0);
+
+    // A room that cleans to nothing is the usual room: no eighth column.
+    const blank = await keep({ prompt: recorder.prompts[1].id, speaker: "Sam", group: "adult", room: "\t\n " }, wav(220, 222));
+    assert.equal(blank.status, 200);
+    const lastLine = fs.readFileSync(path.join(dir, "labels.tsv"), "utf8").trimEnd().split("\n").at(-1);
+    assert.equal(lastLine.split("\t").length, 7);
   });
 
   it("saves a clip the scorer can't read", async () => {
@@ -561,7 +624,7 @@ describe("the recorder's HTTP handler", () => {
     assert.equal((await keep({ ...q, prompt: "r01", processing: undefined })).status, 409);
     assert.equal((await keep({ ...q, prompt: "r01", processing: "studio" })).status, 409);
     assert.equal(files().length, count);
-    assert.deepEqual((await call({ url: "/api/progress?speaker=Kay" })).json, { speaker: "Kay", existing: null, done: [] });
+    assert.deepEqual((await call({ url: "/api/progress?speaker=Kay" })).json, { speaker: "Kay", existing: null, room: "", done: [] });
   });
 
   it("a name already recorded is that person under any capitals, in the group first given", async () => {
