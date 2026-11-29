@@ -98,7 +98,8 @@ turn's lines and read by the bank, Practice, the character card and the
 tone check; never spoken.
 First steps drills (docs/CONTENT.md §Drills; no migration): a scenario with
 `format: drill` is the narrator alone drilling words, played under
-`frame-drill.md` with the schema's `scene_only` slots skipped, rounds as its
+`frame-drill.md` with the schema's `scene_only` slots skipped, a unit's
+`drill:` text played instead of its body (every default unit has one; ld-3zt), rounds as its
 beats in `sessionPlan`, only the narrator tag in the voice prompt (others
 voiced as the narrator), and left out of a random pool that has any scene;
 the `First steps` collections and the adult `Pre-A1` level (opt-in) go with it.

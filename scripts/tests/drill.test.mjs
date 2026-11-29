@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { assemble } from "../assemble.mjs";
-import { DEFAULT_LEVEL_BY_MODE, LEVELS_BY_MODE, isDrill, loadContent } from "../content.mjs";
+import { DEFAULT_LEVEL_BY_MODE, LEVELS_BY_MODE, REPO_ROOT, isDrill, loadContent } from "../content.mjs";
 import { budgetSplit, sessionPlan } from "../plan.mjs";
 import { parseCast, parseVoiceReply, planDirective, speakersFor, voiceSlots, voiceSystemPrompt } from "../voice.mjs";
 import { randomPool } from "../../web/shared/scenes.ts";
@@ -256,4 +256,64 @@ test("a unit's closing renders last under the drill frame, and a scene_only unit
   assert.match(markdown, /^You are the narrator of a drill/m, "the drill frame");
   assert.match(markdown, /## Final rules\n\n[^\n]+\n\n### Closing intro\n\nOnly [^\n]+ for [^\n]+\.\n$/);
   assert.ok(!markdown.includes("Warm-up rule."), "a scene-only slot's closing goes with its unit");
+});
+
+/* ------------------------- a unit's `drill` text ------------------------- */
+
+/** The drill library with correct-gently and debrief-top-three given drill
+ *  texts: the first a plain one, the second a frame around the review. */
+function drillTextLibrary() {
+  const root = drillLibrary();
+  write(root, "units/correct-gently.md", "---\nid: correct-gently\nslot: corrections\ntitle: Gentle corrections\nsummary: s\ndrill: |\n  Model the word once, slowly, and invite one more try.\n---\nFinish the beat, then have the character carry on in the scene.\n");
+  write(root, "units/debrief-top-three.md", "---\nid: debrief-top-three\nslot: debrief\ntitle: Top three\nsummary: s\ndrill: |\n  Ask again for these words:\n\n  {{phrase_review}}\n---\nWhen the scene ends, give three corrections.\n");
+  return root;
+}
+
+test("loader: a unit's drill text is read and trimmed, '' without one, and a non-text one warns", () => {
+  const root = drillTextLibrary();
+  write(root, "units/bad-drill.md", "---\nid: bad-drill\nslot: debrief\ntitle: Bad\nsummary: s\ndrill: [not, text]\n---\nBody.\n");
+  const c = loadContent(root);
+  const by = Object.fromEntries(c.units.map((u) => [u.id, u]));
+  assert.equal(by["correct-gently"].drill, "Model the word once, slowly, and invite one more try.");
+  assert.equal(by["debrief-top-three"].drill, "Ask again for these words:\n\n{{phrase_review}}");
+  assert.equal(by["intro-native"].drill, "");
+  assert.equal(by["bad-drill"].drill, "");
+  assert.deepEqual(c.problems.filter((p) => p.file.endsWith("bad-drill.md")).map((p) => [p.level, p.message]), [["warning", "drill must be text; ignored"]]);
+});
+
+test("assemble: a drill plays a unit's drill text instead of its body; a scene plays the body", () => {
+  const c = loadContent(drillTextLibrary());
+  const review = { review: [{ text: "hola", meaning: "hello" }] };
+  const inDrill = assemble(c, pack("hello-drill"), review).markdown;
+  assert.ok(inDrill.includes("Model the word once, slowly, and invite one more try."));
+  assert.ok(!inDrill.includes("have the character carry on"));
+  assert.ok(inDrill.includes("Ask again for these words:") && inDrill.includes("hola"));
+  const inScene = assemble(c, pack("market"), review).markdown;
+  assert.ok(inScene.includes("have the character carry on in the scene"));
+  assert.ok(!inScene.includes("Model the word once"));
+  assert.ok(inScene.includes("When the scene ends, give three corrections."));
+});
+
+test("assemble: with nothing to review, a drill text that frames the review drops out, as a body would", () => {
+  const c = loadContent(drillTextLibrary());
+  const inDrill = assemble(c, pack("hello-drill")).markdown;
+  assert.ok(!inDrill.includes("Ask again for these words"));
+  assert.ok(!inDrill.includes("## Debrief"));
+  // The scene's body has no review in it, so the same unit stays there.
+  assert.ok(assemble(c, pack("market")).markdown.includes("When the scene ends, give three corrections."));
+});
+
+test("the library: every unit a drill plays by default has a drill text, and no drill text names a scene's parts", () => {
+  for (const root of [path.join(REPO_ROOT, "content"), path.join(REPO_ROOT, "content", "kids")]) {
+    const c = loadContent(root);
+    const sceneOnly = new Set(c.schema.slots.filter((s) => s.scene_only).map((s) => s.id));
+    for (const u of c.units.filter((x) => x.default && !sceneOnly.has(x.slot))) {
+      assert.ok(u.drill, `${root}: default unit ${u.id} plays in every drill and needs a drill text`);
+    }
+    for (const u of c.units.filter((x) => x.drill)) {
+      // "no scene", "no helper": saying there is none is the point; naming one as present is not.
+      const named = u.drill.replace(/\b(no|not a|there is no)\s+(\w+\s+)?(scene|character|helper|story)\b/gi, "").match(/\b(scenes?|characters?|in character|helper|story)\b/i);
+      assert.equal(named, null, `${u.id}'s drill text mentions "${named?.[0]}"`);
+    }
+  }
 });

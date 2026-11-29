@@ -197,7 +197,10 @@ export function assemble(content, rawPack, options = "adult") {
     // without a word, a required one's absence too: every pack keeps them
     // (Customize's defaults), so a warning would fire on every drill.
     if (drill && slot.scene_only) continue;
-    let chosen = picked.filter((id) => unitsById.get(id).slot === slot.id).map((id) => unitsById.get(id));
+    // In a drill a unit with a `drill` text plays that instead of its body
+    // (the same rule without the scene); from here on `body` is what plays.
+    let chosen = picked.filter((id) => unitsById.get(id).slot === slot.id).map((id) => unitsById.get(id))
+      .map((u) => (drill && u.drill ? { ...u, body: u.drill } : u));
     // Nothing to review: a unit that is only a frame around the review list
     // has nothing to say, so it goes, and its slot with it when empty (an
     // optional slot; a required one would show its placeholder line).

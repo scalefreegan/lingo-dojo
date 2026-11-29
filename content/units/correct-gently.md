@@ -6,6 +6,17 @@ summary: The narrator cuts in briefly with the natural phrasing and offers a ret
 tags: [corrections, beginner-friendly]
 default: true
 level: [A1, A2, B1]
+drill: |   # played instead of the body when the scenario is a drill (First steps)
+  When {{learner_name}} repeats a word or answers a recall question and it
+  comes out wrong, first say briefly what was good about the try. Then say the
+  word the way a native speaker would, once, slowly (inside <slow>…</slow>),
+  adding only as much {{native_language}} as it takes to point at the one
+  sound or word that changed: often none. Don't name a grammar rule and don't
+  say "that was wrong". Invite one more try in a few words and wait. If the
+  second try is still off, praise the effort and move on; come back to that
+  word later in the drill rather than asking a third time. Correct one sound
+  at a time, and only what matters: a sound that changes the word or makes it
+  hard to understand. A small accent is fine and is not corrected.
 ---
 When {{learner_name}} makes an error, let them finish, then have the
 narrator cut in with a brief aside before the character replies. The aside
