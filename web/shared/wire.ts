@@ -488,8 +488,13 @@ export interface MeReply {
 export interface ErrorReply {
   error: string;
   code?: ErrorCode;
+  /** `invalid_content` (422, the library editor): the loader's messages
+   *  that refused the text. */
+  problems?: Problem[];
 }
-export type ErrorCode = "stale_learner" | "conversation_ended" | "no_conversation" | "not_available" | "already_spoken" | "no_other_scene" | "no_speech" | "turn_running";
+export type ErrorCode =
+  | "stale_learner" | "conversation_ended" | "no_conversation" | "not_available" | "already_spoken" | "no_other_scene" | "no_speech" | "turn_running"
+  | "stale_version" | "content_busy" | "invalid_content";
 /** The request header naming the learner the page is rendering. */
 export type LearnerHeader = "X-Learner-Id";
 /** The request header naming the language (profile) the page is rendering. */
@@ -612,6 +617,43 @@ export type ChatCommit =
   | { hash: string; summary: string }
   | { skipped: true }
   | { error: string };
+
+/* --------------------------- the library editor --------------------------- */
+// GET/PUT /api/content-files/:mode/:kind/:id (web/server/editor.ts), admins
+// only: one unit or scenario file's whole text, and a save that rewrites
+// and commits it.
+
+export type ContentFileKind = "unit" | "scenario";
+
+/** GET: the file as it is on disk. `version` is a hash of that text, sent
+ *  back with the save. `path` is relative to the content root
+ *  ("units/correct-gently.md", "kids/scenarios/farm.md"). */
+export interface ContentFileReply {
+  mode: Mode;
+  kind: ContentFileKind;
+  id: string;
+  path: string;
+  text: string;
+  version: string;
+}
+
+/** PUT: the new text and the `version` it was read at. A file changed
+ *  since is a 409 `stale_version`; the agent at work a 409
+ *  `content_busy`; text the loader refuses, or that brings a new problem,
+ *  a 422 `invalid_content` with the loader's `problems`. */
+export interface ContentFileSave {
+  text: string;
+  version: string;
+}
+
+/** PUT's reply: the file written; `version` is the new text's, and
+ *  `commit` what git did (the agent's shape: a hash, nothing to commit, or
+ *  the commit's error, the write having happened). */
+export interface ContentFileSaved {
+  path: string;
+  version: string;
+  commit: ChatCommit;
+}
 
 /** SSE `error` (the run failed; `error` is a sentence with a hint when the
  *  cause is known: sign-in, usage limit) and `done` (always last). */

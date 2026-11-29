@@ -530,6 +530,24 @@ same ids within their tree (`2026-10-20-first-german-adventure` in kids mode is
 learner; a kids learner's saved packs are its own, like an adult's. Kids scenario
 categories: Animals · Numbers & colors · Food · Bedtime · Adventure.
 
+## Editing in the app: the library editor
+
+Besides a text editor and the content agent, an admin edits a unit or scenario
+in the app (ld-6ai): **Edit** on a unit in Customize, on a scene card in
+Scene, or beside a file's loader problem (where a file that doesn't load is
+fixed) opens the file's whole text, frontmatter and body, in either library
+(`GET`/`PUT /api/content-files/<adult|kids>/<unit|scenario>/<id>`,
+`web/server/editor.ts`, admins only). A save names the version it was read
+at (409 if the file changed since), is refused while the agent is at work
+and the agent while a save is (one install-wide lock,
+`web/server/contentLock.ts`), and is checked by this contract's loader over
+the whole library first: a file that doesn't load, an `id` that isn't the
+filename stem (no renames), or any problem the library didn't already have
+is a 422 with the loader's messages, nothing written. Then the file is
+replaced atomically and committed alone as `editor: <path>` (the path
+under `content/`, no names), so a save is one `git revert` away like an
+agent turn. Existing files only: no create, delete or rename.
+
 ## `content/frame.md` — the fixed preamble
 
 Plain markdown (no frontmatter) placed at the top of every export. It establishes

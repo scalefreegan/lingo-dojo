@@ -566,6 +566,17 @@ docs/DATA.md §Mandarin readings):
   name their own reader role (`LINGO_READER_ROLE`, `pg-scratch.mjs`
   `readerRoleFor`) and drop it; never create or grant to `lingo_reader` from a
   branch.
+- The library editor (ld-6ai, docs/CONTENT.md §Editing in the app): an admin
+  edits one existing unit or scenario file's whole text in the app (Edit in
+  Customize, on a Scene card, beside a loader problem; `FileEditor.tsx`),
+  either library (`/api/content-files/<mode>/<kind>/<id>`, `auth: "admin"`,
+  `web/server/editor.ts`). The path comes only from mode, kind and an `ID_RE`
+  id under `modeRoot(mode)`; a save names its read version (409
+  `stale_version`), never runs beside an agent turn (one lock,
+  `contentLock.ts`: 409 `content_busy` either way), must load and add no
+  loader problem (`loadContent`'s `replace`; else 422 with the messages),
+  is written atomically and committed alone as `editor: <path>`
+  (`commitEdit`). No create, delete or rename.
 - Voice practice (Go tab) is a push-to-talk loop: `/api/voice/*` in
   `web/server/voice.ts`, pure helpers in `scripts/voice.mjs`; see `docs/VOICE.md`.
   Provider keys live only in the gitignored repo-root `.env.local` and never

@@ -6,6 +6,7 @@ import {
 } from "./auth.ts";
 import { handleChat, handleSettings } from "./chat.ts";
 import { handleConversations } from "./conversations.ts";
+import { handleContentFiles } from "./editor.ts";
 import { handleHiddenScenes } from "./hidden.ts";
 import { handlePrefs } from "./prefs.ts";
 import { handleReadings, handleReadingsAdmin, handleSharedReadings } from "./readings.ts";
@@ -214,6 +215,10 @@ function mountRoutes(middlewares: ViteDevServer["middlewares"]): void {
   // its model setting: it writes the shared library, so admins only.
   middlewares.use("/api/chat", wrap(handleChat, { auth: "admin" }));
   middlewares.use("/api/settings", wrap(handleSettings, { auth: "admin" }));
+  // The library editor (editor.ts): one unit or scenario file's text, and a
+  // save that rewrites and commits it like the agent's turns, never while
+  // one runs. The shared library again: admins only.
+  middlewares.use("/api/content-files", wrap(handleContentFiles, { auth: "admin" }));
   // Voice practice (voice.ts). A turn, a cast and the character card's
   // cached sounds are for the learner;
   // adding a Voice Library voice changes the owner's ElevenLabs account,

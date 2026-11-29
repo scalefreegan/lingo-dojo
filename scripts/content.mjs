@@ -240,8 +240,14 @@ function strList(v) {
  * are not part of the library any more (saved packs live in the database):
  * loadPackFiles reads them, for the import and the export CLI, so the
  * running app never parses them or reports their problems.
+ *
+ * `replace` ({ abs, text }) loads the library as if the unit or scenario file
+ * at `abs` held `text`: the in-app editor (web/server/editor.ts) checks a
+ * save with the loader's own rules, against the whole library, before
+ * anything is written.
  */
-export function loadContent(root = contentRoot()) {
+export function loadContent(root = contentRoot(), { replace = null } = {}) {
+  const read = (abs) => (replace && path.resolve(abs) === path.resolve(replace.abs) ? { text: replace.text } : readText(abs));
   const problems = [];
   const report = (abs, level, message) => problems.push({ file: displayPath(abs), level, message });
 
@@ -278,7 +284,7 @@ export function loadContent(root = contentRoot()) {
   const units = [];
   const unitsDir = path.join(root, "units");
   for (const name of listDir(unitsDir, ".md")) {
-    const unit = loadUnit(path.join(unitsDir, name), report);
+    const unit = loadUnit(path.join(unitsDir, name), report, read);
     if (!unit) continue;
     if (!slotIds.has(unit.slot)) {
       report(unit.path, "warning", `slot "${unit.slot}" is not in schema.yaml; the unit is shown as unslotted and never assembled`);
@@ -290,7 +296,7 @@ export function loadContent(root = contentRoot()) {
   const scenarios = [];
   const scenariosDir = path.join(root, "scenarios");
   for (const name of listDir(scenariosDir, ".md")) {
-    const scenario = loadScenario(path.join(scenariosDir, name), report);
+    const scenario = loadScenario(path.join(scenariosDir, name), report, read);
     if (scenario) scenarios.push(scenario);
   }
 
@@ -518,10 +524,10 @@ function loadLanguages(abs, report) {
 /** Shared by units and scenarios: read, split, check required keys and that
  *  `id` matches the filename (packs refer to units by id, so a mismatch would
  *  leave the file unreachable under the name a person sees on disk). */
-function loadMarkdownEntry(abs, required, report) {
-  const read = readText(abs);
-  if (read.error) return void report(abs, "error", read.error);
-  const parsed = parseFrontmatter(read.text);
+function loadMarkdownEntry(abs, required, report, read = readText) {
+  const got = read(abs);
+  if (got.error) return void report(abs, "error", got.error);
+  const parsed = parseFrontmatter(got.text);
   if (parsed.error) return void report(abs, "error", parsed.error);
   const fm = parsed.data;
   const missing = required.filter((k) => !isStr(fm[k]));
@@ -531,8 +537,8 @@ function loadMarkdownEntry(abs, required, report) {
   return { fm, body: parsed.body };
 }
 
-function loadUnit(abs, report) {
-  const entry = loadMarkdownEntry(abs, ["id", "slot", "title", "summary"], report);
+function loadUnit(abs, report, read = readText) {
+  const entry = loadMarkdownEntry(abs, ["id", "slot", "title", "summary"], report, read);
   if (!entry) return null;
   const { fm, body } = entry;
   // Unknown keys are preserved (the spread) and ignored — the contract lets
@@ -622,8 +628,8 @@ function drillText(v, abs, report) {
   return "";
 }
 
-function loadScenario(abs, report) {
-  const entry = loadMarkdownEntry(abs, ["id", "title", "summary"], report);
+function loadScenario(abs, report, read = readText) {
+  const entry = loadMarkdownEntry(abs, ["id", "title", "summary"], report, read);
   if (!entry) return null;
   const { fm, body } = entry;
   const roles = {};

@@ -4,8 +4,9 @@ import { promisify } from "node:util";
 import { REPO_ROOT, contentRoot } from "../../scripts/content.mjs";
 import type { ChatCommit } from "../shared/wire.ts";
 
-// Auto-commit of content/ after an agent turn, so each change the agent makes
-// to the library is one `git log` entry and one `git revert` away (saved packs
+// Auto-commit of content/ after an agent turn or an editor save (editor.ts),
+// so each change to the library is one `git log` entry and one `git revert`
+// away (saved packs
 // are database rows with their own revisions, docs/DATA.md §Packs). Only
 // content/ is ever staged: the rest of the working tree may be dirty with the
 // user's own work and must stay that way. Never a push.
@@ -79,5 +80,13 @@ async function commitDir(prefix: string, summary: string, dir: string, root: str
 /** After an agent turn: `agent: <last line of the reply>`, staging content/. */
 export function commitContent(reply: string, { repoRoot = gitRoot(), contentDir = contentRoot() } = {}): Promise<ChatCommit> {
   return commitDir("agent", commitSubject(reply), contentDir, repoRoot);
+}
+
+/** After an editor save (editor.ts): `editor: <path under the content
+ *  root>`, staging that one file only, so another file the user is editing
+ *  by hand stays out of the commit. The subject is the path alone: content/
+ *  is a public repo, and who saved it is no business of its log. */
+export function commitEdit(rel: string, abs: string, { repoRoot = gitRoot() } = {}): Promise<ChatCommit> {
+  return commitDir("editor", rel, abs, repoRoot);
 }
 

@@ -15,6 +15,7 @@
  * them. */
 
 import type {
+  ContentFileKind, ContentFileReply, ContentFileSave, ContentFileSaved, Problem,
   AssembleResult, ChatCommit, ChatDone, ChatError, ChatHeartbeat, ChatHistoryReply, ChatReply, ChatRequest, ChatStart,
   ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, MeReply, Mode,
   DeletedPacksReply, PackDeleteReply, PackInput, PackRestoreReply, PackRevisionsReply, PickLanguageRequest, PickLearnerRequest,
@@ -32,11 +33,14 @@ import type { MyReadingsReply, WaitingWordsReply, ReadingSaveReply, ReadingSaveR
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: ErrorCode;
-  constructor(message: string, status: number, code?: ErrorCode) {
+  /** The loader's messages on a 422 `invalid_content` (the library editor). */
+  readonly problems?: Problem[];
+  constructor(message: string, status: number, code?: ErrorCode, problems?: Problem[]) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     if (code) this.code = code;
+    if (problems) this.problems = problems;
   }
 }
 
@@ -149,7 +153,8 @@ export async function req<T>(url: string, init?: RequestInit, got?: Response): P
     const reply = body && typeof body === "object" ? (body as Partial<ErrorReply>) : null;
     if (res.status === 409 && reply?.code === STALE_LEARNER) window.dispatchEvent(new Event(STALE_LEARNER_EVENT));
     const err = reply?.error;
-    throw new ApiError(typeof err === "string" ? err : text.slice(0, 200) || `${res.status} ${res.statusText}`, res.status, reply?.code);
+    const problems = Array.isArray(reply?.problems) ? reply.problems : undefined;
+    throw new ApiError(typeof err === "string" ? err : text.slice(0, 200) || `${res.status} ${res.statusText}`, res.status, reply?.code, problems);
   }
   return body as T;
 }
@@ -326,6 +331,22 @@ export function archiveLanguage(learnerId: string, languageId: string): Promise<
 /** GET /api/content — re-read from disk on every call. */
 export function getContent(mode: Mode): Promise<ContentReply> {
   return req<ContentReply>(inMode("/api/content", mode));
+}
+
+/** The library editor (admins): one unit or scenario file's whole text,
+ *  of either library. */
+const contentFileUrl = (mode: Mode, kind: ContentFileKind, id: string) =>
+  `/api/content-files/${encodeURIComponent(mode)}/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`;
+
+export function getContentFile(mode: Mode, kind: ContentFileKind, id: string): Promise<ContentFileReply> {
+  return req<ContentFileReply>(contentFileUrl(mode, kind, id));
+}
+
+/** Rewrite and commit it: 409 `stale_version` (changed since read) or
+ *  `content_busy` (the agent at work), 422 `invalid_content` with the
+ *  loader's `problems`. */
+export function saveContentFile(mode: Mode, kind: ContentFileKind, id: string, body: ContentFileSave): Promise<ContentFileSaved> {
+  return req<ContentFileSaved>(contentFileUrl(mode, kind, id), json(body, "PUT"));
 }
 
 /** PUT /api/profile — merges the picker keys into the active learner and its active language. */

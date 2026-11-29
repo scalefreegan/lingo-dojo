@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ContentReply, HiddenScene, Scenario } from "../types";
 import { draftPool, draftPoolMessage, foreignLanguage, fold, sessionValues, togglePoolCollection, type Draft } from "../draft";
 import { collectionKey, isHiddenScene, missingCollections, randomPool, scenesWord, visibleScenes, type HiddenKind, type HiddenSet } from "../../shared/scenes.ts";
 import { keepPref, readPref } from "../prefs";
 import { Button, Chevron, TrashGlyph, inputClass } from "./ui";
+import { EditFile } from "../viewer";
 
 /** Chip order (the adult library's categories); any other category a
  *  scenario uses, the kids library's included, follows alphabetically. */
@@ -84,6 +85,8 @@ export default function SceneTab({
   const random = draft.scenarioMode === "random";
   const library = draft.scenarioMode === "library";
   const { scenarios: libraryScenes } = content;
+  // An admin's Edit on each card (the library editor); null for anyone else.
+  const edit = useContext(EditFile);
   // What the tab lists: the library without this language's hidden scenes,
   // the selected one kept. Search, chips, folders and counts all start here.
   const scenarios = useMemo(() => visibleScenes(libraryScenes, hidden, library ? draft.scenario : null), [libraryScenes, hidden, library, draft.scenario]);
@@ -357,6 +360,7 @@ export default function SceneTab({
                           hidden={isHidden}
                           onClick={() => pick(s.id)}
                           onHide={isHidden && !own ? undefined : () => void toggleHidden("scenario", s.id, !own, s.title)}
+                          onEdit={edit ? () => edit("scenario", s.id) : undefined}
                         />
                       );
                     })}
@@ -459,6 +463,7 @@ function ScenarioCard({
   hidden = false,
   onClick,
   onHide,
+  onEdit,
 }: {
   title: string;
   summary: string;
@@ -472,6 +477,8 @@ function ScenarioCard({
   /** Hide it, or (hidden) restore it; absent for a scene hidden through
    *  its folder, which the folder's Restore brings back. */
   onHide?: () => void;
+  /** Open its file in the library editor: an admin's only. */
+  onEdit?: () => void;
 }) {
   // The hide action sits beside the card's own button (a button can't hold
   // another), in its top corner. With a mouse or trackpad (`pointer-fine`)
@@ -518,7 +525,28 @@ function ScenarioCard({
         {hidden ? <RestoreGlyph /> : <TrashGlyph />}
       </button>
     )}
+    {onEdit && (
+      <button
+        type="button"
+        aria-label={`Edit ${title}`}
+        title="Edit this scene's file"
+        onClick={onEdit}
+        data-testid="edit-scene"
+        className="absolute right-1.5 bottom-1.5 flex size-8 items-center justify-center rounded-md text-fg-3 transition-opacity hover:bg-raised hover:text-fg focus-visible:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/card:opacity-100 pointer-fine:group-focus-within/card:opacity-100"
+      >
+        <PencilGlyph />
+      </button>
+    )}
     </div>
+  );
+}
+
+/** A pencil: Edit (an admin's, the library editor). */
+function PencilGlyph() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-4 shrink-0">
+      <path d="M12.5 4.5l3 3M4 16l.8-3.6L13.6 3.6a1.4 1.4 0 0 1 2 0l.8.8a1.4 1.4 0 0 1 0 2L7.6 15.2 4 16z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
