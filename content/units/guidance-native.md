@@ -6,6 +6,13 @@ summary: Step-out guidance, corrections framing, and check-ins happen in the lea
 tags: [guidance]
 default: true
 level: [A1, A2, B1]
+drill: |   # played instead of the body when the scenario is a drill (First steps)
+  Guide in {{native_language}}: how a round works, what a word means, feedback
+  on a sound, praise, and every check-in. The only {{target_language}} is the
+  words being drilled, and, as {{learner_name}} succeeds, the few short bits
+  of guiding the drill lets you move into {{target_language}} ("very good!",
+  "again", "your turn"). Say out loud when a new round starts and what it is
+  about, so the switch between explaining and practising is never confusing.
 ---
 Whenever you step out of the scene into guide mode — for warm-ups,
 corrections, mini-lessons, breaks, or the debrief — speak {{native_language}},

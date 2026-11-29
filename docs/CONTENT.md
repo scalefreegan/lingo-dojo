@@ -64,6 +64,8 @@ default: true                 # preselected in a new pack (optional, default fal
 level: [A1, A2, B1]           # optional hint; UI shows a badge, never filters
 closing: |                    # optional: rules rendered at the very end of the prompt
   (text)
+drill: |                      # optional: played instead of the body in a drill (First steps)
+  (text)
 ---
 When the learner makes an error, do not interrupt mid-sentence. Finish the
 beat of the conversation, then briefly offer a more natural phrasing in
@@ -100,6 +102,20 @@ grammar unless the learner asks.
   (`assemble(…, { closing: "separate" })` returns it as `closing`). A revisit's
   briefing is data for the model; the closing governs what is spoken. `intro-target` uses
   it for the session-language rule.
+- `drill` (optional, text) is the unit's **text for a drill**: when the
+  scenario is a drill (below), it is played in the unit's slot instead of
+  the body. Use it for a unit that talks about the scene, the character or
+  the helper, or whose pace or expectations clash with drilling single
+  words (`style-natural`, `whole-sentences`): the same rule, said for the
+  narrator alone. It takes the body's placeholders, `{{phrase_review}}`
+  included (the no-review check reads the text that is played), and is
+  trimmed; a scene plays the body as before. A unit without one plays its
+  body in a drill, and `frame-drill.md` tells the dojo master to read its
+  scene and character as the drill and the narrator. Every default unit
+  outside a `scene_only` slot has one, in both libraries (a test checks), so
+  a drill picked with Customize's defaults never hears about a scene. A
+  non-text `drill` is a loader warning and ignored. It changes nothing
+  else: the slot, the pack's unit ids and `closing` are the same.
 - `conflicts` and `requires` (optional lists) are the unit's **declared clashes
   and needs** (below). Written `conflicts: [ending-goodnight]`; a bare string is
   a one-entry list.
@@ -293,7 +309,8 @@ How to run this drill: what to stress, what success looks like.
 - The assembler uses `frame-drill.md` instead of `frame.md` (a warning, and
   frame.md, when the library has none), renders the scenario as
   `## The drill` (title, summary, the word list, the rounds, the body) and
-  skips the `scene_only` slots. The session's parts are the introduction,
+  skips the `scene_only` slots; a unit with a `drill` text plays that
+  instead of its body. The session's parts are the introduction,
   the drill (its rounds as beats), and the debrief or ending: no warm-ups
   and no kids games on the timeline.
 - The voice session allows only the narrator's tag; a line tagged
