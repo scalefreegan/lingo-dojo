@@ -54,7 +54,14 @@ declare module "*/scripts/content.mjs" {
   export function isDrill(s: { format?: unknown } | null | undefined): boolean;
   /** Never throws; bad files land in `problems`. The mode and its levels are
    *  the route's to add (content.ts contentReply). */
-  export function loadContent(root?: string): Omit<import("../shared/wire.ts").ContentReply, "mode" | "levels" | "defaultLevel">;
+  export function loadContent(
+    root?: string,
+    opts?: { replace?: { abs: string; text: string } | null },
+  ): Omit<import("../shared/wire.ts").ContentReply, "mode" | "levels" | "defaultLevel">;
+  /** A markdown file's YAML frontmatter and body; never throws. */
+  export function parseFrontmatter(text: string): { data: Record<string, unknown>; body: string } | { error: string };
+  /** `<dir>/<id><ext>`, refusing an id ID_RE rejects or a path outside dir. */
+  export function safeJoin(dir: string, id: string, ext: string): string;
   /** The shared picture pool's translation table (content/picture-words.yaml). */
   export const POOL_WORDS_FILE: string;
   /** content/picture-words.yaml, checked (scripts/picture-pool.mjs readPoolWords). */

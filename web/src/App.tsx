@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiError, assemblePack, createFolder, deleteFolder, deletePack, getContent, getConversation, getVoiceSettings, hideScene, listHiddenScenes, listPacks, movePack, renamePack, savePack, saveProfile, saveVoiceSettings,
   unhideScene, updateLanguage,
 } from "./api";
-import type { AssembleResult, AuthUser, ContentReply, ConversationSummary, HiddenScene, LanguageInfo, LearnerInfo, Mode, Pack, PackInput, PacksReply, Problem, ProfileRequest } from "./types";
+import type { AssembleResult, AuthUser, ContentFileKind, ContentReply, ConversationSummary, HiddenScene, LanguageInfo, LearnerInfo, Mode, Pack, PackInput, PacksReply, Problem, ProfileRequest } from "./types";
 import {
   draftPool, draftPoolMessage, draftToPack, effectiveMinutes, emptyOverrides, minutesWarning, validMinutes, formatSessionLine, joinPackId, languageKey, localTimestamp, newDraft, packId, packToDraft, readDraft, withBackfill,
   sessionValues, splitPackId, type Draft,
@@ -24,7 +24,8 @@ import SharedReadingsView from "./components/SharedReadingsView";
 import AgentDrawer from "./components/AgentDrawer";
 import ScriptProvider from "./components/ScriptProvider";
 import type { PackStatus, SaveOutcome, Tab } from "./components/shared";
-import { IsAdmin } from "./viewer";
+import { EditFile, IsAdmin } from "./viewer";
+import FileEditor from "./components/FileEditor";
 
 /** Debounce for the live preview: long enough to coalesce typing in the
  *  notes box, short enough that a checkbox feels immediate. */
@@ -93,6 +94,9 @@ export default function App({
   const [packStatus, setPackStatus] = useState<PackStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
+  // The unit or scenario open in the library editor (admins; FileEditor).
+  const [editing, setEditing] = useState<{ kind: ContentFileKind; id: string } | null>(null);
+  const editFile = useCallback((kind: ContentFileKind, id: string) => setEditing({ kind, id }), []);
   // Bumped by every content reload so the preview re-assembles against the
   // new library even when the draft itself didn't change.
   const [contentVersion, setContentVersion] = useState(0);
@@ -535,6 +539,7 @@ export default function App({
 
   return (
     <IsAdmin.Provider value={user.isAdmin}>
+    <EditFile.Provider value={user.isAdmin ? editFile : null}>
     <ScriptProvider languageId={language.id} kids={mode === "kids"}>
     <div className="flex min-h-screen flex-col">
       <TopBar
@@ -580,7 +585,7 @@ export default function App({
       )}
 
       {loadError && <p className="bg-err-soft px-4 py-2 text-sm text-err">Could not load content: {loadError}</p>}
-      {ready && ready.problems.length > 0 && <ProblemsStrip problems={ready.problems} />}
+      {ready && ready.problems.length > 0 && <ProblemsStrip problems={ready.problems} root={ready.root} />}
 
       {ready && draft && pack ? (
         <main className="flex-1 p-4 pb-[calc(1rem+var(--dock))]">
@@ -682,15 +687,22 @@ export default function App({
           <AgentDrawer mode={mode} onContentChanged={reloadContent} />
         </div>
       )}
+      {/* The library editor: the page's library, the shown mode's. A save
+          reloads it, as the agent's commits do. */}
+      {user.isAdmin && editing && (
+        <FileEditor key={`${mode}/${editing.kind}/${editing.id}`} mode={mode} kind={editing.kind} id={editing.id} onClose={() => setEditing(null)} onSaved={reloadContent} />
+      )}
     </div>
     </ScriptProvider>
+    </EditFile.Provider>
     </IsAdmin.Provider>
   );
 }
 
 /** Loader problems, collapsed to a count until opened: a broken file the
  *  agent just wrote should be impossible to miss and easy to ignore. */
-function ProblemsStrip({ problems }: { problems: Problem[] }) {
+function ProblemsStrip({ problems, root }: { problems: Problem[]; root: string }) {
+  const edit = useContext(EditFile);
   const errors = problems.filter((p) => p.level === "error").length;
   const warnings = problems.length - errors;
   const tone = errors ? "bg-err-soft text-err" : "bg-warn-soft text-warn";
@@ -702,11 +714,35 @@ function ProblemsStrip({ problems }: { problems: Problem[] }) {
         {problems.map((p) => (
           <li key={`${p.file}:${p.message}`}>
             <span className="font-medium">{p.level}</span> <code className="font-mono text-sm break-all sm:text-xs">{p.file}</code>: {p.message}
+            {edit && editable(p.file, root) && (
+              <>
+                {" "}
+                <button type="button" className="underline" onClick={() => { const f = editable(p.file, root)!; edit(f.kind, f.id); }} data-testid="problem-edit">
+                  Edit
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>
     </details>
   );
+}
+
+/** A problem's file as a unit or scenario of the library shown, for its
+ *  Edit (a file that doesn't load is in no list, so this is where it is
+ *  fixed). Only `<root>/units|scenarios/<id>.md` of this tree: the adult
+ *  root's problems never name kids/ files, and `root` keeps it so. */
+function editable(file: string, root: string): { kind: ContentFileKind; id: string } | null {
+  const norm = (f: string) => f.replace(/\\/g, "/");
+  const f = norm(file);
+  const r = norm(root).replace(/\/+$/, "");
+  // The problem's path is repo-relative, the root absolute: compare tails.
+  const m = /(?:^|\/)(units|scenarios)\/([a-z0-9][a-z0-9-]*)\.md$/.exec(f);
+  if (!m) return null;
+  const dir = f.slice(0, m.index);
+  if (!(r === dir || r.endsWith(`/${dir}`))) return null;
+  return { kind: m[1] === "units" ? "unit" : "scenario", id: m[2] };
 }
 
 /** Which scene a draft plays, as Practice again remembers it. */

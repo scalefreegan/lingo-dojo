@@ -10,6 +10,7 @@ import type {
   ContentReply, Mode, SettingsReply, SettingsRequest,
 } from "../shared/wire.ts";
 import { commitContent } from "./commit.ts";
+import { claimContent, contentWriter, releaseContent } from "./contentLock.ts";
 import { HttpError, methodNotAllowed, openSse, readJsonBody, sendJson, subPath } from "./sse.ts";
 import { appendHistory, clearHistory, getModel, readHistory, setModel } from "./store.ts";
 
@@ -188,10 +189,9 @@ export function historyPrompt(prior: ChatMessage[], message: string): string {
 
 /* -------------------------------- the run -------------------------------- */
 
-// One agent at a time: two runs editing content/ concurrently would race
-// each other's commits. It is one flag for every admin, not one per user,
-// for the same reason: there is one content/.
-let running = false;
+// One agent at a time, and never during an editor save (editor.ts): two
+// writers of content/ at once would race each other's commits. The lock is
+// install-wide (contentLock.ts), since there is one content/.
 
 async function handleChatPost(req: IncomingMessage, res: ServerResponse, ctx: Ctx): Promise<void> {
   const body = await readJsonBody<Partial<ChatRequest>>(req);
@@ -207,8 +207,11 @@ async function handleChatPost(req: IncomingMessage, res: ServerResponse, ctx: Ct
   if (ctx.learner) pageLearner(req, ctx);
   // Checked and set synchronously after the one await above, so two bodies
   // arriving together cannot both pass.
-  if (running) throw new HttpError(409, "the agent is already working on a message; wait for it to finish");
-  running = true;
+  if (!claimContent("agent")) {
+    throw new HttpError(409, contentWriter() === "editor"
+      ? "a library file is being saved in the editor; send the message again in a moment"
+      : "the agent is already working on a message; wait for it to finish");
+  }
 
   const send = openSse(res);
   const now = () => new Date().toISOString();
@@ -264,7 +267,7 @@ async function handleChatPost(req: IncomingMessage, res: ServerResponse, ctx: Ct
     send("error", { error: failureHint(msg) || msg } satisfies ChatError);
     send("done", { ok: false } satisfies ChatDone);
   } finally {
-    running = false;
+    releaseContent("agent");
     clearInterval(heartbeat);
     res.off("close", onClose);
     res.end();
@@ -284,7 +287,7 @@ export async function handleChat(req: IncomingMessage, res: ServerResponse, ctx:
       return sendJson(res, 200, { messages: await readHistory(ctx.user.id), bank: bankAccess(ctx)?.scope ?? null } satisfies ChatHistoryReply);
     }
     if (req.method === "DELETE") {
-      if (running) throw new HttpError(409, "the agent is working; clear the history when it finishes");
+      if (contentWriter() === "agent") throw new HttpError(409, "the agent is working; clear the history when it finishes");
       await clearHistory(ctx.user.id);
       return sendJson(res, 200, { ok: true });
     }

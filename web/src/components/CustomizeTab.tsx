@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { ContentReply, Schema, Slot, Unit } from "../types";
 import { changedSlots, chooseOne, resetUnitsToDefaults, toggleAny, unitsForSlot, unslottedUnits, type Draft } from "../draft";
 import { issuesByUnit, unitIssues } from "../../shared/unit-rules";
 import { Badge, Button, Card, Chevron } from "./ui";
+import { EditFile } from "../viewer";
 
 /* Customize tab: every slot collapsed to one row — title, current choice,
  * a dot when it differs from the defaults — grouped the way
@@ -190,7 +191,10 @@ function SlotRow({
                     <input type="checkbox" className="mt-1" checked={on} onChange={(e) => onChange(toggleAny(draft, u.id, e.target.checked))} />
                   )}
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="text-sm font-medium text-fg">{u.title}</span>
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-medium text-fg">{u.title}</span>
+                      <EditButton kind="unit" id={u.id} title={u.title} />
+                    </span>
                     <span className="text-sm text-fg-2">{u.summary}</span>
                     {on &&
                       (notes.get(u.id) ?? []).map((m) => (
@@ -227,11 +231,14 @@ function UnitText({ unit, extra }: { unit: Unit; extra?: ReactNode }) {
     <span className="flex min-w-0 flex-1 flex-col gap-1">
       <span className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-sm font-medium text-fg">{unit.title}</span>
-        {unit.level.length > 0 && (
-          <Badge tone="accent" title="Suggested level (a hint, not a filter)">
-            {unit.level.join(" · ")}
-          </Badge>
-        )}
+        <span className="flex items-baseline gap-2">
+          {unit.level.length > 0 && (
+            <Badge tone="accent" title="Suggested level (a hint, not a filter)">
+              {unit.level.join(" · ")}
+            </Badge>
+          )}
+          <EditButton kind="unit" id={unit.id} title={unit.title} />
+        </span>
       </span>
       <span className="text-sm text-fg-2">{unit.summary}</span>
       {(unit.tags.length > 0 || extra) && (
@@ -243,5 +250,29 @@ function UnitText({ unit, extra }: { unit: Unit; extra?: ReactNode }) {
         </span>
       )}
     </span>
+  );
+}
+
+/** An admin's Edit for one unit: opens the library editor (App's
+ *  FileEditor) on its file. Nothing for anyone else. Inside a row's
+ *  <label>, so the click must not reach the label and tick the unit. */
+function EditButton({ kind, id, title }: { kind: "unit"; id: string; title: string }) {
+  const edit = useContext(EditFile);
+  if (!edit) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Edit ${title}`}
+      title={`Edit the file units/${id}.md`}
+      className="shrink-0 rounded-md px-1.5 text-sm text-fg-3 hover:bg-raised hover:text-fg sm:text-xs"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        edit(kind, id);
+      }}
+      data-testid="edit-unit"
+    >
+      Edit
+    </button>
   );
 }
