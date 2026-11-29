@@ -155,6 +155,9 @@ async function save(req: IncomingMessage, res: ServerResponse, t: Target): Promi
         problems,
       } satisfies ErrorReply);
     }
+    // The loader runs over the whole library above, which takes a moment: a
+    // hand edit saved meanwhile would be overwritten, so look once more.
+    if (versionOf(fs.readFileSync(t.abs, "utf8")) !== body.version) throw new HttpError(409, STALE, "stale_version");
     writeAtomic(t.abs, text);
     const commit = await commitEdit(t.rel, t.abs);
     if ("error" in commit) console.error(`[lingo-dojo] editor: commit failed: ${commit.error}`);

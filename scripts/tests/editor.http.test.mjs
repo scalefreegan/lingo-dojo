@@ -270,3 +270,48 @@ test("while a save holds the library, the agent refuses a turn", async () => {
   }
   assert.equal(lock.contentWriter(), null);
 });
+
+test("a commit that fails still saves the file, says so, and leaves the library free for the next save", async () => {
+  const c = await login();
+  const { body } = await c.call("GET", url("adult", "unit", "correct-strict"));
+  // A repo root that isn't a git repository: every git call fails.
+  const notRepo = fs.mkdtempSync(path.join(os.tmpdir(), "lingo-editor-norepo-"));
+  const was = process.env.LINGO_REPO_ROOT;
+  process.env.LINGO_REPO_ROOT = notRepo;
+  try {
+    const text = body.text + "\nSaved while git is unavailable.\n";
+    const r = await c.call("PUT", url("adult", "unit", "correct-strict"), { text, version: body.version });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(typeof r.body.commit.error, "string");
+    assert.equal(read("units/correct-strict.md"), text);
+    // The lock was given back: the next save is not content_busy.
+    const next = await c.call("PUT", url("adult", "unit", "correct-strict"), { text: body.text, version: r.body.version });
+    assert.equal(next.status, 200, next.text);
+  } finally {
+    process.env.LINGO_REPO_ROOT = was;
+    fs.rmSync(notRepo, { recursive: true, force: true });
+    git("checkout", "--", "content/units/correct-strict.md");
+  }
+});
+
+test("a save that would break another file is refused, naming that file", async () => {
+  const c = await login();
+  // Another unit names a tag that only correct-strict has.
+  fs.writeFileSync(path.join(content, "units", "tag-buddy.md"), "---\nid: tag-buddy\nslot: corrections\ntitle: Buddy\nsummary: s\nconflicts: [tag:rare-tag]\n---\nBody.\n");
+  const { body: first } = await c.call("GET", url("adult", "unit", "correct-strict"));
+  const tagged = first.text.replace(/^tags: .*$/m, "tags: [corrections, rare-tag]");
+  assert.notEqual(tagged, first.text, "the fixture has a tags line");
+  const ok = await c.call("PUT", url("adult", "unit", "correct-strict"), { text: tagged, version: first.version });
+  assert.equal(ok.status, 200, ok.text);
+  try {
+    // Dropping the tag again would leave tag-buddy's conflicts naming nothing.
+    const r = await c.call("PUT", url("adult", "unit", "correct-strict"), { text: first.text, version: ok.body.version });
+    assert.equal(r.status, 422, r.text);
+    assert.equal(r.body.code, "invalid_content");
+    assert.ok(r.body.problems.some((p) => p.file.endsWith("tag-buddy.md") && /tag:rare-tag/.test(p.message)), JSON.stringify(r.body.problems));
+    assert.equal(read("units/correct-strict.md"), tagged);
+  } finally {
+    fs.rmSync(path.join(content, "units", "tag-buddy.md"));
+    git("reset", "-q", "--hard", "HEAD~1");
+  }
+});

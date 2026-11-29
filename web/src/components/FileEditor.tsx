@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, getContentFile, saveContentFile } from "../api";
+import { keepPage } from "../keepPage";
 import type { ChatCommit, ContentFileKind, ContentFileReply, Mode, Problem } from "../types";
 import { Button } from "./ui";
 
@@ -15,7 +16,7 @@ type Outcome =
   | { kind: "saved"; commit: ChatCommit; path: string }
   | { kind: "invalid"; problems: Problem[] }
   | { kind: "stale" }
-  | { kind: "busy" }
+  | { kind: "busy"; message: string }
   | { kind: "error"; message: string };
 
 export default function FileEditor({
@@ -40,6 +41,19 @@ export default function FileEditor({
   const [saving, setSaving] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const dirty = file != null && text !== file.text;
+
+  // Unsaved edits survive what the page can hold back: Vite's own reload
+  // waits (keepPage), and closing or reloading the tab asks first.
+  useEffect(() => {
+    keepPage("editor", dirty);
+    if (!dirty) return () => keepPage("editor", false);
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => {
+      window.removeEventListener("beforeunload", ask);
+      keepPage("editor", false);
+    };
+  }, [dirty]);
 
   useEffect(() => {
     const d = dialog.current;
@@ -80,7 +94,7 @@ export default function FileEditor({
     } catch (e) {
       if (e instanceof ApiError && e.code === "invalid_content") setOutcome({ kind: "invalid", problems: e.problems ?? [] });
       else if (e instanceof ApiError && e.code === "stale_version") setOutcome({ kind: "stale" });
-      else if (e instanceof ApiError && e.code === "content_busy") setOutcome({ kind: "busy" });
+      else if (e instanceof ApiError && e.code === "content_busy") setOutcome({ kind: "busy", message: e.message });
       else setOutcome({ kind: "error", message: (e as Error).message });
     } finally {
       setSaving(false);
@@ -184,7 +198,9 @@ function OutcomeLine({ outcome, onReload }: { outcome: Outcome; onReload: () => 
           <ul className="mt-1 flex flex-col gap-0.5 pl-4">
             {outcome.problems.map((p, i) => (
               <li key={i} className="list-disc">
-                <span className="font-medium">{p.level}</span>: {p.message}
+                <span className="font-medium">{p.level}</span>
+                {/* A save can cause a problem in another file: say which. */}
+                {p.file ? <span className="text-fg-3"> ({p.file})</span> : null}: {p.message}
               </li>
             ))}
           </ul>
@@ -201,7 +217,8 @@ function OutcomeLine({ outcome, onReload }: { outcome: Outcome; onReload: () => 
         </p>
       );
     case "busy":
-      return <p className="text-warn">The content agent is working on a message. Nothing was saved; your edits are still here, so save again when it finishes.</p>;
+      // The server says who holds the library (the agent, or another save).
+      return <p className="text-warn">Nothing was saved, because {outcome.message}. Your edits are still here.</p>;
     case "error":
       return <p className="text-err">Couldn't save: {outcome.message}</p>;
   }
