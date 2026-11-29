@@ -26,7 +26,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expectedSyllables, parseWav, scoreTones, speakerRange, trackPitch } from "./pronunciation.mjs";
 import {
-  GROUPS, LABELS_HEADER, MAX_UPLOAD_BYTES, MODEL_VOICES, PAGE_FUNCTIONS, PROCESSING, buildPrompts, checkWav, cleanSpeaker, doneKeys, findSpeaker, formatLabel, isRecordingName, newFileName, parseLabels, promptKey, readout,
+  GROUPS, LABELS_HEADER, MAX_UPLOAD_BYTES, MODEL_VOICES, PAGE_FUNCTIONS, PROCESSING, buildPrompts, checkWav, cleanRoom, cleanSpeaker, doneKeys, findSpeaker, formatLabel, isRecordingName, newFileName, parseLabels, promptKey, readout,
 } from "./pronunciation-recordings.mjs";
 import { readCodePoints } from "../web/src/script/zh.ts";
 
@@ -102,10 +102,11 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
     return names.map((name) => ({ name, group: rows.find((r) => same(r, name) && r.group)?.group ?? "", done: [...done(rows, name)].filter((k) => prompts.some((p) => promptKey(p) === k)).length }));
   }
 
-  /** What this person has kept, under any capitals of their name. */
-  function done(rows, name) {
+  /** What this person has kept in this room, under any capitals of their
+   *  name. */
+  function done(rows, name, room = "") {
     const out = new Set();
-    for (const r of rows) if (r.speaker.toLowerCase() === name.toLowerCase()) for (const k of doneKeys(rows, r.speaker)) out.add(k);
+    for (const r of rows) if (r.speaker.toLowerCase() === name.toLowerCase()) for (const k of doneKeys(rows, r.speaker, room)) out.add(k);
     return out;
   }
 
@@ -192,6 +193,7 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
     if (!GROUPS.includes(group)) throw new HttpError(400, "the speaker is an adult or a child");
     const processing = q.get("processing") ?? "";
     if (!PROCESSING.includes(processing)) throw new HttpError(409, "This page is out of date with the recorder. Reload the page and record this one again.");
+    const room = cleanRoom(q.get("room"));
     // A name already in the labels is that person, whatever its capitals,
     // and stays in the group it was first given.
     const who = () => {
@@ -222,7 +224,7 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     const file = newFileName();
     fs.writeFileSync(path.join(dir, file), wav, { flag: "wx", mode: 0o600 });
-    const label = { file, text: prompt.text, said: prompt.said, speaker, group, unsure: q.get("unsure") === "1", processing };
+    const label = { file, text: prompt.text, said: prompt.said, speaker, group, unsure: q.get("unsure") === "1", processing, room };
     let rows;
     let sizeBefore = null;
     try {
@@ -231,7 +233,7 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
       // Saved means the row reads back: nothing is answered on trust.
       rows = readRows();
       const back = rows.find((r) => r.file === file);
-      if (!back || back.text !== label.text || back.said !== label.said || back.speaker !== label.speaker) throw new Error("the new row does not read back");
+      if (!back || back.text !== label.text || back.said !== label.said || back.speaker !== label.speaker || back.room !== room) throw new Error("the new row does not read back");
     } catch (e) {
       // A clip without its label is a file nobody can score: take it away
       // again (it is this request's own file) and say so. And a label
@@ -253,7 +255,7 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
     } catch (e) {
       console.error(`readout failed for ${file}: ${e.message}`);
     }
-    return { saved: true, readout: heard, done: [...done(rows, speaker)] };
+    return { saved: true, readout: heard, done: [...done(rows, speaker, room)] };
   }
 
   const json = (res, status, value) => {
@@ -296,7 +298,8 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
       // carries on as them.
       const rows = readRows();
       const existing = findSpeaker(rows, speaker);
-      return json(res, 200, { speaker: existing?.name ?? speaker, existing, done: [...done(rows, speaker)] });
+      const room = cleanRoom(url.searchParams.get("room"));
+      return json(res, 200, { speaker: existing?.name ?? speaker, existing, room, done: [...done(rows, speaker, room)] });
     }
     const model = url.pathname.match(/^\/model\/([rw]\d{2})$/);
     if (model) {

@@ -107,7 +107,20 @@ export const GROUPS = ["adult", "child"];
  *  column is "processed": the first recordings were made that way, before
  *  the column existed. */
 export const PROCESSING = ["raw", "processed"];
-export const LABELS_HEADER = "# file\ttext\tsaid\tspeaker\tgroup\tunsure\tprocessing";
+export const LABELS_HEADER = "# file\ttext\tsaid\tspeaker\tgroup\tunsure\tprocessing\troom";
+
+/** Where a clip was recorded, as the speaker named it: lower case,
+ *  letters, digits, spaces, - and _, at most 24 characters. "" is the
+ *  speaker's usual room (every clip from before the column existed). Rooms
+ *  are compared, not measured: the echo check (bead ld-ne0.10) needs clips
+ *  from rooms that echo beside clips from the usual one, and the name is
+ *  how the report keeps them apart. */
+export function cleanRoom(name) {
+  const s = String(name ?? "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, " ").replace(/\s+/g, " ").trim();
+  return [...s].slice(0, 24).join("").trim();
+}
+/** A room's name on the report. */
+export const roomName = (room) => room || "usual room";
 
 /** A speaker's name as stored: letters, digits, spaces, - and _, at most
  *  24 characters. Null when nothing usable is left. It goes into a TSV
@@ -122,14 +135,17 @@ export function cleanSpeaker(name) {
 const cell = (v) => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
 
 /** A row → its labels.tsv line. */
-export function formatLabel({ file, text, said = "", speaker = "", group = "", unsure = false, processing = "processed" }) {
-  return [cell(file), cell(text), cell(said), cell(speaker), GROUPS.includes(group) ? group : "", unsure ? "unsure" : "", processing === "raw" ? "raw" : "processed"].join("\t");
+export function formatLabel({ file, text, said = "", speaker = "", group = "", unsure = false, processing = "processed", room = "" }) {
+  // The usual room writes no column, so its lines are what they were
+  // before rooms existed.
+  const where = cleanRoom(room);
+  return [cell(file), cell(text), cell(said), cell(speaker), GROUPS.includes(group) ? group : "", unsure ? "unsure" : "", processing === "raw" ? "raw" : "processed", ...(where ? [where] : [])].join("\t");
 }
 
 /**
  * labels.tsv → rows. Tab-separated, `#` lines and blank lines skipped:
  *
- *   file  text  said  speaker  group  unsure  processing
+ *   file  text  said  speaker  group  unsure  processing  room
  *
  * Only the first two are required, so a hand-written file from before the
  * recorder (file, text, said, speaker) and the recorder's first files (no
@@ -137,18 +153,19 @@ export function formatLabel({ file, text, said = "", speaker = "", group = "", u
  * speaker was asked to say when that isn't the text: one pinyin syllable
  * per character with the tone as a digit. `group` is adult or child;
  * `unsure` is the speaker's own "not sure I said it right" (any of unsure,
- * yes, 1, true, x). A line that can't be used is reported, never guessed.
+ * yes, 1, true, x); `room` where it was recorded, empty for the usual
+ * room. A line that can't be used is reported, never guessed.
  */
 export function parseLabels(tsv) {
   const rows = [];
   const problems = [];
   String(tsv ?? "").split(/\r?\n/).forEach((line, i) => {
     if (!line.trim() || line.trimStart().startsWith("#")) return;
-    const [file = "", text = "", said = "", speaker = "", group = "", unsure = "", processing = ""] = line.split("\t").map((x) => x.trim());
+    const [file = "", text = "", said = "", speaker = "", group = "", unsure = "", processing = "", room = ""] = line.split("\t").map((x) => x.trim());
     if (!file || !text) return problems.push(`line ${i + 1}: needs a file and a text`);
     if (group && !GROUPS.includes(group)) return problems.push(`line ${i + 1}: group must be adult or child`);
     if (processing && !PROCESSING.includes(processing)) return problems.push(`line ${i + 1}: processing must be raw or processed`);
-    rows.push({ file, text, said, speaker: speaker || "speaker", group, unsure: /^(unsure|yes|1|true|x)$/i.test(unsure), processing: processing || "processed" });
+    rows.push({ file, text, said, speaker: speaker || "speaker", group, unsure: /^(unsure|yes|1|true|x)$/i.test(unsure), processing: processing || "processed", room: cleanRoom(room) });
   });
   return { rows, problems };
 }
@@ -246,10 +263,13 @@ export const PAGE_FUNCTIONS = `${keyAction}\n  ${processingOf}`;
 /** What makes a prompt done for a speaker: the text and what was asked. */
 export const promptKey = ({ text, said = "" }) => `${text}\t${said}`;
 
-/** The prompts a speaker has already kept, from the labels alone, so a
- *  session can stop and resume with no other state. */
-export function doneKeys(rows, speaker) {
-  return new Set(rows.filter((r) => r.speaker === speaker).map(promptKey));
+/** The prompts a speaker has already kept in a room, from the labels
+ *  alone, so a session can stop and resume with no other state. A new
+ *  room starts the list again: the same prompts in another room are the
+ *  comparison. */
+export function doneKeys(rows, speaker, room = "") {
+  const where = cleanRoom(room);
+  return new Set(rows.filter((r) => r.speaker === speaker && (r.room ?? "") === where).map(promptKey));
 }
 
 /* ----------------------------------- files ---------------------------------- */
@@ -355,7 +375,7 @@ export function speakerTable(tally, first = "Speaker") {
 /**
  * The recordings' report: `{ markdown, console }`. Everything in it comes
  * from `marks` (one per judged syllable: { speaker, group, unsure, wrong,
- * verdict, processing }), so the summary and the tables can't disagree:
+ * verdict, processing, room }), so the summary and the tables can't disagree:
  * the summary gives the clips kept without doubt and the clips marked
  * "not sure" as two sentences, the same split the tables use.
  *
@@ -366,7 +386,8 @@ export function speakerTable(tally, first = "Speaker") {
  *
  * When the labels hold both recording settings (raw and processed) a
  * second table has each speaker once per setting, which is what a few
- * prompts recorded again the other way are for.
+ * prompts recorded again the other way are for. Likewise when they hold
+ * more than one room: a table with each speaker once per room.
  */
 export function recordingsReport({ clips, marks, detail = [], problems = [], date }) {
   const bySpeaker = speakerTally(marks);
@@ -386,6 +407,10 @@ export function recordingsReport({ clips, marks, detail = [], problems = [], dat
   const settings = [...new Set(marks.map((m) => m.processing || "processed"))].sort();
   const bySetting = settings.length > 1
     ? speakerTable(speakerTally(marks.map((m) => ({ ...m, speaker: `${m.speaker}, ${m.processing || "processed"}` }))), "Speaker, recording setting")
+    : null;
+  const rooms = [...new Set(marks.map((m) => m.room || ""))].sort();
+  const byRoom = rooms.length > 1
+    ? speakerTable(speakerTally(marks.map((m) => ({ ...m, speaker: `${m.speaker}, ${roomName(m.room)}` }))), "Speaker, room")
     : null;
   const problemLine = problems.length ? [`Not scored: ${problems.join("; ")}.`] : [];
   const markdown = [
@@ -408,6 +433,14 @@ export function recordingsReport({ clips, marks, detail = [], problems = [], dat
       ...bySetting,
       "",
     ] : []),
+    ...(byRoom ? [
+      "## By room",
+      "",
+      "Where each clip was recorded, as the speaker named it (\"usual room\": no room given, every clip from before rooms were asked). Wrong tones passed as ok in a room that echoes, against the usual room, are what the echo check is to be set on.",
+      "",
+      ...byRoom,
+      "",
+    ] : []),
     "## Every clip",
     "",
     "| File | Speaker | Text | Asked to say | Marked not sure | Recorded | Syllables |",
@@ -418,6 +451,6 @@ export function recordingsReport({ clips, marks, detail = [], problems = [], dat
   ].join("\n");
   return {
     markdown,
-    console: ["", "Real recordings:", ...summary, "", ...speakerTable(bySpeaker), ...(bySetting ? ["", ...bySetting] : []), ...problemLine].join("\n"),
+    console: ["", "Real recordings:", ...summary, "", ...speakerTable(bySpeaker), ...(bySetting ? ["", ...bySetting] : []), ...(byRoom ? ["", ...byRoom] : []), ...problemLine].join("\n"),
   };
 }

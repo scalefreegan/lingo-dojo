@@ -1136,10 +1136,10 @@ if (recordingsTracked) {
       const saidTone = row.saidTones?.[k] ?? null;
       if (row.syllables[k].expectedTone === 0 || saidTone === 0) return `${x.char} –`;
       const wrong = saidTone !== null && !row.syllables[k].accept.includes(saidTone);
-      marked.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing });
+      marked.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing, room: row.room });
       return `${x.char} ${x.verdict}${x.verdict === "off" ? (wrong ? " (caught)" : " (**false alarm**)") : wrong ? " (missed)" : ""}`;
     });
-    detail.push(`| ${row.file} | ${row.speaker} | ${row.text} | ${row.saidTones ? row.saidTones.join(" ") : "as shown"} | ${row.unsure ? "yes" : ""} | ${row.processing} | ${marks.join(", ")} |`);
+    detail.push(`| ${row.file} | ${row.speaker} | ${row.text} | ${row.saidTones ? row.saidTones.join(" ") : "as shown"} | ${row.unsure ? "yes" : ""} | ${row.processing}${row.room ? `, ${row.room}` : ""} | ${marks.join(", ")} |`);
     // The same clip on Azure's syllable timings, when there is a reply.
     if (!fs.existsSync(replyPath(row))) continue;
     const azure = azurePronunciationResult(JSON.parse(fs.readFileSync(replyPath(row), "utf8")));
@@ -1153,13 +1153,13 @@ if (recordingsTracked) {
       const saidTone = row.saidTones?.[k] ?? null;
       if (row.syllables[k].expectedTone === 0 || saidTone === 0) return `${x.char} –`;
       const wrong = saidTone !== null && !row.syllables[k].accept.includes(saidTone);
-      timedMarks.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing });
+      timedMarks.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing, room: row.room });
       // A flag names what was expected and what was heard, and whose flag
       // it is ("sound" is Azure's own, on the word; "tone" the pitch's).
       const why = x.verdict === "off" ? ` (${wrong ? "caught" : "**false alarm**"}: expected tone ${row.syllables[k].accept.join(" or ")}, heard ${x.heardTone ?? "none"}, by ${x.reason === "sound" ? "Azure's score" : "the pitch"})` : x.verdict === "unsure" ? ` (${x.reason})` : wrong ? " (missed)" : "";
       return `${x.char} ${x.verdict}${why}`;
     });
-    timedDetail.push(`| ${row.file} | ${row.speaker} | ${row.text} | ${row.saidTones ? row.saidTones.join(" ") : "as shown"} | ${row.unsure ? "yes" : ""} | ${row.processing} | ${timedSyllables.join(", ")} |`);
+    timedDetail.push(`| ${row.file} | ${row.speaker} | ${row.text} | ${row.saidTones ? row.saidTones.join(" ") : "as shown"} | ${row.unsure ? "yes" : ""} | ${row.processing}${row.room ? `, ${row.room}` : ""} | ${timedSyllables.join(", ")} |`);
   }
   recordings = { clips: rows.length, problems, detail, marks: marked, timed: timedClips ? { clips: timedClips, marks: timedMarks, detail: timedDetail } : null };
 }
