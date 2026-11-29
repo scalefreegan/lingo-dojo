@@ -21,7 +21,7 @@ phrases:
   - "Is it organic?"
   - "How much is it?"
   - "That's a bit expensive"
-  - "Half a kilo, please"
+  - "Enough for two people, please"
   - "A bag of these, please"
   - "How do you cook this?"
   - "Is it ripe?"
