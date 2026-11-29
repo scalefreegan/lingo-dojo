@@ -119,8 +119,9 @@ export function cleanRoom(name) {
   const s = String(name ?? "").normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, " ").replace(/\s+/g, " ").trim();
   return [...s].slice(0, 24).join("").trim();
 }
-/** A room's name on the report. */
-export const roomName = (room) => room || "usual room";
+/** A room's name on the report. The usual room's is in brackets, which
+ *  cleanRoom strips, so no typed room can be counted with it. */
+export const roomName = (room) => room || "(usual room)";
 
 /** A speaker's name as stored: letters, digits, spaces, - and _, at most
  *  24 characters. Null when nothing usable is left. It goes into a TSV
@@ -436,7 +437,7 @@ export function recordingsReport({ clips, marks, detail = [], problems = [], dat
     ...(byRoom ? [
       "## By room",
       "",
-      "Where each clip was recorded, as the speaker named it (\"usual room\": no room given, every clip from before rooms were asked). Wrong tones passed as ok in a room that echoes, against the usual room, are what the echo check is to be set on.",
+      "Where each clip was recorded, as the speaker named it (\"(usual room)\": no room given, every clip from before rooms were asked). Wrong tones passed as ok in a room that echoes, against the usual room, are what the echo check is to be set on.",
       "",
       ...byRoom,
       "",

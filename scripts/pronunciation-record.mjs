@@ -94,12 +94,13 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
     return { nonce, html: template.replaceAll("__NONCE__", nonce).replace("__SHARED__", () => PAGE_FUNCTIONS).replace("__DATA__", () => data) };
   }
 
-  function speakers() {
+  /** Everyone already recorded, each with what they have kept in `room`. */
+  function speakers(room = "") {
     const rows = readRows();
     // One entry per person: names that differ only in capitals are one.
     const names = [...new Set(rows.map((r) => findSpeaker(rows, r.speaker).name))];
     const same = (r, name) => r.speaker.toLowerCase() === name.toLowerCase();
-    return names.map((name) => ({ name, group: rows.find((r) => same(r, name) && r.group)?.group ?? "", done: [...done(rows, name)].filter((k) => prompts.some((p) => promptKey(p) === k)).length }));
+    return names.map((name) => ({ name, group: rows.find((r) => same(r, name) && r.group)?.group ?? "", done: [...done(rows, name, room)].filter((k) => prompts.some((p) => promptKey(p) === k)).length }));
   }
 
   /** What this person has kept in this room, under any capitals of their
@@ -289,7 +290,10 @@ export function createRecorder({ dir, clipsDir, parse = parseLabels }) {
       });
       return res.end(html);
     }
-    if (url.pathname === "/api/speakers") return json(res, 200, { speakers: speakers() });
+    if (url.pathname === "/api/speakers") {
+      const room = cleanRoom(url.searchParams.get("room"));
+      return json(res, 200, { room, speakers: speakers(room) });
+    }
     if (url.pathname === "/api/progress") {
       const speaker = cleanSpeaker(url.searchParams.get("speaker"));
       if (!speaker) throw new HttpError(400, "type a name or nickname");

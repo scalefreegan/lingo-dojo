@@ -80,6 +80,12 @@
     <p class="soft">A test tool for the tone scorer. It shows one word at a time; you listen, say it, and keep the clip.</p>
     <div class="card">
       <p id="welcomeBack" class="soft" hidden></p>
+      <!-- The room comes first: every way in below (a name from the list or
+           a typed one) records into the room this field names. -->
+      <label class="field" for="room">Where are you? Leave this empty in your usual room.</label>
+      <input id="room" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="e.g. bathroom, kitchen, stairwell">
+      <p class="soft small">Recording again in a room that echoes helps test the scorer: give the room a short name and the clips start over for that room.</p>
+      <p></p>
       <div id="known" hidden>
         <p><b>Carry on as</b></p>
         <div id="knownList" class="row"></div>
@@ -92,10 +98,6 @@
         <label class="choice"><input type="radio" name="group" value="adult" checked> Adult</label>
         <label class="choice"><input type="radio" name="group" value="child"> Child</label>
       </div>
-      <p></p>
-      <label class="field" for="room">Where are you? Leave this empty in your usual room.</label>
-      <input id="room" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="e.g. bathroom, kitchen, stairwell">
-      <p class="soft small">Recording again in a room that echoes helps test the scorer: give the room a short name and the clips start over for that room.</p>
       <p></p>
       <button id="go" class="primary">Start</button>
       <div id="confirm" hidden>
@@ -272,17 +274,24 @@
 
   /* --------------------------------- start --------------------------------- */
 
+  // Typing a room asks again at each key: only the latest answer may draw
+  // the list, or a slow earlier one could show another room's buttons.
+  var speakersAsked = 0;
   function loadSpeakers() {
-    api("/api/speakers").then(function (j) {
+    var asked = ++speakersAsked;
+    api("/api/speakers?room=" + encodeURIComponent($("room").value)).then(function (j) {
+      if (asked !== speakersAsked) return;
       var list = $("knownList");
       list.textContent = "";
       j.speakers.forEach(function (s) {
-        var b = el("button", "", s.name + (s.group ? " (" + s.group + ")" : "") + ": " + s.done + " of " + PROMPTS.length + " done");
+        // The room is on the button, so a room left in the field from the
+        // last speaker is in plain view before anyone records into it.
+        var b = el("button", "", s.name + (s.group ? " (" + s.group + ")" : "") + (j.room ? ", " + j.room : "") + ": " + s.done + " of " + PROMPTS.length + " done");
         b.addEventListener("click", function () { begin(s.name, s.group || document.querySelector("input[name=group]:checked").value, true); });
         list.appendChild(b);
       });
       $("known").hidden = !j.speakers.length;
-    }).catch(function () { $("known").hidden = true; });
+    }).catch(function () { if (asked === speakersAsked) $("known").hidden = true; });
   }
 
   /** `known` is true when the name was picked from the list of people
@@ -614,6 +623,7 @@
     begin($("name").value, document.querySelector("input[name=group]:checked").value, false);
   });
   $("confirmNo").addEventListener("click", function () { $("confirm").hidden = true; $("name").value = ""; $("name").focus(); });
+  $("room").addEventListener("input", loadSpeakers);
   $("name").addEventListener("keydown", function (e) { if (e.key === "Enter") $("go").click(); });
   $("introGo").addEventListener("click", function () { introSeen = true; next(); });
   $("record").addEventListener("click", function () { state === "recording" ? stopRecording() : startRecording(); });

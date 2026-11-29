@@ -114,6 +114,12 @@ describe("labels.tsv", () => {
     assert.equal(cleanRoom(null), "");
     assert.equal([...cleanRoom("x".repeat(40))].length, 24);
     assert.equal(parseLabels("a.wav\t妈\t\tsam\tadult\t\traw\tKitchen").rows[0].room, "kitchen");
+    // keep() checks the stored room by reading it back: cleaning twice
+    // must give what cleaning once did, and a round trip the same again.
+    for (const x of ["Bath Room", " a\tb\nc ", "café", "Ünïcödé-room_2", "x".repeat(40), "(usual room)", "\u0928\u093f", "\t\n"]) {
+      assert.equal(cleanRoom(cleanRoom(x)), cleanRoom(x));
+      assert.equal(parseLabels(formatLabel({ file: "a.wav", text: "妈", room: x })).rows[0].room, cleanRoom(x));
+    }
   });
 
   it("reads the hand-written format from before the recorder", () => {
@@ -297,10 +303,14 @@ describe("the recordings report", () => {
     for (const text of [rep.markdown, rep.console]) {
       assert.ok(text.includes("| Speaker, room |"));
       assert.ok(text.includes("| sam, bathroom | adult | 0 of 1 (0%) | 0 of 1 (0%) | 0 of 1 (0%) | none recorded | none recorded |"));
-      assert.ok(text.includes("| sam, usual room | adult | 1 of 2 (50%) | 1 of 4 (25%) | 1 of 4 (25%) | 0 of 1 (0%) | 0 of 1 (0%) |"));
+      assert.ok(text.includes("| sam, (usual room) | adult | 1 of 2 (50%) | 1 of 4 (25%) | 1 of 4 (25%) | 0 of 1 (0%) | 0 of 1 (0%) |"));
     }
     assert.ok(rep.markdown.includes("## By room"));
     assert.ok(!rep.markdown.includes("## By recording setting"));
+    // A room someone typed as "usual room" is not counted with the usual one.
+    const typed = recordingsReport({ clips: 9, marks: [...marks, m("sam", false, false, "ok", "processed", cleanRoom("Usual room"))], date: "2026-11-29" });
+    assert.ok(typed.markdown.includes("| sam, usual room | adult |"));
+    assert.ok(typed.markdown.includes("| sam, (usual room) | adult |"));
   });
 });
 
@@ -575,6 +585,18 @@ describe("the recorder's HTTP handler", () => {
     const last = parseLabels(fs.readFileSync(path.join(dir, "labels.tsv"), "utf8")).rows.at(-1);
     assert.equal(last.room, "bath room");
     assert.ok(fs.readFileSync(path.join(dir, "labels.tsv"), "utf8").trimEnd().endsWith("\traw\tbath room"));
+    // The list of people counts the room asked about.
+    const inBath = await call({ url: "/api/speakers?room=BATH%20ROOM" });
+    assert.equal(inBath.json.room, "bath room");
+    assert.deepEqual(inBath.json.speakers.find((x) => x.name === "Sam"), { name: "Sam", group: "adult", done: 1 });
+    assert.equal(inBath.json.speakers.find((x) => x.name !== "Sam").done, 0);
+    assert.equal((await call({ url: "/api/speakers?room=kitchen" })).json.speakers.find((x) => x.name === "Sam").done, 0);
+
+    // A room that cleans to nothing is the usual room: no eighth column.
+    const blank = await keep({ prompt: recorder.prompts[1].id, speaker: "Sam", group: "adult", room: "\t\n " }, wav(220, 222));
+    assert.equal(blank.status, 200);
+    const lastLine = fs.readFileSync(path.join(dir, "labels.tsv"), "utf8").trimEnd().split("\n").at(-1);
+    assert.equal(lastLine.split("\t").length, 7);
   });
 
   it("saves a clip the scorer can't read", async () => {
