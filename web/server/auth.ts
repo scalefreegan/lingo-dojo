@@ -6,6 +6,7 @@ import {
   usernameProblem, verifyPassword,
 } from "../../scripts/auth.mjs";
 import { MODES, isMode, DEFAULT_LEVEL_BY_MODE } from "../../scripts/content.mjs";
+import { localeFor } from "../../scripts/voice.mjs";
 import {
   LanguageIdentityError, LanguageTakenError, archiveLanguageProfile, archiveLearner, createFirstAdmin, createLanguageProfile, createLearner, createSession,
   deleteSession, findSession, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
@@ -203,7 +204,8 @@ export function learnerProfile(learner: Learner | null, language: LanguageProfil
 
 export function languageInfo(p: LanguageProfile): LanguageInfo {
   return {
-    id: p.id, learner_id: p.learnerId, target_language: p.targetLanguage, target_variant: p.targetVariant, level: p.level, goals: p.goals, notes: p.notes,
+    id: p.id, learner_id: p.learnerId, target_language: p.targetLanguage, target_variant: p.targetVariant,
+    locale: localeFor(p.targetLanguage, p.targetVariant) ?? "", level: p.level, goals: p.goals, notes: p.notes,
   };
 }
 

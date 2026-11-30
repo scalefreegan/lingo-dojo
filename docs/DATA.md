@@ -4503,6 +4503,57 @@ enough: it is per origin (a changed port is a new one), and iOS may clear it.
 - Tests: `scripts/tests/prefs.http.test.mjs`,
   `scripts/tests/practice-round.test.mjs`.
 
+## Progress and belts (ld-j09.1, no migration)
+
+The adult Progress page (the menu's **Progress**; hidden for a kids learner,
+who gets no streak, and whose session the route refuses with a 403) counts rows that already exist. No table, no points or
+XP: every number is a count. Pure rules in `scripts/progress.mjs`, reads in
+`scripts/db/progress.ts` (each language through `forLanguageProfile`, the
+household through `forUser`), the route `GET /api/progress?tz=`
+(`web/server/progress.ts`, `learner: true`; 400 for a `tz` that isn't whole
+minutes within ±14 h, absent is UTC).
+
+- **Words known**, per language profile: phrases neither pending nor
+  suspended whose mastery band (`phraseMastery`, scripts/fsrs.mjs: the
+  weakest card's) is Familiar or Mastered. The bank's own read
+  (`recallBank`) and its band rule (`isBanded`, the one `bankPage` counts
+  with), so the page and the Phrase bank's chips never disagree. Also
+  learning (the Learning band, same exclusions) and all (every phrase).
+- **Belt**, per language, from words known: white 0, yellow 10, orange 25,
+  green 50, blue 100, purple 200, brown 400, red 700, black 1000 (`BELTS`,
+  frozen; `beltFor` gives the belt, the next and the words to go). Shown as
+  a coloured band with its name written beside it.
+- **Sessions**: conversations with `ended_at` set in which the learner said
+  something (a learner turn with text, `learnerSpoke`'s rule read from
+  `turns`; not the recap's `skipped`, which a restart between End and the
+  recap never writes), on the day they started; minutes by
+  History's rule (`sessionMinutes`, start to end), rounded per language.
+- **Practice answers**: `reviews` rows of mode flashcard, cloze, listening,
+  speak or picture (never `session`), counted per learner day in the
+  database (`floor((epoch ms + shift) / day)`, the shift `dayShiftMs`).
+- **Active day**: a learner day (the page's `tz`, the browser's UTC offset,
+  with practice's 4 a.m. rollover: `dayIndex` starts where `dayStart` does)
+  with a finished session or at least 5 practice answers (`ACTIVE_ANSWERS`),
+  across all of the learner's languages together.
+- **Streak**: active days in a row ending today, or ending yesterday while
+  today isn't active yet; and the longest run.
+- **The reply** (`ProgressReply`): the active learner's languages (name,
+  variant, locale, level, belt and next, words, sessions, minutes, answers,
+  the last day anything was done in it), the streak, totals, the days from
+  the Monday eleven weeks before this week's to today (level 0 nothing, 1
+  something short of active, 2 active), and **the household**: every live
+  learner of the account, kids included, with per-language locale, words
+  known, sessions and answers and the current streak. Numbers only: no
+  phrase, title or transcript of anyone leaves.
+- **Flags**: every language profile on the wire carries `locale`
+  (`localeFor`, "" when unknown), and a conversation summary `targetLocale`
+  from its frozen language; `flagFor` (`web/shared/flags.ts`) makes the
+  region's emoji flag, "" for no region, a numeric one (es-419) or a private
+  code. Shown, `aria-hidden` beside the name, in the language pill and list,
+  the learner picker, History and the Progress page.
+- Tests: `scripts/tests/progress.test.mjs`,
+  `scripts/tests/progress.http.test.mjs`.
+
 ## Docs to update as phases land
 
 - `PRD.md`: the "no database" decision, the non-goals (feedback loop; multi-user

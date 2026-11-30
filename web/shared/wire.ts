@@ -440,6 +440,10 @@ export interface LanguageInfo {
   learner_id: string;
   target_language: string;
   target_variant: string;
+  /** The BCP-47 locale the language and variant name (scripts/voice.mjs
+   *  localeFor, e.g. "es-MX"), "" when the language is unknown: the page
+   *  shows its region's flag (web/shared/flags.ts). Set by the server only. */
+  locale: string;
   level: string;
   goals: string;
   notes: string;
@@ -517,7 +521,7 @@ export type LearnerRequest = Partial<{ name: string; mode: Mode; native_language
 
 /** POST /api/learners/:id/languages (a new language) and PATCH
  *  /api/learners/:id/languages/:languageId (any subset). */
-export type LanguageRequest = Partial<Omit<LanguageInfo, "id" | "learner_id">>;
+export type LanguageRequest = Partial<Omit<LanguageInfo, "id" | "learner_id" | "locale">>;
 
 export interface LanguagesReply {
   languages: LanguageInfo[];
@@ -1004,6 +1008,9 @@ export interface ConversationSummary {
   nativeLanguage: string;
   targetLanguage: string;
   targetVariant: string;
+  /** The locale of targetLanguage and targetVariant (localeFor), "" when
+   *  unknown: History's flag. */
+  targetLocale: string;
   /** The dojo master's model, as of the last saved turn. */
   model: string | null;
   /** The session length, as of the last saved turn; null = no limit. */
@@ -1669,4 +1676,95 @@ export interface HiddenSceneReply {
  *  hidden (nothing to do, still a 200). */
 export interface UnhideSceneReply {
   unhidden: boolean;
+}
+
+/* -------------------------------- progress -------------------------------- */
+// GET /api/progress?tz= (web/server/progress.ts; docs/DATA.md §Progress and
+// belts). Counts from the database, no scores.
+
+export type BeltId = "white" | "yellow" | "orange" | "green" | "blue" | "purple" | "brown" | "red" | "black";
+export interface Belt {
+  id: BeltId;
+  name: string;
+  /** Words known from which it is earned. */
+  min: number;
+}
+
+/** A bank's words: every phrase, and the Familiar-or-Mastered and Learning
+ *  ones (pending and suspended phrases are in neither of those two). */
+export interface WordCounts {
+  all: number;
+  known: number;
+  learning: number;
+}
+
+export interface ProgressLanguage {
+  id: string;
+  target_language: string;
+  target_variant: string;
+  locale: string;
+  level: string;
+  words: WordCounts;
+  belt: Belt;
+  /** null at black. */
+  next: Belt | null;
+  /** Words known still to go to `next`; 0 at black. */
+  toNext: number;
+  /** Finished sessions the learner spoke in, and their minutes (rounded). */
+  sessions: number;
+  minutes: number;
+  /** Practice answers (every drill; a session's own reviews are not). */
+  answers: number;
+  /** The learner's last day with a session or an answer in this language,
+   *  "YYYY-MM-DD"; null for never. */
+  lastActive: string | null;
+}
+
+export interface Streak {
+  /** Active days in a row ending today, or yesterday while today isn't yet. */
+  current: number;
+  longest: number;
+}
+
+export interface ProgressDay {
+  /** The learner's day (4 a.m. to 4 a.m.), "YYYY-MM-DD". */
+  date: string;
+  sessions: number;
+  answers: number;
+  /** 0 nothing, 1 something short of an active day, 2 active. */
+  level: 0 | 1 | 2;
+}
+
+export interface HouseholdLanguage {
+  id: string;
+  target_language: string;
+  target_variant: string;
+  locale: string;
+  known: number;
+  sessions: number;
+  answers: number;
+}
+
+/** One learner of the account: numbers only, for a kids learner too. */
+export interface HouseholdRow {
+  id: string;
+  name: string;
+  mode: Mode;
+  /** The session's active learner. */
+  current: boolean;
+  languages: HouseholdLanguage[];
+  streak: number;
+}
+
+export interface ProgressReply {
+  /** The active learner's languages, oldest first. */
+  languages: ProgressLanguage[];
+  streak: Streak;
+  totals: { known: number; sessions: number; minutes: number; answers: number };
+  /** The last 12 weeks, from a Monday to today, oldest first. */
+  days: ProgressDay[];
+  /** Every live learner of the account, the active one first. */
+  household: HouseholdRow[];
+  /** Practice answers that make a day active without a session. */
+  activeAnswers: number;
 }

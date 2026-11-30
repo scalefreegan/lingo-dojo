@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError, archiveLanguage, createLanguage } from "../api";
 import { languageLine } from "../draft";
+import { Flag } from "./Flag";
 import type { Language, LanguageInfo, LearnerInfo } from "../types";
 import { Button, inputClass } from "./ui";
 
@@ -119,6 +120,7 @@ export default function LanguageSwitcher({
           open ? "border-accent bg-accent-soft text-accent" : "border-line bg-panel text-fg-2 hover:border-line-strong hover:text-fg"
         }`}
       >
+        <Flag locale={language.locale} />
         <span className="truncate whitespace-nowrap">{languageLine(language)}</span>
         <span aria-hidden="true" className="text-[10px] opacity-70">
           ▾
@@ -155,7 +157,10 @@ export default function LanguageSwitcher({
                     l.id === language.id ? "bg-accent text-accent-ink" : "text-fg-2 hover:bg-raised hover:text-fg"
                   }`}
                 >
-                  <span className="font-medium">{languageLine(l)}</span>
+                  <span className="flex items-center gap-1.5 font-medium">
+                    <Flag locale={l.locale} />
+                    {languageLine(l)}
+                  </span>
                   {l.target_variant && <span className="opacity-80">{l.target_variant}</span>}
                 </button>
               ))}
