@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../api";
 import {
-  addStickers, checkPin, moveSticker, removeSticker, setPin, stickerBook, stickerLedger, type Sticker, type StickerBookReply, type StickerLedgerReply, type StickerPlace,
+  addStickers, checkPin, moveSticker, removeSticker, setPin, stickerBook, stickerLedger, type BuildGoal, type Sticker, type StickerBookReply, type StickerLedgerReply, type StickerPlace,
 } from "../stickerApi";
 import { Mochi } from "./Mascots";
-import { BuildGlyph, JarGlyph, Piles, PlaceStickers, StarGlyph, StickerFace } from "./Stickers";
+import { BuildCard, GrownUpRewards, PrizeShelf } from "./Rewards";
+import { BuildGlyph, JarCount, JarGlyph, Piles, PlaceStickers, StarGlyph, StickerFace } from "./Stickers";
 import { useWordPlayer } from "./useWordPlayer";
 import { Button, Card, inputClass } from "./ui";
 
-/* The sticker book (docs/DATA.md §Stickers and the grown-up PIN): a kids
- * learner's page in the menu. The stickers are a picture dictionary of the
- * words the child has practised (tap one to hear it); the big build and the
- * treat jar with their counts; any stickers still waiting to be placed. No
- * score, no streak, nothing to fail at.
+/* The sticker book (docs/DATA.md §Stickers and the grown-up PIN, §The big
+ * build and the prize shelf): a kids learner's page in the menu. The
+ * stickers are a picture dictionary of the words the child has practised
+ * (tap one to hear it); the big build (its goal's picture filling in, once
+ * a grown-up set one up) and the treat jar; the prize shelf with a bar
+ * toward each prize; any stickers still waiting to be placed. A sticker a
+ * finished build or a prize used up stays in the book with a little gift
+ * on it. No score, no streak, nothing to fail at.
  *
  * Below, a small grown-up corner behind the account's 4-digit PIN: choose
- * or change the PIN (with the account's password), add stickers with a
+ * or change the PIN (with the account's password), the big build's goal
+ * and the prize shelf (Rewards.tsx GrownUpRewards), add stickers with a
  * note, take one away, move a placed one between the piles, and the recent
  * changes. The PIN typed is kept in this corner's state only while it is
  * open and sent with every grown-up request; the server checks it each
@@ -61,7 +66,10 @@ export default function StickerBookView() {
   const waiting = book.stickers.filter((s) => s.pile === "waiting");
   const kept = book.stickers.filter((s) => s.pile !== "waiting");
   // A placed sticker joins the book (and the piles) at once.
-  const placed = (s: Sticker, piles: StickerBookReply["piles"]) => setBook((b) => (b ? { ...b, piles, stickers: b.stickers.map((x) => (x.id === s.id ? s : x)) } : b));
+  const placed = (s: Sticker, piles: StickerBookReply["piles"], goal: BuildGoal | null) =>
+    setBook((b) => (b ? { ...b, piles, goal, stickers: b.stickers.map((x) => (x.id === s.id ? s : x)) } : b));
+  // A goal a grown-up changed starts the tray afresh with it.
+  const goalKey = book.goal ? `${book.goal.id}:${book.goal.kind}:${book.goal.pieces}:${book.goal.name}` : "none";
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 pb-10" data-testid="sticker-book">
       <header className="flex items-center gap-3">
@@ -75,16 +83,28 @@ export default function StickerBookView() {
             <p className="text-lg font-semibold text-fg">{waiting.length === 1 ? "1 sticker to place" : `${waiting.length} stickers to place`}</p>
           )}
           {/* Keyed by the tray: a grown-up's add, read again, starts a fresh one. */}
-          <PlaceStickers key={tray.map((s) => s.id).join()} stickers={tray} piles={book.piles} onPlaced={placed} />
+          <PlaceStickers key={`${tray.map((s) => s.id).join()}|${goalKey}`} stickers={tray} piles={book.piles} goal={book.goal} onPlaced={placed} onHandedOver={reload} />
         </Card>
       )}
 
-      {/* The tray shows the piles while it is open; one set at a time. */}
+      {/* The tray shows the piles while it is open; one set at a time. With a
+          goal, the build is its own card (its picture, how many more, and
+          the hand-over once it is complete). */}
       {tray.length === 0 && (
-        <Card className="!rounded-3xl">
-          <Piles piles={book.piles} />
+        <Card className="flex flex-col items-center gap-3 !rounded-3xl">
+          {book.goal ? (
+            <>
+              <BuildCard key={goalKey} goal={book.goal} onBuild={book.piles.build} onHandedOver={reload} onStale={reload} />
+              <JarCount n={book.piles.jar} />
+            </>
+          ) : (
+            <Piles piles={book.piles} />
+          )}
         </Card>
       )}
+
+      {/* Not keyed by the jar: its celebration outlives the book read again. */}
+      <PrizeShelf shelf={book.shelf} jar={book.piles.jar} onHandedOver={reload} />
 
       {kept.length > 0 ? (
         <ul className="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 md:grid-cols-5" aria-label="My stickers" data-testid="sticker-grid">
@@ -100,7 +120,7 @@ export default function StickerBookView() {
               >
                 <StickerFace sticker={s} size="md" />
                 <span className="absolute -top-1 -right-1" aria-hidden="true">
-                  {s.pile === "build" ? <BuildGlyph className="size-6" /> : s.pile === "jar" ? <JarGlyph className="size-6" /> : null}
+                  {s.pile === "build" ? <BuildGlyph className="size-6" /> : s.pile === "jar" ? <JarGlyph className="size-6" /> : s.pile === "spent" ? <span className="text-lg leading-none" title="Used for a treat">🎁</span> : null}
                 </span>
               </button>
             </li>
@@ -195,7 +215,7 @@ function ChoosePin({ first = false, onDone }: { first?: boolean; onDone: () => v
     <form className="flex flex-col gap-2" onSubmit={(e) => void submit(e)} data-testid="pin-choose">
       <p className="text-fg-2">
         {first
-          ? "Choose a 4-digit PIN for the grown-up side of the sticker book. It keeps adding and moving stickers (and, later, the prize shelf) away from little hands."
+          ? "Choose a 4-digit PIN for the grown-up side of the sticker book. It keeps adding and moving stickers, the big build and the prize shelf away from little hands."
           : "Change the PIN. A forgotten PIN is changed the same way."}
       </p>
       <label className="flex flex-col gap-1">
@@ -275,8 +295,8 @@ function PinEntry({ lockedFor, onPin }: { lockedFor: number; onPin: (pin: string
   );
 }
 
-const PILE_NAME: Record<string, string> = { waiting: "to place", build: "the big build", jar: "the treat jar", removed: "taken away", spent: "spent" };
-const REASON: Record<string, string> = { earned: "Earned", added: "Added", placed: "Placed", moved: "Moved", removed: "Taken away" };
+const PILE_NAME: Record<string, string> = { waiting: "to place", build: "the big build", jar: "the treat jar", removed: "taken away", spent: "used for a treat" };
+const REASON: Record<string, string> = { earned: "Earned", added: "Added", placed: "Placed", moved: "Moved", removed: "Taken away", spent: "Spent", built: "Built" };
 
 function GrownUpPanel({ book, pin, onChanged, onLocked }: { book: StickerBookReply; pin: string; onChanged: () => void; onLocked: () => void }) {
   const [ledger, setLedger] = useState<StickerLedgerReply | null>(null);
@@ -313,9 +333,13 @@ function GrownUpPanel({ book, pin, onChanged, onLocked }: { book: StickerBookRep
     }
   }
 
-  const chosen = book.stickers.find((s) => s.id === picked) ?? null;
+  // A sticker a hand-over used up stays in the book but can't be moved.
+  const movable = book.stickers.filter((s) => s.pile !== "spent");
+  const chosen = movable.find((s) => s.id === picked) ?? null;
   return (
     <div className="flex flex-col gap-5" data-testid="grownup-panel">
+      <GrownUpRewards pin={pin} piles={book.piles} onChanged={onChanged} onLocked={onLocked} />
+
       <section className="flex flex-col gap-2">
         <h4 className="font-medium text-fg">Add stickers</h4>
         <div className="flex flex-wrap items-end gap-2">
@@ -345,11 +369,11 @@ function GrownUpPanel({ book, pin, onChanged, onLocked }: { book: StickerBookRep
 
       <section className="flex flex-col gap-2">
         <h4 className="font-medium text-fg">Move or take away a sticker</h4>
-        {book.stickers.length === 0 ? (
+        {movable.length === 0 ? (
           <p className="text-fg-3">No stickers yet.</p>
         ) : (
           <ul className="flex max-h-56 flex-wrap gap-2 overflow-y-auto" aria-label="Pick a sticker">
-            {book.stickers.map((s) => (
+            {movable.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
@@ -382,7 +406,7 @@ function GrownUpPanel({ book, pin, onChanged, onLocked }: { book: StickerBookRep
               <li key={m.id}>
                 <span className="text-fg-3">{new Date(m.at).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}</span> {REASON[m.reason]}
                 {m.word ? ` “${m.word}”` : " a star"}
-                {m.reason === "removed" || m.to === "waiting" ? "" : ` to ${PILE_NAME[m.to]}`}
+                {m.reason === "removed" || m.to === "waiting" || m.to === "spent" ? "" : ` to ${PILE_NAME[m.to]}`}
                 {m.note ? `: ${m.note}` : ""}
               </li>
             ))}

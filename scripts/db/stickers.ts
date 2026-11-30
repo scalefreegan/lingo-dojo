@@ -21,7 +21,7 @@ import { cards, phrasePictures, phrases, reviews, stickerLessons, stickerMoves, 
 
 export type StickerRow = typeof stickers.$inferSelect;
 export type LessonRow = typeof stickerLessons.$inferSelect;
-export type MoveReason = "earned" | "added" | "placed" | "moved" | "removed";
+export type MoveReason = "earned" | "added" | "placed" | "moved" | "removed" | "spent" | "built";
 
 /** What a new sticker shows: a word and its picture as phrase_pictures has
  *  them, or nothing at all (a plain star). */
@@ -287,9 +287,14 @@ export async function recentMoves(db: Db, learnerId: string, limit = 30) {
  *  - `moved` (a grown-up): from any pile but removed or spent, to another;
  *  - `removed` (a grown-up): from any pile but removed or spent.
  * Gone (another learner's, or none) is StickerRefused "gone".
+ * The learner's lock comes first, as in a hand-over (rewards.ts), which
+ * holds it while it locks the pile's stickers: the ledger row's key on the
+ * learner would otherwise wait on that lock while holding the sticker's,
+ * and the two would deadlock.
  */
 export async function moveSticker(db: Db, learnerId: string, id: string, to: StickerPile, reason: "placed" | "moved" | "removed", note: string | null = null, now = new Date()): Promise<StickerRow> {
   return db.transaction(async (tx) => {
+    await lockLearner(tx, learnerId);
     const mine = forLearner(tx, learnerId);
     const [row] = await tx.select().from(stickers).where(mine.where(stickers, eq(stickers.id, id))).for("update");
     if (!row || row.pile === "removed" || row.pile === "spent") throw new StickerRefused("gone", "There is no such sticker.");

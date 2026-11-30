@@ -1588,14 +1588,143 @@ export const stickers = pgTable(
   ],
 );
 
+/* ------------------------- the big build and prizes ------------------------- */
+// Step 3 of the stickers (ld-j09.3, migration 0026, docs/DATA.md §The big
+// build and the prize shelf). The build goal and the hand-overs are the
+// child's (`learner_id`, forLearner); the prize shelf is the family's, one
+// per account (`user_id`, forUser). Queries only in scripts/db/rewards.ts.
+// The reader role of 0005 gets nothing on any of them.
+
+/** What a build goal is drawn as (web/shared/build.ts). */
+export type BuildKind = "bricks" | "cars" | "other";
+
+/**
+ * A kids learner's big build: a real toy a grown-up named (`name`), drawn
+ * as `kind`, complete once the build pile holds `pieces` stickers (counted
+ * from the ledger, never stored). At most one not handed over per learner
+ * (`build_goals_live`); handing it over (`handed_over_at`, with its
+ * redemptions row) consumes `pieces` of the build's stickers, oldest first,
+ * and freezes the row: its name, kind and pieces are what was handed over.
+ * `note` is the grown-up's own, never shown to the child.
+ */
+export const buildGoals = pgTable(
+  "build_goals",
+  {
+    id: id(),
+    learnerId: uuid("learner_id")
+      .notNull()
+      .references(() => learners.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").$type<BuildKind>().notNull(),
+    pieces: integer("pieces").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: tz("updated_at").notNull().defaultNow(),
+    handedOverAt: tz("handed_over_at"),
+  },
+  (t) => [
+    check("build_goals_kind", sql`${t.kind} in ('bricks', 'cars', 'other')`),
+    check("build_goals_pieces", sql`${t.pieces} between 5 and 500`),
+    check("build_goals_name", sql`char_length(${t.name}) between 1 and 40`),
+    check("build_goals_note", sql`${t.note} is null or char_length(${t.note}) between 1 and 120`),
+    unique("build_goals_id_learner").on(t.id, t.learnerId),
+    // One goal at a time: the live one is the one not handed over.
+    uniqueIndex("build_goals_live").on(t.learnerId).where(sql`${t.handedOverAt} is null`),
+  ],
+);
+
+/**
+ * The family's prize shelf, one per account: small real treats a grown-up
+ * names and prices in treat-jar stickers. `icon` is the id of one of a fixed
+ * set (web/shared/rewards.ts PRIZE_ICONS), never free text.
+ * `only_for_learner_id`: shown to that learner of the account alone (the
+ * composite key keeps it the account's; deleting the learner deletes the
+ * prize). At most PRIZE_SHELF_MAX live, counted under the user's row lock.
+ * Soft-deleted (`removed_at`); a hand-over keeps its own snapshot.
+ */
+export const prizes = pgTable(
+  "prizes",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    icon: text("icon").notNull(),
+    cost: integer("cost").notNull(),
+    onlyForLearnerId: uuid("only_for_learner_id"),
+    createdAt: createdAt(),
+    updatedAt: tz("updated_at").notNull().defaultNow(),
+    removedAt: tz("removed_at"),
+  },
+  (t) => [
+    check("prizes_name", sql`char_length(${t.name}) between 1 and 24`),
+    check("prizes_icon", sql`${t.icon} ~ '^[a-z][a-z-]{0,23}$'`),
+    check("prizes_cost", sql`${t.cost} between 1 and 999`),
+    foreignKey({ name: "prizes_only_for_fk", columns: [t.onlyForLearnerId, t.userId], foreignColumns: [learners.id, learners.userId] }).onDelete("cascade"),
+    index("prizes_user_idx").on(t.userId, t.createdAt),
+  ],
+);
+
+/**
+ * A hand-over, the child's (Arcade's redemptions): a prize from the shelf
+ * paid from the treat jar (`prize`), or a finished big build (`build`). A
+ * snapshot of what was handed over (`name`; `icon`, the prize's icon id or
+ * the build's kind; `cost`, the stickers it took) and when, so editing or
+ * removing the prize later changes nothing here. The stickers it took are
+ * the sticker_moves rows naming it (`spent` from the jar, `built` from the
+ * build). Never deleted (only with the learner). No pending state: a
+ * grown-up's PIN hands it over there and then. A prize's hand-over carries
+ * the page's `submit_id` (one per tap of the PIN pad or the corner's
+ * button): a resend with it replays this row and never spends again. A
+ * build needs none: its goal is handed over once (`redemptions_goal`).
+ */
+export const redemptions = pgTable(
+  "redemptions",
+  {
+    id: id(),
+    learnerId: uuid("learner_id")
+      .notNull()
+      .references(() => learners.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"prize" | "build">().notNull(),
+    prizeId: uuid("prize_id").references(() => prizes.id, { onDelete: "set null" }),
+    goalId: uuid("goal_id"),
+    name: text("name").notNull(),
+    icon: text("icon").notNull(),
+    cost: integer("cost").notNull(),
+    submitId: text("submit_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("redemptions_kind", sql`${t.kind} in ('prize', 'build')`),
+    // A build's names its goal and no prize; a prize's names no goal and
+    // has its submit id.
+    check(
+      "redemptions_shape",
+      sql`(${t.kind} = 'build') = (${t.goalId} is not null) and (${t.kind} = 'prize' or ${t.prizeId} is null) and (${t.kind} = 'prize') = (${t.submitId} is not null)`,
+    ),
+    check("redemptions_submit", sql`${t.submitId} is null or ${t.submitId} ~ '^[A-Za-z0-9_-]{8,64}$'`),
+    // A resend of one hand-over replays it.
+    unique("redemptions_submit_id").on(t.learnerId, t.submitId),
+    check("redemptions_cost", sql`${t.cost} between 1 and 999`),
+    foreignKey({ name: "redemptions_goal_fk", columns: [t.goalId, t.learnerId], foreignColumns: [buildGoals.id, buildGoals.learnerId] }).onDelete("cascade"),
+    unique("redemptions_id_learner").on(t.id, t.learnerId),
+    // A goal is handed over once.
+    uniqueIndex("redemptions_goal").on(t.goalId).where(sql`${t.goalId} is not null`),
+    index("redemptions_learner_idx").on(t.learnerId, t.createdAt),
+  ],
+);
+
 /**
  * The sticker ledger, append-only: every time a sticker comes into being or
  * changes pile (Arcade's ticket_events, one sticker a row). A pile's count
  * is a sum: the rows into it less the rows out of it. `from_pile` is null
  * when the sticker came into being (`earned`, or `added` by a grown-up).
  * `reason`: earned, added, placed (the child, from waiting), moved (a
- * grown-up, between piles), removed (a grown-up, to `removed`); step 3
- * adds its spending. `note` is a grown-up's.
+ * grown-up, between piles), removed (a grown-up, to `removed`), and step
+ * 3's spending (ld-j09.3): `spent` (the treat jar paying for a prize) and
+ * `built` (a finished build handed over), each from its pile into `spent`
+ * and naming its hand-over (`redemption_id`). `note` is a grown-up's.
  */
 export const stickerMoves = pgTable(
   "sticker_moves",
@@ -1607,16 +1736,24 @@ export const stickerMoves = pgTable(
     stickerId: uuid("sticker_id").notNull(),
     fromPile: text("from_pile").$type<StickerPile>(),
     toPile: text("to_pile").$type<StickerPile>().notNull(),
-    reason: text("reason").$type<"earned" | "added" | "placed" | "moved" | "removed">().notNull(),
+    reason: text("reason").$type<"earned" | "added" | "placed" | "moved" | "removed" | "spent" | "built">().notNull(),
     note: text("note"),
+    redemptionId: uuid("redemption_id"),
     createdAt: createdAt(),
   },
   (t) => [
     check("sticker_moves_from", sql`${t.fromPile} is null or ${t.fromPile} in ('waiting', 'build', 'jar', 'removed', 'spent')`),
     check("sticker_moves_to", sql`${t.toPile} in ('waiting', 'build', 'jar', 'removed', 'spent')`),
-    check("sticker_moves_reason", sql`${t.reason} in ('earned', 'added', 'placed', 'moved', 'removed')`),
+    check("sticker_moves_reason", sql`${t.reason} in ('earned', 'added', 'placed', 'moved', 'removed', 'spent', 'built')`),
     check("sticker_moves_shape", sql`(${t.fromPile} is null) = (${t.reason} in ('earned', 'added')) and (${t.fromPile} is null or ${t.fromPile} <> ${t.toPile})`),
+    // Only a hand-over moves a sticker into `spent`: from the jar for a
+    // prize, from the build for a build, each naming its redemption.
+    check(
+      "sticker_moves_spend",
+      sql`(${t.toPile} = 'spent') = (${t.reason} in ('spent', 'built')) and (${t.reason} in ('spent', 'built')) = (${t.redemptionId} is not null) and (${t.reason} <> 'spent' or ${t.fromPile} = 'jar') and (${t.reason} <> 'built' or ${t.fromPile} = 'build')`,
+    ),
     foreignKey({ name: "sticker_moves_sticker_fk", columns: [t.stickerId, t.learnerId], foreignColumns: [stickers.id, stickers.learnerId] }).onDelete("cascade"),
+    foreignKey({ name: "sticker_moves_redemption_fk", columns: [t.redemptionId, t.learnerId], foreignColumns: [redemptions.id, redemptions.learnerId] }).onDelete("cascade"),
     index("sticker_moves_learner_idx").on(t.learnerId, t.id),
   ],
 );

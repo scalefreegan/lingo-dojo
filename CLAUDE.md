@@ -177,6 +177,42 @@ Stickers and the grown-up PIN (ld-j09.2, migration 0025, docs/DATA.md
   `scripts/db/stickers.ts` and `scripts/db/pins.ts`; routes
   `web/server/stickers.ts`; the page `Stickers.tsx` and
   `StickerBookView.tsx` (the kids menu's **Sticker book**).
+The big build and the prize shelf (ld-j09.3, migration 0026, docs/DATA.md
+§The big build and the prize shelf):
+- **The build goal** (`build_goals`, the learner's): a real toy a grown-up
+  names, `kind` bricks | cars | other, 5–500 `pieces`; one not handed over
+  at a time. Complete is the build pile's ledger sum reaching `pieces`
+  (stickers placed before the goal count). Drawn in code
+  (`web/shared/build.ts`, `BuildPicture.tsx`): at most 60 pieces, one
+  standing for several above that, the exact count only in text; no image,
+  no brand.
+- **The prize shelf** (`prizes`, the account's, `forUser`): name, an icon
+  id from the fixed `PRIZE_ICONS`, cost 1–999, optional "only for" one of
+  the account's kids learners; at most 12 live (under `lockUser`); starts
+  empty, the form suggests four. A child's shelf never shows another
+  child's "only for".
+- **Hand-overs** (`redemptions`, a snapshot; no pending state): a build
+  takes `pieces` build stickers, a prize its cost from the jar, oldest
+  placed first, as ledger rows `built`/`spent` into the `spent` pile
+  naming the redemption, under `lockLearner` with the pile read FOR
+  UPDATE; extras carry over. Short is 409 `not_enough`. `moveSticker`
+  takes `lockLearner` first (else it deadlocks with a hand-over).
+- **Routes** (`web/server/rewards.ts`, all behind the PIN under
+  `/api/stickers/grownup/`): `rewards`, `goal`, `goal/remove`,
+  `goal/handover`, `prizes`, `prizes/:id`, `…/remove`, `…/handover`. The
+  child's `goal` and `shelf` come with the book; the child taps "Show a
+  grown-up" / "Ask a grown-up" and the grown-up types the PIN on the pad
+  (`Rewards.tsx PinPad`). Spent stickers stay in the book with a gift.
+- **What was seen, once:** a hand-over sends what the screen showed (a
+  goal's `pieces`, a prize's `cost`); changed since is 409
+  `reward_changed`, decided under the lock, and the page reads itself
+  again and says so. A prize's hand-over has its own `submitId` (one per
+  press; `redemptions.submit_id`, unique per learner): a resend replays the
+  first redemption (`replayed`) and spends nothing; two presses are two
+  hand-overs. Pad and corner read again after a hand-over before another
+  can be sent. A prize only for a learner archived since keeps its
+  `onlyFor` on Save (named "a learner who was removed"); a new one can't
+  name them.
 Pace (ld-9gz, docs/VOICE.md §Pace; no migration): the dojo master wraps
 what it says slowly in `<slow>…</slow>` (outside `<t>`), the only thing that
 slows a voice; a slow piece is a segment with `slow: true`, kept by the

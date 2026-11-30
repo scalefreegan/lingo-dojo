@@ -183,6 +183,13 @@
       "when": 1795996958874,
       "tag": "0025_stickers",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796001780348,
+      "tag": "0026_build_and_prizes",
+      "breakpoints": true
     }
   ]
 }

@@ -2,6 +2,8 @@
 // web/server/pin.ts; docs/DATA.md §Stickers and the grown-up PIN). Shared by
 // the server and the page, like game.ts.
 
+import type { BuildGoal, Prize } from "./rewards.ts";
+
 /** Where a sticker is. The child chooses between `build` and `jar`. */
 export type StickerPile = "waiting" | "build" | "jar" | "removed" | "spent";
 export type StickerPlace = "build" | "jar";
@@ -47,6 +49,10 @@ export interface StickerBookReply {
   stickers: Sticker[];
   piles: StickerPiles;
   pin: PinState;
+  /** The big build's live goal (ld-j09.3), null until a grown-up sets one up. */
+  goal: BuildGoal | null;
+  /** The prize shelf as it is for this child, cheapest first. */
+  shelf: Prize[];
 }
 
 /** A lesson's stickers: POST /api/game/finish's reply, and GET
@@ -63,6 +69,8 @@ export interface LessonStickersReply {
   today: StickerToday;
   /** The piles as they stand (an earned lesson's reply). */
   piles?: StickerPiles;
+  /** The big build's goal, when one is set up (an earned lesson's reply). */
+  goal?: BuildGoal | null;
 }
 
 /** POST /api/game/finish: the game played through. `rounds`: the answers
@@ -81,6 +89,7 @@ export interface PlaceStickerRequest {
 export interface StickerReply {
   sticker: Sticker;
   piles: StickerPiles;
+  goal?: BuildGoal | null;
 }
 
 /** Is there a PIN, and how many seconds it stays locked (0: not locked). */
@@ -113,7 +122,7 @@ export interface StickerMove {
   word: string | null;
   from: StickerPile | null;
   to: StickerPile;
-  reason: "earned" | "added" | "placed" | "moved" | "removed";
+  reason: "earned" | "added" | "placed" | "moved" | "removed" | "spent" | "built";
   note: string | null;
   at: string;
 }
