@@ -56,11 +56,16 @@ async function running(id) {
   return { ctrl, gone };
 }
 
-test("the race: a turn sent as the last one is dropped is refused, naming why", async () => {
+// The server lets go of a dropped turn within a few milliseconds (its run is
+// killed and closes), about as long as a new request takes to reach the lock:
+// dropped first, the new turn is refused only some of the time (ld-tr7). So
+// these tests send the new turn while the old one still holds the lock, the
+// state the race leaves when the new one wins, and drop the old one after.
+test("the race: a turn that gets there before the last one has let go is refused, naming why", async () => {
   const id = await start();
   const { ctrl, gone } = await running(id);
-  ctrl.abort();
   const r = await sam.call("POST", "/api/voice/turn", body(id, "dos"));
+  ctrl.abort();
   await gone;
   assert.deepEqual([r.status, r.body.code], [409, "turn_running"], r.text);
 });
@@ -77,9 +82,11 @@ test("the page that dropped the turn gets its answer, and only the new turn is s
   for (let i = 0; i < 5; i++) {
     const id = await start();
     const { ctrl, gone } = await running(id);
-    ctrl.abort();
     const tries = { n: 0 };
-    const r = await resendTurn(sender(sam, id, "dos", tries), Date.now(), new AbortController().signal);
+    const send = sender(sam, id, "dos", tries);
+    // The first try is answered (refused) before the old turn is dropped.
+    const dropAfter = () => send().finally(() => ctrl.abort());
+    const r = await resendTurn(dropAfter, Date.now(), new AbortController().signal);
     await gone;
     assert.equal(r.status, 200);
     assert.ok(tries.n > 1, "it was refused first");
