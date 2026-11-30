@@ -8,6 +8,7 @@ import { handleChat, handleSettings } from "./chat.ts";
 import { handleConversations } from "./conversations.ts";
 import { handleContentFiles } from "./editor.ts";
 import { handleHiddenScenes } from "./hidden.ts";
+import { handleProgress } from "./progress.ts";
 import { handlePrefs } from "./prefs.ts";
 import { handleReadings, handleReadingsAdmin, handleSharedReadings } from "./readings.ts";
 import { handlePhrases } from "./phrases.ts";
@@ -210,6 +211,9 @@ function mountRoutes(middlewares: ViteDevServer["middlewares"]): void {
   // The learner's kept choices (prefs.ts): what the app would otherwise ask
   // again on a reload or another device.
   middlewares.use("/api/prefs", wrap(handlePrefs, { learner: true }));
+  // The Progress page (progress.ts): counts over the learner's languages and
+  // the account's learners, read-only.
+  middlewares.use("/api/progress", wrap(handleProgress, { learner: true }));
   middlewares.use("/api/assemble", wrap(handleAssemble, { learner: true }));
   middlewares.use("/api/export", wrap(handleExport, { learner: true }));
   // The embedded agent (SSE, auto-commit of content/ after each turn) and

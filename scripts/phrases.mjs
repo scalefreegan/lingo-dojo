@@ -339,8 +339,10 @@ export const isDueNow = (p, now) => !p.pending && !p.suspended && p.due != null 
 export const isNew = (p) => !p.pending && !p.suspended && p.mastery === "New";
 /** Whether a phrase counts in the Mastery filter: not pending (no words to
  *  know yet) and not suspended (left out of practice, like new and due), so
- *  the "New" band and the "new" filter always give the same number. */
-const banded = (p) => !p.pending && !p.suspended;
+ *  the "New" band and the "new" filter always give the same number. The
+ *  Progress page's words known (scripts/progress.mjs) count the same way. */
+export const isBanded = (p) => !p.pending && !p.suspended;
+const banded = isBanded;
 
 /** What each "show" filter keeps. */
 const SHOW = {

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, archiveLearner, createLearner, getContent } from "../api";
 import type { ContentReply, LearnerInfo, MeReply, Mode } from "../types";
 import { languageLine } from "../draft";
+import { Flag } from "./Flag";
 import { LanguageFields } from "./LanguageSwitcher";
 import { Mochi } from "./Mascots";
 import { Badge, Button, Card, inputClass } from "./ui";
@@ -76,8 +77,9 @@ export default function LearnerPicker({
                 <span className="flex flex-col text-sm text-fg-2" data-testid={`languages-${l.name}`}>
                   {l.languages.length === 0 && "No languages set yet"}
                   {l.languages.map((g) => (
-                    <span key={g.id}>
+                    <span key={g.id} className="flex items-center gap-1.5">
                       {l.native_language ? `${l.native_language} → ` : ""}
+                      <Flag locale={g.locale} />
                       {languageLine(g)}
                     </span>
                   ))}

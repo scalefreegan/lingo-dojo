@@ -237,6 +237,7 @@ function summary(c: Conversation, last: Date | string | null): ConversationSumma
     nativeLanguage: c.nativeLanguage,
     targetLanguage: c.targetLanguage,
     targetVariant: c.targetVariant,
+    targetLocale: localeFor(c.targetLanguage, c.targetVariant) ?? "",
     model: c.model,
     plannedMinutes: c.plannedMinutes,
     startedAt: iso(c.startedAt)!,
