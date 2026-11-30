@@ -4609,6 +4609,10 @@ and is gone with the learner.
   - The day is the server's.
   - The page asks `GET /api/stickers/session/:id` about every second until
     the reply isn't `pending` (at most 20 s).
+  - A count the background missed (it failed, or the server went down
+    between End and it) is made by that same GET, once the session has been
+    ended for 3 s, on the day the session ended: still once per
+    conversation, under the learner's lock.
 - **A word game played through**: **2** stickers, from `POST
   /api/game/finish {submitId, rounds, tz}`.
   - The server never takes the page's count. It credits a game only with
@@ -4637,7 +4641,8 @@ and is gone with the learner.
 ### What a sticker shows
 
 The sticker's own picture is whichever of these comes first:
-1. its phrase's picture, while it is ready and in the current theme;
+1. its phrase's picture, while it is ready and still drawn for the word as
+   it reads now (its `phrase_key`);
 2. a star, if that picture was removed or failed;
 3. the snapshot file, while it exists;
 4. a star, if the snapshot is a stock picture now withheld from kids
@@ -4660,7 +4665,7 @@ plays the game's word audio.
   - `GET /api/stickers/pin` returns `{set, lockedFor}`, never the PIN.
 - **What the PIN gates:** `GET /api/stickers/grownup` (the recent moves),
   `POST …/grownup/check`, `…/grownup/add {count 1–10, where, note?}`,
-  `…/grownup/:id/move {to, note?}` and `…/grownup/:id/remove {note?}`.
+  `…/grownup/:id/move {where}` and `…/grownup/:id/remove {note?}`.
 - **Refusals** (each a fixed sentence; never a 401, which would log the page
   out):
   - 403 `pin_needed`: no PIN sent;

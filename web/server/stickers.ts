@@ -169,6 +169,10 @@ async function drafts(profile: LanguageProfileRef, language: { targetLanguage: s
 
 const running = new Set<Promise<unknown>>();
 
+/** How long after End the background count is given before a request for
+ *  the session's stickers counts them itself. */
+const RECOUNT_AFTER_MS = 3_000;
+
 /** Wait for every session's stickers being counted (the tests). */
 export async function settleStickers(): Promise<void> {
   while (running.size) await Promise.allSettled([...running]);
@@ -212,7 +216,7 @@ async function today(learnerId: string, utcOffsetMinutes: number, now = new Date
 async function lessonReply(ctx: LearnerCtx, earned: Earned, utcOffsetMinutes: number): Promise<LessonStickersReply> {
   const withheld = await stockWithheld("kids");
   // In the order they were made (the lesson's own words first).
-  const byId = new Map((await stickerBook(rawDb(), ctx.learner.id, { removed: true })).map((r) => [r.id, r]));
+  const byId = new Map((await stickerBook(rawDb(), ctx.learner.id, { removed: true, ids: earned.stickers.map((s) => s.id) })).map((r) => [r.id, r]));
   const rows = earned.stickers.map((s) => byId.get(s.id)).filter((r): r is BookRow => !!r);
   const { lesson } = earned;
   return {
@@ -236,8 +240,21 @@ async function sessionReply(req: IncomingMessage, ctx: LearnerCtx, conversationI
   if (!id || !conv) throw new HttpError(404, "no such conversation");
   const earned = await sessionLesson(rawDb(), ctx.learner.id, id);
   if (earned) return lessonReply(ctx, earned, off);
-  // Not counted yet: still open (End on its way), or ended a moment ago.
   if (conv.mode !== "kids") return { stickers: [], capped: false, none: true, today: await today(ctx.learner.id, off) };
+  // Ended but never counted: the background count failed, or the server
+  // went down between End and it. Counted here instead, on the day it
+  // ended (once per conversation, under the learner's lock, so a count
+  // still running and this one make one lesson). A failure stays pending:
+  // the page asks again.
+  if (conv.endedAt && Date.now() - conv.endedAt.getTime() > RECOUNT_AFTER_MS) {
+    const late = await sessionStickers(conv, conv.endedAt).catch((e) => {
+      console.error(`[lingo-dojo] stickers: conversation ${conv.id} wasn't counted (${(e as { code?: string })?.code ?? (e as Error)?.name ?? "error"})`);
+      return null;
+    });
+    const now = late && (await sessionLesson(rawDb(), ctx.learner.id, id));
+    if (now) return lessonReply(ctx, now, off);
+  }
+  // Not counted yet: still open (End on its way), or ended a moment ago.
   return { stickers: [], capped: false, pending: true, today: await today(ctx.learner.id, off) };
 }
 
@@ -319,7 +336,7 @@ async function grownup(req: IncomingMessage, res: ServerResponse, ctx: LearnerCt
     const rows = await addStickers(rawDb(), ctx.learner.id, made, r.value.count, r.value.where, r.value.note);
     const withheld = await stockWithheld("kids");
     const ids = new Set(rows.map((s) => s.id));
-    const all = (await stickerBook(rawDb(), ctx.learner.id)).filter((s) => ids.has(s.id));
+    const all = await stickerBook(rawDb(), ctx.learner.id, { ids: [...ids] });
     return sendJson(res, 201, { stickers: all.map((s) => toSticker(s, ctx, withheld)), piles: await piles(ctx.learner.id) });
   }
   const id = stickerId(what);

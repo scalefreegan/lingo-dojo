@@ -204,6 +204,26 @@ test("a kids session the child spoke in earns three stickers, its own words firs
   assert.equal((await pip.call("GET", `/api/stickers/${s.id}/picture/${"0".repeat(64)}`)).status, 404);
 });
 
+test("a session the background count missed is counted when its stickers are asked for, on the day it ended", async () => {
+  const pip = await someone();
+  await words(pip, WORDS);
+  const cid = await session(pip, ["hallo", "ja", "Hund!"]);
+  // As after a restart between End and the count: ended, no lesson.
+  await q(`delete from stickers where learner_id = $1`, [pip.learnerId]);
+  await q(`delete from sticker_lessons where learner_id = $1`, [pip.learnerId]);
+  // Just ended: the background count may still be on its way.
+  assert.equal((await pip.call("GET", `/api/stickers/session/${cid}`)).body.pending, true);
+  await q(`update conversations set ended_at = now() - interval '2 days' where id = $1`, [cid]);
+  const r = (await pip.call("GET", `/api/stickers/session/${cid}`)).body;
+  assert.equal(r.stickers.length, 3);
+  assert.equal(r.pending, undefined);
+  // Its own day's lesson, not today's.
+  assert.equal(r.today.lessons, 0);
+  assert.equal((await lessons(pip)).length, 1);
+  assert.equal((await pip.call("GET", `/api/stickers/session/${cid}`)).body.stickers.length, 3, "asked again: the same three");
+  assert.equal((await lessons(pip)).length, 1);
+});
+
 test("a session where the child said too little earns nothing; one with no pictures earns plain stars", async () => {
   const pip = await someone();
   const quiet = await session(pip, ["hallo", ""]);

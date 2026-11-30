@@ -13,7 +13,7 @@
 //
 // Erasable TypeScript only, like schema.ts: `node --test` imports it as is.
 
-import { and, asc, desc, eq, gt, gte, max, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, max, ne, sql, type SQL } from "drizzle-orm";
 import { GAME_FINISH_WINDOW_MS, creditable, lessonEarns, roundsNeeded } from "../stickers.mjs";
 import { lockLearner } from "./accounts.ts";
 import { forLanguageProfile, forLearner, type Db, type LanguageProfileRef } from "./owned.ts";
@@ -210,7 +210,12 @@ export interface BookRow extends StickerRow {
 /** Every sticker not taken away, newest first, with its word's picture as
  *  it is now. The phrase and its picture are joined on the learner too, so
  *  the join can only ever reach the learner's own rows. */
-export async function stickerBook(db: Db, learnerId: string, opts: { removed?: boolean } = {}): Promise<BookRow[]> {
+export async function stickerBook(db: Db, learnerId: string, opts: { removed?: boolean; ids?: string[] } = {}): Promise<BookRow[]> {
+  // Only these stickers (a picture request, a lesson's reply): one row read
+  // each, not the whole book, which grows by some nine stickers a day.
+  if (opts.ids && !opts.ids.length) return [];
+  const only = opts.ids ? (inArray(stickers.id, opts.ids) as SQL) : undefined;
+  const kept = opts.removed ? undefined : (ne(stickers.pile, "removed") as SQL);
   const mine = forLearner(db, learnerId);
   const rows = await db
     .select({
@@ -229,7 +234,7 @@ export async function stickerBook(db: Db, learnerId: string, opts: { removed?: b
     .from(stickers)
     .leftJoin(phrases, and(eq(phrases.id, stickers.phraseId), eq(phrases.learnerId, stickers.learnerId)))
     .leftJoin(phrasePictures, and(eq(phrasePictures.phraseId, phrases.id), eq(phrasePictures.languageProfileId, phrases.languageProfileId), eq(phrasePictures.learnerId, stickers.learnerId)))
-    .where(mine.where(stickers, opts.removed ? undefined : (ne(stickers.pile, "removed") as SQL)))
+    .where(mine.where(stickers, only && kept ? and(only, kept) : (only ?? kept)))
     .orderBy(desc(stickers.earnedAt), asc(MADE));
   return rows.map((r) => ({
     ...r.s,
@@ -241,7 +246,7 @@ export async function stickerBook(db: Db, learnerId: string, opts: { removed?: b
 
 /** One sticker of this learner's, with its word's picture as it is now. */
 export async function stickerById(db: Db, learnerId: string, id: string): Promise<BookRow | undefined> {
-  return (await stickerBook(db, learnerId, { removed: true })).find((s) => s.id === id);
+  return (await stickerBook(db, learnerId, { removed: true, ids: [id] }))[0];
 }
 
 /** Phrase id → how many of its stickers the book holds (not taken away). */
