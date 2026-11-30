@@ -8,6 +8,7 @@ import { SessionRecap } from "./SessionRecap";
 import { ToneTrendCard } from "./ToneTrend";
 import { Transcript } from "./Transcript";
 import { Badge, Button, Card, TrashGlyph } from "./ui";
+import { Flag } from "./Flag";
 
 /* History, in the Library tab: the active learner's saved voice sessions
  * (docs/DATA.md §Conversations), grouped by scene (§Revisit): each scene
@@ -288,6 +289,13 @@ function SceneRow({ group, onOpen, onDelete, onDeleteScene, onPracticeAgain }: {
           </div>
           <div className={`truncate ${fine} text-fg-3`}>
             {many ? `${plural(group.attempts, "session")} · last ${when(c.startedAt)}` : `${when(c.startedAt)} · ${length(c)} · ${turnsLabel(c.turnCount)}`}
+            {(c.targetVariant || c.targetLanguage) && (
+              <>
+                {" · "}
+                <Flag locale={c.targetLocale} className="mr-1" />
+                {c.targetVariant || c.targetLanguage}
+              </>
+            )}
           </div>
           {c.summary && <p className={`mt-0.5 ${fine} text-fg-2`}>{c.summary}</p>}
         </div>
@@ -491,7 +499,13 @@ function ConversationView({ id, bankLanguage, onBack, onDelete, onPracticeAgain 
             <p className={`${fine} text-fg-3`}>
               {when(c.startedAt)} · {length(c)} · {turnsLabel(c.turnCount)}
               {c.plannedMinutes != null && ` · planned ${c.plannedMinutes} min`}
-              {(c.targetVariant || c.targetLanguage) && ` · ${c.targetVariant || c.targetLanguage}`}
+              {(c.targetVariant || c.targetLanguage) && (
+                <>
+                  {" · "}
+                  <Flag locale={c.targetLocale} className="mr-1" />
+                  {c.targetVariant || c.targetLanguage}
+                </>
+              )}
               {c.randomScene && " · random scene"}
               {c.buildsOn && ` · built on the session of ${when(c.buildsOn.startedAt)}`}
               {!c.endedAt && " · still open"}
