@@ -152,7 +152,7 @@ async function playGame(who) {
 // The page's zone is the server's here, so a session's end (the server's
 // zone) and a finish count in the same day whatever the hour.
 const finish = (who, rounds, submitId = crypto.randomUUID()) => who.call("POST", "/api/game/finish", { submitId, rounds, tz: -new Date().getTimezoneOffset() });
-const lessons = (who) => q("select kind, earned, rounds from sticker_lessons where learner_id = $1 order by created_at", [who.learnerId]);
+const lessons = (who) => q("select kind, earned, rounds, day::text as day from sticker_lessons where learner_id = $1 order by created_at", [who.learnerId]);
 const WORDS = ["der Hund", "die Katze", "der Ball", "das Haus", "der Baum"];
 
 test("an adult learner earns nothing and sees an empty book; every other sticker route is a 403", async () => {
@@ -213,12 +213,22 @@ test("a session the background count missed is counted when its stickers are ask
   await q(`delete from sticker_lessons where learner_id = $1`, [pip.learnerId]);
   // Just ended: the background count may still be on its way.
   assert.equal((await pip.call("GET", `/api/stickers/session/${cid}`)).body.pending, true);
+  // Ended long ago (any session from before stickers existed): never
+  // counted by being asked about, however often.
   await q(`update conversations set ended_at = now() - interval '2 days' where id = $1`, [cid]);
+  const old = (await pip.call("GET", `/api/stickers/session/${cid}`)).body;
+  assert.deepEqual([old.stickers.length, old.none, old.pending], [0, true, undefined]);
+  assert.equal((await lessons(pip)).length, 0);
+  assert.equal((await pip.call("GET", "/api/stickers")).body.stickers.length, 0);
+  // Ended within the day: counted now, on the day it ended.
+  await q(`update conversations set ended_at = now() - interval '5 hours' where id = $1`, [cid]);
   const r = (await pip.call("GET", `/api/stickers/session/${cid}`)).body;
   assert.equal(r.stickers.length, 3);
   assert.equal(r.pending, undefined);
-  // Its own day's lesson, not today's.
-  assert.equal(r.today.lessons, 0);
+  assert.ok(r.stickers.every((s) => s.pile === "waiting"));
+  const [lesson] = await lessons(pip);
+  const [{ day }] = await q(`select to_char(ended_at + make_interval(mins => $2) - interval '4 hours', 'YYYY-MM-DD') as day from conversations where id = $1`, [cid, -new Date().getTimezoneOffset()]);
+  assert.equal(String(lesson.day).slice(0, 10), day, "the day it ended, by the server's clock and the 4 a.m. rollover");
   assert.equal((await lessons(pip)).length, 1);
   assert.equal((await pip.call("GET", `/api/stickers/session/${cid}`)).body.stickers.length, 3, "asked again: the same three");
   assert.equal((await lessons(pip)).length, 1);

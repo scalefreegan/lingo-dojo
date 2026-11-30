@@ -172,6 +172,8 @@ const running = new Set<Promise<unknown>>();
 /** How long after End the background count is given before a request for
  *  the session's stickers counts them itself. */
 const RECOUNT_AFTER_MS = 3_000;
+/** ...and how long after End it still will. */
+const RECOUNT_WITHIN_MS = 24 * 60 * 60 * 1000;
 
 /** Wait for every session's stickers being counted (the tests). */
 export async function settleStickers(): Promise<void> {
@@ -243,10 +245,15 @@ async function sessionReply(req: IncomingMessage, ctx: LearnerCtx, conversationI
   if (conv.mode !== "kids") return { stickers: [], capped: false, none: true, today: await today(ctx.learner.id, off) };
   // Ended but never counted: the background count failed, or the server
   // went down between End and it. Counted here instead, on the day it
-  // ended (once per conversation, under the learner's lock, so a count
+  // ended, while that is under a day ago (once per conversation, under the learner's lock, so a count
   // still running and this one make one lesson). A failure stays pending:
   // the page asks again.
-  if (conv.endedAt && Date.now() - conv.endedAt.getTime() > RECOUNT_AFTER_MS) {
+  const ended = conv.endedAt ? Date.now() - conv.endedAt.getTime() : 0;
+  // Only a session of the last day: an older one (every session from
+  // before stickers existed, too) is never counted by being asked about,
+  // or History would be a way to fill the book past days' caps.
+  if (ended > RECOUNT_WITHIN_MS) return { stickers: [], capped: false, none: true, today: await today(ctx.learner.id, off) };
+  if (conv.endedAt && ended > RECOUNT_AFTER_MS) {
     const late = await sessionStickers(conv, conv.endedAt).catch((e) => {
       console.error(`[lingo-dojo] stickers: conversation ${conv.id} wasn't counted (${(e as { code?: string })?.code ?? (e as Error)?.name ?? "error"})`);
       return null;
