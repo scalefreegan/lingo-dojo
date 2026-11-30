@@ -135,13 +135,13 @@ the two idle hours do). `web/src/keepPage.ts` holds back Vite's own reloads
 new remembered choice goes through `readPref`/`keepPref` (`web/src/prefs.ts`),
 never `localStorage` alone.
 Progress and flags (ld-j09.1, docs/DATA.md §Progress and belts; no
-migration): the menu's **Progress** (adults only in the UI,
-`ProgressView.tsx`; `GET /api/progress?tz=`, `learner: true`, a bad `tz` 400)
+migration): the menu's **Progress** (adults only: no menu entry for a kids learner, and the route answers
+one 403; `ProgressView.tsx`; `GET /api/progress?tz=`, `learner: true`, a bad `tz` 400)
 counts existing rows, no points: words known are bank phrases, not pending
 or suspended, in the Familiar or Mastered band (`recallBank` and the bank's
 `isBanded`, never a second band rule); a belt per language from them
-(`BELTS`, white 0 to black 1000); finished sessions (ended, recap not
-`skipped`) and practice answers (`reviews` other than `session`); an active
+(`BELTS`, white 0 to black 1000); finished sessions (ended, with a learner
+turn that has text) and practice answers (`reviews` other than `session`); an active
 day (practice's 4 a.m. rollover in the page's `tz`) has a finished session
 or 5 answers, and the streak runs to today or yesterday, across the
 learner's languages. The household lists the account's live learners, kids

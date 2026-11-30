@@ -4,7 +4,7 @@ import { household, languageActivity } from "../../scripts/db/progress.ts";
 import { ACTIVE_ANSWERS, dayIndex, readProgressTz, strip, summarize } from "../../scripts/progress.mjs";
 import { localeFor } from "../../scripts/voice.mjs";
 import type { HouseholdRow, ProgressLanguage, ProgressReply } from "../shared/wire.ts";
-import type { LearnerCtx } from "./auth.ts";
+import { learnerMode, type LearnerCtx } from "./auth.ts";
 import { rawDb } from "./db.ts";
 import { HttpError, methodNotAllowed, sendJson, subPath } from "./sse.ts";
 
@@ -18,9 +18,9 @@ import { HttpError, methodNotAllowed, sendJson, subPath } from "./sse.ts";
 // learner and language (else 409 stale_learner); the learner is the
 // session's, every language of it is read through its own scope, and the
 // household is the session's account (forUser), never one a request names.
-// The page is an adult's (the menu offers it to adults only); the route
-// answers any learner of the account, as the picture library's do, since a
-// kids learner's numbers are the same account's and hold no words.
+// The page is an adult's: a kids learner gets no streak anywhere (ld-j09),
+// so a kids session is refused here (403) rather than only left without a
+// menu entry. A grown-up sees the kids' numbers in the household table.
 // Read-only: nothing here writes, calls a model or costs anything.
 
 /** One language profile's activity, with what the page shows of it. */
@@ -37,6 +37,7 @@ export async function handleProgress(req: IncomingMessage, res: ServerResponse, 
   if (req.method !== "GET") return methodNotAllowed(res, "GET");
   const tz = readProgressTz(new URL(req.url ?? "/", "http://localhost").searchParams.get("tz"));
   if ("error" in tz) throw new HttpError(400, tz.error);
+  if (learnerMode(req, ctx) === "kids") throw new HttpError(403, "the Progress page is for grown-ups");
   const today = dayIndex(new Date(), tz.value);
 
   const everyone = await household(rawDb(), ctx.user.id);

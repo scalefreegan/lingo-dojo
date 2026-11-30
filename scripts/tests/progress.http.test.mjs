@@ -65,6 +65,19 @@ test("no session is a 401; a page showing another learner or language is 409 sta
   assert.equal((await c.call("GET", "/api/progress/x")).status, 404);
 });
 
+/** Every conversation without a turn gets a learner line: a session counts
+ *  only when the learner said something. */
+const SAID = `insert into turns (conversation_id, learner_id, language_profile_id, idx, role, text)
+  select c.id, c.learner_id, c.language_profile_id, 0, 'learner', 'hola' from conversations c
+  where not exists (select 1 from turns t where t.conversation_id = c.id)`;
+
+test("a kids learner is refused: no streak for kids, and the page is a grown-up's", async () => {
+  const { c } = await account([KID, ADULT]);
+  const r = await progress(c);
+  assert.equal(r.status, 403);
+  assert.deepEqual(Object.keys(r.body), ["error"]);
+});
+
 test("a tz that isn't whole minutes within ±14 h is a 400; none is UTC", async () => {
   const { c } = await account();
   for (const bad of ["abc", "1.5", "900", "-841"]) assert.equal((await progress(c, bad)).status, 400, bad);
@@ -104,7 +117,7 @@ test("the reply: per language with its locale and belt, the streak, totals, 12 w
       `insert into conversations (learner_id, language_profile_id, pack_snapshot, title, mode, target_language, started_at, ended_at, extraction_status)
        values ($1, $2, '{}', 'Market', 'adult', 'Spanish', now() - $3::interval, now() - $3::interval + $4::interval, 'done')`,
       [sam.id, sam.language.id, startedAgo, `${minutes} minutes`],
-    );
+    ).then(() => q(SAID));
   await conv("1 hour", 10);
   await conv("25 hours", 5);
   const r = (await progress(c)).body;
@@ -129,6 +142,7 @@ test("the household: the account's live learners, kids too, numbers only; never 
      values ($1, $2, '{}', 'Zoo', 'kids', 'German', now(), 'done')`,
     [pip.id, pip.language.id],
   );
+  await q(SAID);
 
   const r = (await progress(c)).body;
   assert.deepEqual(r.household.map((h) => [h.name, h.mode, h.current]), [["Sam", "adult", true], ["Pip", "kids", false]]);

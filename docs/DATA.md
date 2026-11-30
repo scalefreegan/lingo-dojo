@@ -4506,7 +4506,7 @@ enough: it is per origin (a changed port is a new one), and iOS may clear it.
 ## Progress and belts (ld-j09.1, no migration)
 
 The adult Progress page (the menu's **Progress**; hidden for a kids learner,
-who gets no streak) counts rows that already exist. No table, no points or
+who gets no streak, and whose session the route refuses with a 403) counts rows that already exist. No table, no points or
 XP: every number is a count. Pure rules in `scripts/progress.mjs`, reads in
 `scripts/db/progress.ts` (each language through `forLanguageProfile`, the
 household through `forUser`), the route `GET /api/progress?tz=`
@@ -4523,8 +4523,10 @@ minutes within ±14 h, absent is UTC).
   green 50, blue 100, purple 200, brown 400, red 700, black 1000 (`BELTS`,
   frozen; `beltFor` gives the belt, the next and the words to go). Shown as
   a coloured band with its name written beside it.
-- **Sessions**: conversations with `ended_at` set and `extraction_status`
-  not `skipped` (the learner spoke), on the day they started; minutes by
+- **Sessions**: conversations with `ended_at` set in which the learner said
+  something (a learner turn with text, `learnerSpoke`'s rule read from
+  `turns`; not the recap's `skipped`, which a restart between End and the
+  recap never writes), on the day they started; minutes by
   History's rule (`sessionMinutes`, start to end), rounded per language.
 - **Practice answers**: `reviews` rows of mode flashcard, cloze, listening,
   speak or picture (never `session`), counted per learner day in the

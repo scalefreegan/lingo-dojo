@@ -12,12 +12,12 @@
 //
 // Erasable TypeScript only, like schema.ts: node --test imports it as is.
 
-import { and, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, inArray, isNotNull, sql } from "drizzle-orm";
 import { PRACTICE_MODES, dayShiftMs, wordCounts } from "../../scripts/progress.mjs";
 import { languagesByLearner, listLearners, type LanguageProfile, type Learner } from "./accounts.ts";
 import { forLanguageProfile, type Db, type LanguageProfileRef } from "./owned.ts";
 import { recallBank } from "./phrases.ts";
-import { conversations, reviews } from "./schema.ts";
+import { conversations, reviews, turns } from "./schema.ts";
 
 /** What one language did: its words, its finished sessions and its practice
  *  answers by the learner's day (scripts/progress.mjs summarize's input). */
@@ -43,7 +43,14 @@ export async function languageActivity(db: Db, profile: LanguageProfileRef, utcO
   const sessions = await db
     .select({ startedAt: conversations.startedAt, endedAt: conversations.endedAt })
     .from(conversations)
-    .where(mine.where(conversations, and(isNotNull(conversations.endedAt), ne(conversations.extractionStatus, "skipped"))));
+    // A session is one the learner said something in (extraction.mjs's
+    // learnerSpoke, read from the turns): the recap's 'skipped' says the
+    // same, but only once the recap has run, and a server restarted between
+    // End and the recap leaves a silent session at 'none' for good.
+    .where(mine.where(conversations, and(
+      isNotNull(conversations.endedAt),
+      sql`exists (select 1 from ${turns} where ${turns.conversationId} = ${conversations.id} and ${turns.role} = 'learner' and btrim(coalesce(${turns.text}, '')) <> '')`,
+    )));
   const shift = dayShiftMs(utcOffsetMinutes);
   const day = sql<number>`floor((extract(epoch from ${reviews.reviewedAt}) * 1000 + ${shift}::numeric) / 86400000)::int`;
   const answerDays = await db

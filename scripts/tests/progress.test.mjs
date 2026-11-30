@@ -229,11 +229,22 @@ test("languageActivity: words known match the bank's bands; finished sessions on
        values ($1, $2, '{}', 'Market', 'adult', 'Spanish', $3, $4, $5) returning id`,
       [l.id, l.language.id, startedAt, endedAt, status],
     );
+  // A session counts when the learner said something in it, whatever
+  // became of its recap.
+  const said = (c) => query(`insert into turns (conversation_id, learner_id, language_profile_id, idx, role, text) select id, learner_id, language_profile_id, 0, 'learner', 'hola' from conversations where id = $1`, [c.id]);
   const [done] = await conv(sam, "2026-11-20T18:00:00Z", "2026-11-20T18:15:00Z", "done");
-  await conv(sam, "2026-11-21T18:00:00Z", "2026-11-21T18:20:00Z", "failed"); // the learner spoke; the recap failed
+  await said(done);
+  const [failed] = await conv(sam, "2026-11-21T18:00:00Z", "2026-11-21T18:20:00Z", "failed"); // the learner spoke; the recap failed
+  await said(failed);
   await conv(sam, "2026-11-22T18:00:00Z", "2026-11-22T18:01:00Z", "skipped"); // nothing said
-  await conv(sam, "2026-11-23T18:00:00Z", null, "none"); // still open
-  await conv(kit, "2026-11-20T18:00:00Z", "2026-11-20T19:00:00Z", "done");
+  // Nothing said and the recap never ran (a restart between End and it).
+  const [silent] = await conv(sam, "2026-11-22T20:00:00Z", "2026-11-22T20:01:00Z", "none");
+  await query(`insert into turns (conversation_id, learner_id, language_profile_id, idx, role, lines) select id, learner_id, language_profile_id, 0, 'master', '[{"text":"Hola"}]'::jsonb from conversations where id = $1`, [silent.id]);
+  await query(`insert into turns (conversation_id, learner_id, language_profile_id, idx, role, text) select id, learner_id, language_profile_id, 1, 'learner', '  ' from conversations where id = $1`, [silent.id]);
+  const [open] = await conv(sam, "2026-11-23T18:00:00Z", null, "none"); // still open
+  await said(open);
+  const [kits] = await conv(kit, "2026-11-20T18:00:00Z", "2026-11-20T19:00:00Z", "done");
+  await said(kits);
 
   const [samCard] = await query(`select id from cards where learner_id = $1 limit 1`, [sam.id]);
   const [kitCard] = await query(`select id from cards where learner_id = $1 limit 1`, [kit.id]);
@@ -253,7 +264,7 @@ test("languageActivity: words known match the bank's bands; finished sessions on
   assert.equal(a.words.known, bank.counts.bands.Familiar + bank.counts.bands.Mastered, "the bank's bands");
   assert.equal(a.words.learning, bank.counts.bands.Learning);
   assert.deepEqual(a.words, { all: 7, known: 2, learning: 1 });
-  assert.equal(a.sessions.length, 2, "done and failed; not skipped, not open");
+  assert.equal(a.sessions.length, 2, "done and failed; not the silent ones (skipped, or never recapped), not open");
   assert.deepEqual(
     a.answerDays.sort((x, y) => x.day - y.day).map((d) => [dateOfDay(d.day), d.count]),
     [["2026-11-20", 5], ["2026-11-21", 1]],
