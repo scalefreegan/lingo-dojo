@@ -14,6 +14,7 @@ import { handleReadings, handleReadingsAdmin, handleSharedReadings } from "./rea
 import { handlePhrases } from "./phrases.ts";
 import { handleGame, handlePictures } from "./pictures.ts";
 import { handleStock, handleStockAdmin } from "./stockPictures.ts";
+import { handleGameFinish, handleStickers } from "./stickers.ts";
 import { handlePractice } from "./practice.ts";
 import { handlePronunciation } from "./pronunciation.ts";
 import { handleAssemble, handleContent, handleExport, handleFolders, handlePackRevisions, handlePacks, handleProfile } from "./content.ts";
@@ -249,6 +250,11 @@ function mountRoutes(middlewares: ViteDevServer["middlewares"]): void {
   // (a kids learner's Practice routes above stay a 403). /api/pictures is
   // the managing side, from the Phrase bank and the picture library page:
   // remove, redraw, draw the backlog.
+  // A finished game earns a kids learner stickers (stickers.ts, ld-j09.2):
+  // mounted first, ahead of the game's own prefix; the sticker book and the
+  // grown-up PIN beside it.
+  middlewares.use("/api/game/finish", wrap(handleGameFinish, { learner: true }));
+  middlewares.use("/api/stickers", wrap(handleStickers, { learner: true }));
   middlewares.use("/api/game", wrap(handleGame, { learner: true }));
   middlewares.use("/api/pictures", wrap(handlePictures, { learner: true }));
   // The shared stock pictures (stockPictures.ts): any logged-in user

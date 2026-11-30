@@ -56,6 +56,16 @@ function fileFor(dir, key, type) {
   return path.join(dir, `${key}.${ext}`);
 }
 
+/** Whether a word's own picture file is there, without reading it (a
+ *  sticker earned with a picture since deleted shows a star). */
+export function hasPicture(key, type, { dir = imagesDir() } = {}) {
+  try {
+    return fs.statSync(fileFor(dir, key, type)).size > 0;
+  } catch {
+    return false;
+  }
+}
+
 /** The content type of `bytes` by its magic number, or null: what the
  *  provider sent is checked, not taken on its word. */
 export function sniffPicture(bytes) {

@@ -4554,6 +4554,141 @@ minutes within ±14 h, absent is UTC).
 - Tests: `scripts/tests/progress.test.mjs`,
   `scripts/tests/progress.http.test.mjs`.
 
+## Stickers and the grown-up PIN (ld-j09.2, migration 0025)
+
+A kids learner earns stickers for finishing a lesson. A sticker is the
+picture of a word just practised, with the word under it. The child puts
+each new one **on the big build** or **in the treat jar**. Adults earn
+nothing: the mode is `learnerMode(req, ctx)`, and every route but the book
+answers an adult 403 (the book answers an empty `kids: false`). No streak is
+shown or kept, and no score. Making a sticker makes no image or model call:
+it uses only pictures that are already ready. Code:
+- pure rules: `scripts/stickers.mjs`;
+- queries: `scripts/db/stickers.ts` and `scripts/db/pins.ts`;
+- routes: `web/server/stickers.ts` and `web/server/pin.ts`;
+- the page: `web/src/components/Stickers.tsx` and `StickerBookView.tsx`.
+
+### Tables
+
+- **`sticker_lessons`**: one row per lesson that counted.
+  - Columns: `kind` (`session` | `game`), `conversation_id` (unique; SET
+    NULL with the conversation), `submit_id` (a game's, unique per learner),
+    `reviews_through` (the highest picture review id a game was credited
+    with), `rounds` (a session's learner turns, a game's credited answers),
+    `day` (the learner's day) and `earned` (0–10).
+  - A session that earned nothing still has its row (`earned` 0), so a
+    re-run never counts it twice.
+- **`stickers`**: the stickers themselves.
+  - `source`: `session` | `game` | `adjust` (a grown-up's).
+  - What they show, kept as a snapshot when made: `lesson_id`, `phrase_id`
+    (SET NULL), `word`, `lang`, `picture_file`, `picture_type`,
+    `picture_stock_id` and `picture_theme`.
+  - `pile`: `waiting` | `build` | `jar` | `removed` | `spent`.
+  - `placed_at`, `note`, `earned_at`.
+- **`sticker_moves`**: the append-only ledger, written in the same
+  transaction as every change to a `pile`.
+  - Columns: `from_pile`, `to_pile`, `reason` (`earned` | `added` |
+    `placed` | `moved` | `removed`), `note`.
+  - `from_pile` is null exactly for `earned` and `added`.
+  - A pile's count is the moves into it minus the moves out of it
+    (`pileCounts`); `stickers.pile` is a cache of that.
+- **`grownup_pins`**: one row per account (`user_id`).
+  - Columns: `pin_hash` (scrypt, like a password), `fails` and
+    `locked_until`.
+
+Every row is the learner's (`learner_id`, with cross-learner foreign keys),
+and is gone with the learner.
+
+### Earning
+
+- **A voice session**, after End (`stickersAfterEnd`, in the background
+  before the recap): **3** stickers.
+  - Only when the child said at least 3 lines
+    (`MIN_SESSION_TURNS`, `sessionCounts`); fewer and the session earns none
+    (`none`).
+  - The day is the server's.
+  - The page asks `GET /api/stickers/session/:id` about every second until
+    the reply isn't `pending` (at most 20 s).
+  - A count the background missed (it failed, or the server went down
+    between End and it) is made by that same GET, once the session has been
+    ended for 3 s and for less than a day, on the day the session ended:
+    still once per conversation, under the learner's lock. An older
+    session (every one from before stickers existed) answers `none` and
+    is never counted by being asked about.
+- **A word game played through**: **2** stickers, from `POST
+  /api/game/finish {submitId, rounds, tz}`.
+  - The server never takes the page's count. It credits a game only with
+    the learner's own picture reviews: those from the last hour, above the
+    learner's watermark (the highest `reviews_through`), the latest 8 at
+    most.
+  - It needs at least `max(4, min(8, rounds))` such reviews, else a 409
+    `not_finished`.
+  - A resend of one `submitId` replays the first reply.
+- **The cap:** only the first **3** earning lessons of a learner's day earn.
+  The day turns at 4 a.m. local, from the page's `tz` offset for a game and
+  the server's zone for a session. A later lesson's reply is `capped`, and
+  the page says kindly that today's stickers are all found.
+- **Which words:**
+  - first, the lesson's own words not yet in the book;
+  - then other words not yet in the book (a seeded order);
+  - then the lesson's repeats;
+  - then other repeats (fewest held first).
+  - The words come from the learner's own bank words with a ready picture
+    a kids learner may see (`kidsStickerBank`: `playable(…, "kids")`,
+    settled readings only).
+  - With no such picture, the sticker is a plain star.
+- **Writes** take the learner's row lock (`lockLearner`), so two lessons
+  finishing at once can't both pass the cap.
+
+### What a sticker shows
+
+The sticker's own picture is whichever of these comes first:
+1. its phrase's picture, while it is ready and still drawn for the word as
+   it reads now (its `phrase_key`);
+2. a star, if that picture was removed or failed;
+3. the snapshot file, while it exists;
+4. a star, if the snapshot is a stock picture now withheld from kids
+   (adults only, or held by a report).
+
+`GET /api/stickers/:id/picture/:ref` serves it, immutable and to its own
+learner only. `hear` is true only for a word in the page's language, and it
+plays the game's word audio.
+
+### Placing, and the grown-up side
+
+- **The child:** `POST /api/stickers/:id/place {to: "build" | "jar"}` places
+  a `waiting` sticker once. Placing it again is a 409; moving it later is a
+  grown-up's job.
+- **The PIN:** a 4-digit PIN, one per account, sent as the
+  `X-Grownup-PIN` header.
+  - Set or changed with the account's password: `POST /api/stickers/pin
+    {password, pin}`. A wrong password is a 403 `pin_password`, throttled
+    like the login.
+  - `GET /api/stickers/pin` returns `{set, lockedFor}`, never the PIN.
+- **What the PIN gates:** `GET /api/stickers/grownup` (the recent moves),
+  `POST …/grownup/check`, `…/grownup/add {count 1–10, where, note?}`,
+  `…/grownup/:id/move {where}` and `…/grownup/:id/remove {note?}`.
+- **Refusals** (each a fixed sentence; never a 401, which would log the page
+  out):
+  - 403 `pin_needed`: no PIN sent;
+  - 409 `pin_unset`: no PIN chosen yet;
+  - 403 `pin_wrong`: a malformed PIN counts as wrong;
+  - 429 `pin_locked`: after 5 wrong tries, for a minute, with Retry-After.
+- **Privacy:** the PIN is never stored in plain text, never returned and
+  never logged.
+- **The page** keeps the typed PIN only while the grown-up corner is open.
+
+### For step 3 (prizes)
+
+- The build gets a goal: a column on the learner, or a goal row.
+- Spending the jar moves stickers to `spent`, under a new reason (e.g.
+  `spent`) with a redemption row or column that names what was bought, and
+  behind the same PIN (`requirePin`).
+- Counts stay ledger sums.
+
+Tests: `scripts/tests/stickers.test.mjs` (the pure rules) and
+`scripts/tests/stickers.http.test.mjs` (the routes).
+
 ## Docs to update as phases land
 
 - `PRD.md`: the "no database" decision, the non-goals (feedback loop; multi-user

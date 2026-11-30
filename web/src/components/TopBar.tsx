@@ -120,7 +120,8 @@ export default function TopBar({
         <OverflowMenu onNewPack={onNewPack} onReload={onReload} reloading={reloading} ready={ready} libraryActive={tab === "library"} onLibrary={() => onTab("library")}
           practiceActive={tab === "practice"} onPractice={() => onTab("practice")} picturesActive={mode === "kids" ? null : tab === "pictures"} onPictures={() => onTab("pictures")}
           progressActive={mode === "kids" ? null : tab === "progress"} onProgress={() => onTab("progress")}
-          readingsActive={user.isAdmin ? tab === "readings" : null} onReadings={() => onTab("readings")} username={user.username} onManageLearners={onManageLearners} onLogout={onLogout} />
+          readingsActive={user.isAdmin ? tab === "readings" : null} onReadings={() => onTab("readings")} username={user.username} onManageLearners={onManageLearners} onLogout={onLogout}
+          stickersActive={mode === "kids" ? tab === "stickers" : null} onStickers={() => onTab("stickers")} />
       </div>
     </header>
   );
@@ -234,6 +235,8 @@ function OverflowMenu({
   username,
   onManageLearners,
   onLogout,
+  stickersActive,
+  onStickers,
 }: {
   onNewPack: () => void;
   onReload: () => void;
@@ -256,6 +259,9 @@ function OverflowMenu({
   username: string;
   onManageLearners: () => void;
   onLogout: () => void;
+  /** Whether the sticker book is open; null for anyone but a kids learner (ld-j09.2). */
+  stickersActive: boolean | null;
+  onStickers: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -293,6 +299,21 @@ function OverflowMenu({
                 }}
               >
                 Practice
+              </button>
+            )}
+            {stickersActive !== null && (
+              <button
+                type="button"
+                role="menuitem"
+                aria-current={stickersActive ? "page" : undefined}
+                className={`${menuItemClass} border-b border-line ${stickersActive ? "font-medium text-fg" : ""}`}
+                onClick={() => {
+                  onStickers();
+                  setOpen(false);
+                }}
+                data-testid="menu-stickers"
+              >
+                Sticker book
               </button>
             )}
             {picturesActive !== null && (

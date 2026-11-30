@@ -9,6 +9,7 @@ import { SessionTimeline } from "./SessionTimeline";
 import { RubyToggle } from "./Ruby";
 import { reloadMyReadings } from "../script/ruby.tsx";
 import { SessionRecap } from "./SessionRecap";
+import { SessionStickers } from "./Stickers";
 import { Transcript, type LineTones } from "./Transcript";
 import { scoresTonesHere } from "../pronunciationApi";
 import { wordCheckLocale } from "../../shared/word-check.ts";
@@ -2606,6 +2607,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           </Button>
         </div>
       )}
+      {/* A kids session's stickers, to place, ahead of its recap (ld-j09.2). */}
+      {started && ended && recapId && mode === "kids" && <SessionStickers conversationId={recapId} />}
       {started && ended && recapId && <SessionRecap id={recapId} justEnded locale={locale} />}
     </Card>
     </div>
