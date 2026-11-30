@@ -134,6 +134,33 @@ the two idle hours do). `web/src/keepPage.ts` holds back Vite's own reloads
 /api/prefs`, sent with `GET /api/auth/me`), `localStorage` only its cache: a
 new remembered choice goes through `readPref`/`keepPref` (`web/src/prefs.ts`),
 never `localStorage` alone.
+Stickers and the grown-up PIN (ld-j09.2, migration 0025, docs/DATA.md
+§Stickers and the grown-up PIN):
+- **Earning.** Kids only (`learnerMode`); adults earn nothing.
+  - A finished voice session earns 3 stickers: in the background at End
+    (`stickersAfterEnd`), from 3 learner lines.
+  - A word game played through earns 2 (`POST /api/game/finish`). It is
+    credited only with the server's own recent picture reviews above a
+    per-learner watermark, never the page's count.
+  - Only the first 3 earning lessons of a learner's 4 a.m. day earn, under
+    `lockLearner`. After that the page says kindly that today's are found.
+  - No streak, no score. No image or model call: a sticker is a word's
+    already-ready, kids-visible picture (`kidsStickerBank`) or a star.
+- **Placing.** The child places each new one once, on the big build or in
+  the treat jar (`POST /api/stickers/:id/place`). Every pile change writes
+  `sticker_moves`, the append-only ledger, whose sums are the counts.
+- **The PIN.** One 4-digit grown-up PIN per account (`grownup_pins`,
+  scrypt), set with the account's password. It is sent as `X-Grownup-PIN`
+  and checked on every grown-up route (`requirePin` in
+  `web/server/pin.ts`): add, remove (with a note), move a placed sticker,
+  the recent moves.
+  - It is never returned or logged.
+  - Refusals are 403/409/429 with fixed sentences, never 401.
+  - It locks for a minute after 5 wrong tries.
+- **Code.** Pure rules `scripts/stickers.mjs`; queries
+  `scripts/db/stickers.ts` and `scripts/db/pins.ts`; routes
+  `web/server/stickers.ts`; the page `Stickers.tsx` and
+  `StickerBookView.tsx` (the kids menu's **Sticker book**).
 Pace (ld-9gz, docs/VOICE.md §Pace; no migration): the dojo master wraps
 what it says slowly in `<slow>…</slow>` (outside `<t>`), the only thing that
 slows a voice; a slow piece is a segment with `slow: true`, kept by the

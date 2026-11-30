@@ -494,7 +494,9 @@ export interface ErrorReply {
 }
 export type ErrorCode =
   | "stale_learner" | "conversation_ended" | "no_conversation" | "not_available" | "already_spoken" | "no_other_scene" | "no_speech" | "turn_running"
-  | "stale_version" | "content_busy" | "invalid_content";
+  | "stale_version" | "content_busy" | "invalid_content"
+  // The grown-up PIN (web/server/pin.ts, ld-j09.2).
+  | "pin_needed" | "pin_wrong" | "pin_locked" | "pin_unset" | "pin_password";
 /** The request header naming the learner the page is rendering. */
 export type LearnerHeader = "X-Learner-Id";
 /** The request header naming the language (profile) the page is rendering. */

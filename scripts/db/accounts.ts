@@ -420,9 +420,10 @@ export class LanguageTakenError extends Error {
  * has no unique index behind it (that would need a migration), so this lock
  * is what serialises the check-then-write, and the one order keeps any two
  * of them from deadlocking. archiveLearner and updateLearner write the
- * learner row itself first, which is the same order.
+ * learner row itself first, which is the same order. The sticker writes
+ * (stickers.ts) take it too, so a learner's day's cap is one queue.
  */
-async function lockLearner(tx: Db, learnerId: string): Promise<void> {
+export async function lockLearner(tx: Db, learnerId: string): Promise<void> {
   await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, learnerId)).for("update");
 }
 

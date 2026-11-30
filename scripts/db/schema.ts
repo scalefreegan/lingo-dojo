@@ -51,6 +51,7 @@
 
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -1466,4 +1467,178 @@ export const pictureReports = pgTable(
     index("picture_reports_open_idx").on(t.conceptId).where(sql`${t.resolvedAt} is null`),
     index("picture_reports_user_idx").on(t.userId, t.createdAt),
   ],
+);
+
+/* -------------------------- stickers and the PIN -------------------------- */
+// Kids stickers (ld-j09.2, migration 0025, docs/DATA.md §Stickers and the
+// grown-up PIN). They belong to the child, across their languages: the
+// three sticker tables carry `learner_id` and no `language_profile_id`
+// (owned.ts forLearner), and what a sticker shows is snapshotted on it, so
+// the book survives a phrase delete, a redraw or an archived language.
+// Queries only in scripts/db/stickers.ts; the PIN's in scripts/db/pins.ts.
+// The reader role of 0005 gets nothing on any of them.
+
+/** Where a sticker can be (stickers.pile, sticker_moves' piles). */
+export type StickerPile = "waiting" | "build" | "jar" | "removed" | "spent";
+
+/**
+ * One lesson that could earn stickers: a kids voice session that ended
+ * (`session`, once per conversation by the unique key) or a word game
+ * finished (`game`, `POST /api/game/finish`, once per submit id). Written
+ * whether or not it earned: past the day's cap `earned` is 0, so the cap
+ * counts lessons that earned and a replayed finish answers what the first
+ * one did. `reviews_through` is a finish's watermark: the highest picture
+ * review id it credited; the next finish credits only reviews above every
+ * earlier one's. `day` is the learner's day (stickers.mjs learnerDay: the
+ * 4 a.m. rollover of Practice's dayStart). Deleting the conversation nulls
+ * the link and keeps the lesson (its stickers stay earned).
+ */
+export const stickerLessons = pgTable(
+  "sticker_lessons",
+  {
+    id: id(),
+    learnerId: uuid("learner_id")
+      .notNull()
+      .references(() => learners.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"session" | "game">().notNull(),
+    conversationId: uuid("conversation_id"),
+    submitId: text("submit_id"),
+    reviewsThrough: bigint("reviews_through", { mode: "number" }),
+    /** What it was credited for: a session's learner turns, a game's reviews. */
+    rounds: integer("rounds").notNull(),
+    day: date("day").notNull(),
+    earned: smallint("earned").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("sticker_lessons_kind", sql`${t.kind} in ('session', 'game')`),
+    check("sticker_lessons_earned", sql`${t.earned} between 0 and 10`),
+    check("sticker_lessons_rounds", sql`${t.rounds} >= 0`),
+    // A game's finish has its submit id and watermark; a session has
+    // neither, and only a session names a conversation.
+    check(
+      "sticker_lessons_shape",
+      sql`(${t.kind} = 'game') = (${t.submitId} is not null) and (${t.submitId} is null) = (${t.reviewsThrough} is null) and (${t.kind} = 'session' or ${t.conversationId} is null)`,
+    ),
+    check("sticker_lessons_submit", sql`${t.submitId} is null or ${t.submitId} ~ '^[A-Za-z0-9_-]{8,64}$'`),
+    // Hand-edited to ON DELETE SET NULL ("conversation_id") (hand-edits.mjs).
+    foreignKey({ name: "sticker_lessons_conversation_fk", columns: [t.conversationId, t.learnerId], foreignColumns: [conversations.id, conversations.learnerId] }).onDelete("set null"),
+    unique("sticker_lessons_id_learner").on(t.id, t.learnerId),
+    // At most once per conversation; a finish's resend replays.
+    uniqueIndex("sticker_lessons_conversation").on(t.conversationId).where(sql`${t.conversationId} is not null`),
+    unique("sticker_lessons_submit_id").on(t.learnerId, t.submitId),
+    // The day's cap.
+    index("sticker_lessons_learner_day_idx").on(t.learnerId, t.day),
+  ],
+);
+
+/**
+ * One sticker: a word's picture with the word under it, or a plain star
+ * (`word` null) when no picture a kids learner may see existed. Earned by a
+ * lesson (`session`, `game`) or added by a grown-up (`adjust`, with a note).
+ * What it shows is a snapshot: `word`, `lang` (its BCP-47 locale) and the
+ * picture's file (`picture_file`, `picture_type`, and for a shared stock
+ * picture `picture_stock_id` and `picture_theme`), as phrase_pictures had
+ * them; `phrase_id` points at the word while it exists (SET NULL), so the
+ * book shows its current picture after a redraw. `pile` is where it is
+ * now: `waiting` (to be placed), `build`, `jar`, `removed` (a grown-up took
+ * it away) or `spent` (step 3, ld-j09.3); it is always the `to_pile` of its
+ * last sticker_moves row, written in the same transaction. Rows are never
+ * deleted (only with the learner).
+ */
+export const stickers = pgTable(
+  "stickers",
+  {
+    id: id(),
+    learnerId: uuid("learner_id")
+      .notNull()
+      .references(() => learners.id, { onDelete: "cascade" }),
+    lessonId: uuid("lesson_id"),
+    source: text("source").$type<"session" | "game" | "adjust">().notNull(),
+    phraseId: uuid("phrase_id"),
+    word: text("word"),
+    lang: text("lang").notNull().default(""),
+    pictureFile: text("picture_file"),
+    pictureType: text("picture_type"),
+    pictureStockId: text("picture_stock_id"),
+    pictureTheme: text("picture_theme"),
+    pile: text("pile").$type<StickerPile>().notNull().default("waiting"),
+    /** When it was last put where it is (placed by the child, moved by a grown-up). */
+    placedAt: tz("placed_at"),
+    note: text("note"),
+    earnedAt: tz("earned_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("stickers_source", sql`${t.source} in ('session', 'game', 'adjust')`),
+    check("stickers_pile", sql`${t.pile} in ('waiting', 'build', 'jar', 'removed', 'spent')`),
+    // A lesson's sticker has its lesson; a grown-up's has none.
+    check("stickers_lesson", sql`(${t.source} = 'adjust') = (${t.lessonId} is null)`),
+    check(
+      "stickers_picture",
+      sql`(${t.pictureFile} is null) = (${t.pictureType} is null) and (${t.pictureFile} is null or ${t.pictureFile} ~ '^[0-9a-f]{64}$') and (${t.pictureType} is null or ${t.pictureType} in ('image/png', 'image/webp', 'image/jpeg')) and (${t.pictureStockId} is null) = (${t.pictureTheme} is null) and (${t.pictureStockId} is null or (${t.pictureFile} is not null and ${t.pictureStockId} ~ '^[a-z0-9][a-z0-9-]{0,47}$' and ${t.pictureTheme} ~ '^[a-z0-9][a-z0-9.+-]{0,63}$'))`,
+    ),
+    // A picture only with a word: a plain star has neither.
+    check("stickers_word", sql`${t.word} is not null or ${t.pictureFile} is null`),
+    foreignKey({ name: "stickers_lesson_fk", columns: [t.lessonId, t.learnerId], foreignColumns: [stickerLessons.id, stickerLessons.learnerId] }).onDelete("cascade"),
+    // Hand-edited to ON DELETE SET NULL ("phrase_id") (hand-edits.mjs).
+    foreignKey({ name: "stickers_phrase_fk", columns: [t.phraseId, t.learnerId], foreignColumns: [phrases.id, phrases.learnerId] }).onDelete("set null"),
+    unique("stickers_id_learner").on(t.id, t.learnerId),
+    index("stickers_learner_idx").on(t.learnerId, t.earnedAt),
+    index("stickers_lesson_idx").on(t.lessonId),
+  ],
+);
+
+/**
+ * The sticker ledger, append-only: every time a sticker comes into being or
+ * changes pile (Arcade's ticket_events, one sticker a row). A pile's count
+ * is a sum: the rows into it less the rows out of it. `from_pile` is null
+ * when the sticker came into being (`earned`, or `added` by a grown-up).
+ * `reason`: earned, added, placed (the child, from waiting), moved (a
+ * grown-up, between piles), removed (a grown-up, to `removed`); step 3
+ * adds its spending. `note` is a grown-up's.
+ */
+export const stickerMoves = pgTable(
+  "sticker_moves",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    learnerId: uuid("learner_id")
+      .notNull()
+      .references(() => learners.id, { onDelete: "cascade" }),
+    stickerId: uuid("sticker_id").notNull(),
+    fromPile: text("from_pile").$type<StickerPile>(),
+    toPile: text("to_pile").$type<StickerPile>().notNull(),
+    reason: text("reason").$type<"earned" | "added" | "placed" | "moved" | "removed">().notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("sticker_moves_from", sql`${t.fromPile} is null or ${t.fromPile} in ('waiting', 'build', 'jar', 'removed', 'spent')`),
+    check("sticker_moves_to", sql`${t.toPile} in ('waiting', 'build', 'jar', 'removed', 'spent')`),
+    check("sticker_moves_reason", sql`${t.reason} in ('earned', 'added', 'placed', 'moved', 'removed')`),
+    check("sticker_moves_shape", sql`(${t.fromPile} is null) = (${t.reason} in ('earned', 'added')) and (${t.fromPile} is null or ${t.fromPile} <> ${t.toPile})`),
+    foreignKey({ name: "sticker_moves_sticker_fk", columns: [t.stickerId, t.learnerId], foreignColumns: [stickers.id, stickers.learnerId] }).onDelete("cascade"),
+    index("sticker_moves_learner_idx").on(t.learnerId, t.id),
+  ],
+);
+
+/**
+ * The grown-up PIN, one per account (web/server/pin.ts): four digits as a
+ * scrypt hash with its own salt (scripts/auth.mjs hashPassword's format),
+ * never the digits. `fails` counts wrong tries in a row and `locked_until`
+ * is the minute's lock after five, both written under a lock on this row,
+ * so parallel guesses can't slip past the count and a restart doesn't
+ * reset it.
+ */
+export const grownupPins = pgTable(
+  "grownup_pins",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    pinHash: text("pin_hash").notNull(),
+    fails: smallint("fails").notNull().default(0),
+    lockedUntil: tz("locked_until"),
+    updatedAt: tz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [check("grownup_pins_fails", sql`${t.fails} between 0 and 10`)],
 );

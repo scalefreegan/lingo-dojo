@@ -29,6 +29,7 @@ import { drawOrRefuse, randomSceneOf } from "./randomScene.ts";
 import { extractAfterEnd, handleRecap, handleRecapTones, recapStatus } from "./extraction.ts";
 import { handleOverview, lostPrevious, previousAttempt } from "./revisit.ts";
 import { sessionReview } from "./recall.ts";
+import { stickersAfterEnd } from "./stickers.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 import { readVoiceSettings } from "./store.ts";
 
@@ -103,6 +104,9 @@ export function observeConversationEnds(fn: ((c: Conversation) => void) | null):
  */
 export function onConversationEnded(conversation: Conversation): void {
   endObserver?.(conversation);
+  // A kids session's stickers (stickers.ts), counted in the background
+  // like the recap and once per conversation by its own unique key.
+  stickersAfterEnd(conversation);
   extractAfterEnd(conversation);
 }
 

@@ -72,6 +72,11 @@
 //     nulls the link and keeps the session's language.
 //  2. A backfill (BACKFILL_0008) gives every existing session its scene key.
 //
+// 0025_stickers (kids stickers, docs/DATA.md §Stickers and the grown-up
+// PIN): a lesson's conversation and a sticker's word delete with SET NULL
+// (col), as in 0000: deleting the session or the phrase keeps the lesson
+// and the sticker (its snapshot shows the word) and the learner column.
+//
 //   node scripts/db/hand-edits.mjs [tag]   re-applies them to that migration
 //                                          (default 0000_init) after
 //                                          regenerating it (idempotent)
@@ -119,7 +124,10 @@ const BANK_SET_NULL = {
 /** 0008's: the earlier attempt a session built on, in the same language. */
 const REVISIT_SET_NULL = { conversations_previous_fk: "previous_conversation_id" };
 
-export const SET_NULL_COLUMNS = { ...INITIAL_SET_NULL, ...PROFILE_SET_NULL, ...BANK_SET_NULL, ...REVISIT_SET_NULL };
+/** 0025's: a sticker lesson's conversation, a sticker's word. */
+const STICKER_SET_NULL = { sticker_lessons_conversation_fk: "conversation_id", stickers_phrase_fk: "phrase_id" };
+
+export const SET_NULL_COLUMNS = { ...INITIAL_SET_NULL, ...PROFILE_SET_NULL, ...BANK_SET_NULL, ...REVISIT_SET_NULL, ...STICKER_SET_NULL };
 
 function setNull(sql, keys) {
   let out = sql;
@@ -444,6 +452,7 @@ const EDITS = {
   "0005_bank_reader": bankReaderEdits,
   "0006_cloze": clozeEdits,
   "0008_revisit": revisitEdits,
+  "0025_stickers": (generated) => setNull(generated, STICKER_SET_NULL),
 };
 
 /** The migration `tag` as committed, from drizzle-kit's output for it. */

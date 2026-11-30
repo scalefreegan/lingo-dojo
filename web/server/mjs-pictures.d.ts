@@ -118,6 +118,7 @@ declare module "*/scripts/picture-store.mjs" {
   export function sniffPicture(bytes: Uint8Array): string | null;
   export function writePicture(key: string, bytes: Uint8Array, type: string, opts?: { dir?: string }): void;
   export function readPicture(key: string, type: string, opts?: { dir?: string }): Buffer | null;
+  export function hasPicture(key: string, type: string, opts?: { dir?: string }): boolean;
   export function deletePicture(key: string, opts?: { dir?: string }): void;
   export function stockDir(theme: string, opts?: { dir?: string }): string;
   export function stockVersion(theme: string, id: string, opts?: { dir?: string }): string | null;

@@ -327,7 +327,7 @@ async function playable(rows: Map<string, PictureRow>, mode: string): Promise<Ma
  *  same rule as playable. Read once per request (`stockById`), so an
  *  admin's Adults only toggle (ld-cvd) applies from the next one. Never
  *  true for an adult, nor for a word's own drawing. */
-async function stockWithheld(mode: string): Promise<(row: PictureRow) => boolean> {
+export async function stockWithheld(mode: string): Promise<(row: Pick<PictureRow, "stockId">) => boolean> {
   if (mode !== "kids") return () => false;
   const concepts = await stockById();
   return (row) => {
@@ -341,7 +341,7 @@ async function stockWithheld(mode: string): Promise<(row: PictureRow) => boolean
  *  for a stock picture the stock key and the file's version (picture-store
  *  stockVersion), so a stock picture drawn again in the same theme gets a
  *  new URL instead of the browser's year-old cached copy. */
-function pictureRef(row: PictureRow): string | null {
+export function pictureRef(row: Pick<PictureRow, "status" | "file" | "stockId" | "theme">): string | null {
   if (row.status !== "ready" || !row.file) return null;
   if (!row.stockId || !row.theme) return row.file;
   const v = stockVersion(row.theme, row.stockId);
@@ -698,6 +698,26 @@ export async function picturesAfterSession(profile: LanguageProfileRef): Promise
 export async function pictureWordIds(profile: LanguageProfileRef, mode: string, language: { targetLanguage: string; targetVariant: string }): Promise<Set<string>> {
   const [phrases, rows] = await Promise.all([gameCandidates(profile, mode, language), pictureRows(rawDb(), profile)]);
   return new Set(pictureBank(phrases, await playable(rows, mode)).map((x: { phrase: { id: string } }) => x.phrase.id));
+}
+
+/** A word a kids learner may have as a sticker (stickers.ts, ld-j09.2):
+ *  one of the language's own words with a ready, current picture the game
+ *  would show a child (playable for `kids`: no adults-only or reported
+ *  stock concept, no missing file; settledForKids: no Mandarin reading
+ *  still guessed). Never the shared pool's virtual words: a sticker names a
+ *  word of the bank. */
+export interface StickerWord {
+  phraseId: string;
+  text: string;
+  reading: string | null;
+  picture: PictureRow;
+}
+
+/** The kids sticker bank of one language: no call, only rows and files. */
+export async function kidsStickerBank(profile: LanguageProfileRef, language: { targetLanguage: string; targetVariant: string }): Promise<StickerWord[]> {
+  const [phrases, rows] = await Promise.all([gameCandidates(profile, "kids", language), pictureRows(rawDb(), profile)]);
+  const bank = pictureBank(phrases, await playable(rows, "kids")) as { phrase: { id: string; text: string | null; reading?: string | null }; picture: PictureRow }[];
+  return bank.filter((x) => x.phrase.text).map((x) => ({ phraseId: x.phrase.id, text: x.phrase.text!, reading: x.phrase.reading ?? null, picture: x.picture }));
 }
 
 /** The status: counts from the rows and the ledger; starts nothing. The

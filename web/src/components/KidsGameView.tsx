@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../api";
 import { keepPage } from "../keepPage";
 import { answerRound, gameStatus, pictureBlob, startGame, wordAudio } from "../gameApi";
+import { finishGame, type LessonStickersReply } from "../stickerApi";
+import { LessonStickers } from "./Stickers";
 import type { GameRound, PictureStatus } from "../types";
 import { Mochi } from "./Mascots";
 import { RubyText } from "./Ruby";
@@ -15,7 +17,9 @@ import { RubyText } from "./Ruby";
  * picture is shown and the word played again, nothing counted against
  * them. Each tap is recorded quietly as a review of the word's listen card
  * (the server grades it, never the page). About eight rounds, then a
- * celebration.
+ * celebration, and the game's stickers to place on the big build or in the
+ * treat jar (ld-j09.2: POST /api/game/finish, which the server credits only
+ * with answers of its own; Stickers.tsx).
  *
  * Smooth rounds: a game is built from ready pictures only, and before the
  * first round every round's picture and word are fetched (the audio is
@@ -59,6 +63,12 @@ export default function KidsGameView() {
   const [stars, setStars] = useState(0);
   const shownAt = useRef(0);
   const submitIds = useRef(new Map<string, string>());
+  // The game in hand for its stickers (ld-j09.2): one finish id per game (a
+  // resend replays its reply) and the answers it recorded, which the
+  // server checks against its own.
+  const finishId = useRef("");
+  const answered = useRef(0);
+  const [won, setWon] = useState<LessonStickersReply | "asking" | null>(null);
   // Blob URLs and audio made for the game in hand, released when it goes.
   const made = useRef<{ urls: string[]; audio: HTMLAudioElement[] }>({ urls: [], audio: [] });
 
@@ -146,6 +156,9 @@ export default function KidsGameView() {
         return setPhase({ kind: "home" });
       }
       submitIds.current.clear();
+      finishId.current = crypto.randomUUID();
+      answered.current = 0;
+      setWon(null);
       setGame(loaded);
       setStars(0);
       enter(0, loaded);
@@ -163,11 +176,26 @@ export default function KidsGameView() {
   function enter(i: number, list = game) {
     if (i >= list.length) {
       setPhase({ kind: "done" });
+      void finish();
       return;
     }
     shownAt.current = clock();
     setPhase({ kind: "round", i, picked: null, right: null, result: null });
     say(list[i]);
+  }
+
+  /** The game played through: its stickers, if it earns any. A game too
+   *  short to count, or a refusal, shows the stars alone; nothing a child
+   *  needs to know about. */
+  async function finish() {
+    if (!finishId.current || !answered.current) return;
+    setWon("asking");
+    try {
+      setWon(await finishGame(finishId.current, answered.current));
+    } catch (e) {
+      console.warn("word game: no stickers this time:", errText(e));
+      setWon(null);
+    }
   }
 
   async function tap(pictureId: string) {
@@ -182,6 +210,7 @@ export default function KidsGameView() {
     submitIds.current.set(r.phraseId, submitId);
     try {
       const reply = await answerRound({ phraseId: r.phraseId, version: r.version, revision: r.revision, submitId, pictureId, durationMs: clock() - shownAt.current });
+      if (!reply.replayed) answered.current += 1;
       if (reply.right) {
         setStars((s) => s + 1);
         setPhase({ kind: "round", i, picked: pictureId, right: reply.pictureId, result: "right", word: reply.word });
@@ -213,6 +242,7 @@ export default function KidsGameView() {
           <Mochi mood="happy" size={140} title="Well done!" />
         </div>
         <StarRow n={Math.max(stars, 1)} big />
+        {won && won !== "asking" && <LessonStickers reply={won} />}
         <BigButton label="Play again" onClick={() => void play()} testId="game-again">
           <AgainIcon />
         </BigButton>
