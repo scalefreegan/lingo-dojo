@@ -502,7 +502,9 @@ export type ErrorCode =
   // The grown-up PIN (web/server/pin.ts, ld-j09.2).
   | "pin_needed" | "pin_wrong" | "pin_locked" | "pin_unset" | "pin_password"
   // A hand-over the treat jar or the build can't pay for yet (web/server/rewards.ts, ld-j09.3).
-  | "not_enough";
+  | "not_enough"
+  // A hand-over of a prize or build changed since the screen showed it (ld-j09.3).
+  | "reward_changed";
 /** The request header naming the learner the page is rendering. */
 export type LearnerHeader = "X-Learner-Id";
 /** The request header naming the language (profile) the page is rendering. */

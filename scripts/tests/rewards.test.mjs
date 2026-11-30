@@ -9,8 +9,8 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { buildLayout, drawnCount, filledPieces, MAX_DRAWN, CAR_PARTS } from "../../web/shared/build.ts";
-import { goalProgress, prizeProgress, PRIZE_SHELF_MAX, PRIZE_ICONS, PRIZE_SUGGESTIONS } from "../../web/shared/rewards.ts";
-import { oldestFirst, readGoal, readPrize } from "../rewards.mjs";
+import { goalProgress, prizeProgress, PRIZE_SHELF_MAX, PRIZE_ICONS, PRIZE_SUGGESTIONS, readWhole } from "../../web/shared/rewards.ts";
+import { oldestFirst, readGoal, readGoalHandOver, readPrize, readPrizeHandOver } from "../rewards.mjs";
 import { pileCounts } from "../stickers.mjs";
 import { freshDb } from "./testdb.mjs";
 import { KID, addUser } from "./http-session.mjs";
@@ -76,6 +76,24 @@ test("the bodies a grown-up sends", () => {
   assert.ok(readPrize({ name: "Sweets", icon: "cookie", cost: 3, onlyFor: "pip" }).error);
   for (const s of PRIZE_SUGGESTIONS) assert.ok(readPrize(s).value, s.name);
   assert.ok(Object.keys(PRIZE_ICONS).every((k) => /^[a-z][a-z-]{0,23}$/.test(k)), "every icon id fits the column's check");
+  // A hand-over names what the screen showed, and a prize's its own id.
+  const goalId = crypto.randomUUID();
+  assert.deepEqual(readGoalHandOver({ goalId, pieces: 30 }).value, { goalId, pieces: 30 });
+  assert.ok(readGoalHandOver({ goalId }).error, "pieces as shown is required");
+  const submitId = crypto.randomUUID();
+  assert.deepEqual(readPrizeHandOver({ cost: 10, submitId }).value, { cost: 10, submitId });
+  for (const bad of [{ cost: 10 }, { submitId }, { cost: 0, submitId }, { cost: 10, submitId: "short" }, { cost: 10, submitId: "has space in it" }]) {
+    assert.ok(readPrizeHandOver(bad).error, JSON.stringify(bad));
+  }
+});
+
+test("a typed number is read on save, never clamped on the way", () => {
+  assert.deepEqual(readWhole("100", 5, 500), { value: 100 });
+  assert.deepEqual(readWhole(" 5 ", 5, 500), { value: 5 });
+  for (const t of ["1", "10", "4", "501", "", "1.5", "-5", "1e2", "abc", "9999999"]) {
+    const r = readWhole(t, t === "10" ? 11 : 5, 500);
+    assert.equal(r.error, `Type a whole number from ${t === "10" ? 11 : 5} to 500.`, t);
+  }
 });
 
 test("a hand-over takes the stickers there longest, then the oldest made", () => {
@@ -102,6 +120,8 @@ let n = 0;
 async function family(learners = [KID]) {
   return addUser(db, `family${++n}`, undefined, { learners });
 }
+/** What the screen showed for a prize, with a fresh submit id (one press). */
+const seen = (p) => ({ cost: p.cost, submitId: crypto.randomUUID() });
 const piles = async (learnerId) => pileCounts(await movesOf(db, learnerId));
 /** `count` stickers straight into a pile, one call each (so each has its own time). */
 async function seed(learnerId, pile, count, start = Date.UTC(2026, 10, 1)) {
@@ -119,7 +139,7 @@ test("a build hand-over consumes the goal's pieces, oldest first, and the extras
   assert.equal(g2.id, g.id);
   assert.equal(g2.pieces, 6);
   const oldest = (await q("select id from stickers where learner_id = $1 order by placed_at limit 6", [pip.id])).map((r) => r.id);
-  const done = await R.handOverGoal(db, pip.id, g.id, new Date(Date.UTC(2026, 10, 5)));
+  const done = await R.handOverGoal(db, pip.id, g.id, { pieces: 6 }, new Date(Date.UTC(2026, 10, 5)));
   assert.deepEqual(done.spent.sort(), oldest.sort());
   assert.equal(done.redemption.kind, "build");
   assert.equal(done.redemption.cost, 6);
@@ -134,10 +154,10 @@ test("a build hand-over consumes the goal's pieces, oldest first, and the extras
   assert.ok(moves.every((m) => m.reason === "built" && m.from_pile === "build" && m.redemption_id === done.redemption.id));
   // Handed over: no live goal; again is gone; a new goal starts from the carry-over.
   assert.equal(await R.liveGoal(db, pip.id), undefined);
-  await assert.rejects(R.handOverGoal(db, pip.id, g.id), (e) => e instanceof R.RewardRefused && e.why === "gone");
+  await assert.rejects(R.handOverGoal(db, pip.id, g.id, { pieces: 6 }), (e) => e instanceof R.RewardRefused && e.why === "gone");
   const next = await R.setGoal(db, pip.id, { name: "Car garage", kind: "cars", pieces: 5, note: null });
   assert.notEqual(next.id, g.id);
-  await assert.rejects(R.handOverGoal(db, pip.id, next.id), (e) => e instanceof R.RewardRefused && e.why === "short");
+  await assert.rejects(R.handOverGoal(db, pip.id, next.id, { pieces: 5 }), (e) => e instanceof R.RewardRefused && e.why === "short");
   assert.equal((await piles(pip.id)).build, 1, "a refused hand-over writes nothing");
   // A second live goal can't exist even past the code.
   await assert.rejects(q("insert into build_goals (learner_id, name, kind, pieces) values ($1, 'x', 'other', 5)", [pip.id]));
@@ -149,9 +169,9 @@ test("a prize is paid from the jar's oldest stickers, snapshotted, and the jar m
   await seed(pip.id, "build", 2);
   const ice = await R.addPrize(db, user.id, { name: "An ice cream", icon: "ice-cream", cost: 3, onlyForLearnerId: null });
   const film = await R.addPrize(db, user.id, { name: "A film night", icon: "film", cost: 5, onlyForLearnerId: null });
-  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, film.id), (e) => e.why === "short");
+  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, film.id, seen(film)), (e) => e.why === "short");
   const oldest = (await q("select id from stickers where learner_id = $1 and pile = 'jar' order by placed_at limit 3", [pip.id])).map((r) => r.id);
-  const done = await R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, ice.id);
+  const done = await R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, ice.id, seen(ice));
   assert.deepEqual(done.spent.sort(), oldest.sort());
   assert.deepEqual(await piles(pip.id), { waiting: 0, build: 2, jar: 1, removed: 0, spent: 3 }, "the build is untouched");
   // The snapshot stays when the prize changes or goes.
@@ -160,7 +180,7 @@ test("a prize is paid from the jar's oldest stickers, snapshotted, and the jar m
   assert.equal(await R.removePrize(db, user.id, ice.id), false);
   const [h] = await R.handOversOf(db, pip.id);
   assert.deepEqual([h.kind, h.name, h.icon, h.cost, h.prizeId], ["prize", "An ice cream", "ice-cream", 3, ice.id]);
-  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, ice.id), (e) => e.why === "gone", "a removed prize is gone");
+  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, ice.id, seen(ice)), (e) => e.why === "gone", "a removed prize is gone");
   // A spent sticker can't be moved back by a grown-up.
   await assert.rejects(moveSticker(db, pip.id, oldest[0], "jar", "moved"), (e) => e.why === "gone");
 });
@@ -171,7 +191,7 @@ test("two hand-overs racing spend each sticker once", async () => {
   const a = await R.addPrize(db, user.id, { name: "Cookie", icon: "cookie", cost: 3, onlyForLearnerId: null });
   const b = await R.addPrize(db, user.id, { name: "Cake", icon: "cake", cost: 3, onlyForLearnerId: null });
   const who = { userId: user.id, learnerId: pip.id };
-  const out = await Promise.allSettled([R.handOverPrize(db, who, a.id), R.handOverPrize(db, who, b.id), R.handOverPrize(db, who, a.id)]);
+  const out = await Promise.allSettled([R.handOverPrize(db, who, a.id, seen(a)), R.handOverPrize(db, who, b.id, seen(b)), R.handOverPrize(db, who, a.id, seen(a))]);
   assert.equal(out.filter((o) => o.status === "fulfilled").length, 1, "five stickers pay for one three-sticker prize");
   assert.ok(out.filter((o) => o.status === "rejected").every((o) => o.reason.why === "short"));
   assert.deepEqual(await piles(pip.id), { waiting: 0, build: 0, jar: 2, removed: 0, spent: 3 });
@@ -180,7 +200,7 @@ test("two hand-overs racing spend each sticker once", async () => {
   // A grown-up's move racing a hand-over: the ledger stays a sum either way.
   await seed(pip.id, "jar", 1);
   const jarIds = (await q("select id from stickers where learner_id = $1 and pile = 'jar'", [pip.id])).map((r) => r.id);
-  await Promise.allSettled([R.handOverPrize(db, who, b.id), moveSticker(db, pip.id, jarIds[0], "build", "moved")]);
+  await Promise.allSettled([R.handOverPrize(db, who, b.id, seen(b)), moveSticker(db, pip.id, jarIds[0], "build", "moved")]);
   const p = await piles(pip.id);
   const cache = Object.fromEntries((await q("select pile, count(*)::int as n from stickers where learner_id = $1 group by pile", [pip.id])).map((r) => [r.pile, r.n]));
   for (const k of ["build", "jar", "spent"]) assert.equal(p[k], cache[k] ?? 0, k);
@@ -203,11 +223,11 @@ test("the shelf holds twelve, is the account's, and 'only for' keeps a prize fro
   assert.ok((await R.listPrizes(db, user.id, tove.id)).some((p) => p.id === hers.id));
   assert.ok(!(await R.listPrizes(db, user.id, pip.id)).some((p) => p.id === hers.id));
   await seed(pip.id, "jar", 3);
-  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, hers.id), (e) => e.why === "gone");
+  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, hers.id, seen(hers)), (e) => e.why === "gone");
   // Another account sees none of it, and can't use it.
   assert.deepEqual(await R.listPrizes(db, other.user.id), []);
   await seed(other.learners[0].id, "jar", 5);
-  await assert.rejects(R.handOverPrize(db, { userId: other.user.id, learnerId: other.learners[0].id }, made[2].id), (e) => e.why === "gone");
+  await assert.rejects(R.handOverPrize(db, { userId: other.user.id, learnerId: other.learners[0].id }, made[2].id, seen(made[2])), (e) => e.why === "gone");
   assert.equal(await R.editPrize(db, other.user.id, made[2].id, { name: "Mine now", icon: "star", cost: 1, onlyForLearnerId: null }), undefined);
   assert.equal(await R.removePrize(db, other.user.id, made[2].id), false);
   // "Only for" can only name the account's own learner (the composite key).
@@ -215,7 +235,7 @@ test("the shelf holds twelve, is the account's, and 'only for' keeps a prize fro
   // A goal is the learner's own.
   const g = await R.setGoal(db, pip.id, { name: "Bricks", kind: "bricks", pieces: 5, note: null });
   assert.equal(await R.liveGoal(db, tove.id), undefined);
-  await assert.rejects(R.handOverGoal(db, tove.id, g.id), (e) => e.why === "gone");
+  await assert.rejects(R.handOverGoal(db, tove.id, g.id, { pieces: 5 }), (e) => e.why === "gone");
   assert.equal(await R.removeGoal(db, tove.id, g.id), false);
   assert.equal(await R.removeGoal(db, pip.id, g.id), true);
 });
@@ -224,7 +244,7 @@ test("a learner's goal, hand-overs and only-for prizes go with the learner", asy
   const { user, learners: [pip] } = await family();
   await seed(pip.id, "build", 5);
   const g = await R.setGoal(db, pip.id, { name: "Bricks", kind: "bricks", pieces: 5, note: null });
-  await R.handOverGoal(db, pip.id, g.id);
+  await R.handOverGoal(db, pip.id, g.id, { pieces: 5 });
   await R.addPrize(db, user.id, { name: "Just for Pip", icon: "gift", cost: 1, onlyForLearnerId: pip.id });
   const shared = await R.addPrize(db, user.id, { name: "For all", icon: "gift", cost: 1, onlyForLearnerId: null });
   await q("delete from learners where id = $1", [pip.id]);
@@ -233,4 +253,69 @@ test("a learner's goal, hand-overs and only-for prizes go with the learner", asy
     assert.equal(left, 0, t);
   }
   assert.deepEqual((await R.listPrizes(db, user.id)).map((p) => p.id), [shared.id]);
+});
+
+test("a hand-over pays the price the screen showed, and a resend of it pays nothing", async () => {
+  const { user, learners: [pip] } = await family();
+  await seed(pip.id, "jar", 7);
+  const who = { userId: user.id, learnerId: pip.id };
+  const ice = await R.addPrize(db, user.id, { name: "An ice cream", icon: "ice-cream", cost: 3, onlyForLearnerId: null });
+  // Repriced elsewhere after the screen was drawn: refused, nothing spent.
+  await R.editPrize(db, user.id, ice.id, { name: "An ice cream", icon: "ice-cream", cost: 4, onlyForLearnerId: null });
+  await assert.rejects(R.handOverPrize(db, who, ice.id, { cost: 3, submitId: crypto.randomUUID() }), (e) => e.why === "stale");
+  assert.equal((await piles(pip.id)).jar, 7);
+  // One press, sent three times (a retry, a double tap): one hand-over.
+  const press = { cost: 4, submitId: crypto.randomUUID() };
+  const first = await R.handOverPrize(db, who, ice.id, press);
+  assert.equal(first.replayed, false);
+  const again = await Promise.all([R.handOverPrize(db, who, ice.id, press), R.handOverPrize(db, who, ice.id, press)]);
+  for (const a of again) {
+    assert.equal(a.replayed, true);
+    assert.equal(a.redemption.id, first.redemption.id);
+    assert.deepEqual(a.spent, []);
+  }
+  assert.equal((await piles(pip.id)).jar, 3);
+  assert.equal((await R.handOversOf(db, pip.id)).length, 1);
+  // A replay stands even after the price changes again (it is the first reply).
+  await R.editPrize(db, user.id, ice.id, { name: "An ice cream", icon: "ice-cream", cost: 2, onlyForLearnerId: null });
+  assert.equal((await R.handOverPrize(db, who, ice.id, press)).redemption.cost, 4);
+  // The same id for another prize is no replay of this one.
+  const cake = await R.addPrize(db, user.id, { name: "Cake", icon: "cake", cost: 1, onlyForLearnerId: null });
+  await assert.rejects(R.handOverPrize(db, who, cake.id, { cost: 1, submitId: press.submitId }), (e) => e.why === "stale");
+  // Two presses are two hand-overs, as far as the jar goes: 3 pay for one 2 and no second.
+  const two = await Promise.allSettled([1, 2].map(() => R.handOverPrize(db, who, ice.id, { cost: 2, submitId: crypto.randomUUID() })));
+  assert.equal(two.filter((o) => o.status === "fulfilled").length, 1);
+  assert.ok(two.filter((o) => o.status === "rejected").every((o) => o.reason.why === "short"));
+  await seed(pip.id, "jar", 3);
+  const both = await Promise.allSettled([1, 2].map(() => R.handOverPrize(db, who, ice.id, { cost: 2, submitId: crypto.randomUUID() })));
+  assert.equal(both.filter((o) => o.status === "fulfilled").length, 2, "4 in the jar pay for two");
+  assert.deepEqual(await piles(pip.id), { waiting: 0, build: 0, jar: 0, removed: 0, spent: 10 });
+  // The database holds it too: one row per (learner, submit id), and a
+  // prize's hand-over always has one.
+  await assert.rejects(q("insert into redemptions (learner_id, kind, prize_id, name, icon, cost, submit_id) values ($1, 'prize', $2, 'x', 'gift', 1, $3)", [pip.id, ice.id, press.submitId]));
+  await assert.rejects(q("insert into redemptions (learner_id, kind, prize_id, name, icon, cost) values ($1, 'prize', $2, 'x', 'gift', 1)", [pip.id, ice.id]));
+});
+
+test("a goal changed or taken away while it is handed over: refused, nothing spent", async () => {
+  const { learners: [pip] } = await family();
+  await seed(pip.id, "build", 12);
+  const g = await R.setGoal(db, pip.id, { name: "Bricks", kind: "bricks", pieces: 10, note: null });
+  // Made bigger elsewhere (still finished): the hand-over saw 10, so no.
+  await R.setGoal(db, pip.id, { name: "Bricks", kind: "bricks", pieces: 12, note: null });
+  await assert.rejects(R.handOverGoal(db, pip.id, g.id, { pieces: 10 }), (e) => e.why === "stale");
+  assert.equal((await piles(pip.id)).build, 12);
+  // Racing: a change and a hand-over of what was shown; one order or the other, never a mix.
+  const race = await Promise.allSettled([R.handOverGoal(db, pip.id, g.id, { pieces: 12 }), R.setGoal(db, pip.id, { name: "Bricks", kind: "bricks", pieces: 11, note: null })]);
+  const p = await piles(pip.id);
+  if (race[0].status === "fulfilled") assert.deepEqual([p.build, p.spent], [0, 12]);
+  else {
+    assert.equal(race[0].reason.why, "stale");
+    assert.deepEqual([p.build, p.spent], [12, 0]);
+  }
+  // Taken away, then handed over: gone, nothing spent.
+  await seed(pip.id, "build", 12 - (await piles(pip.id)).build);
+  const g3 = await R.setGoal(db, pip.id, { name: "Cars", kind: "cars", pieces: 8, note: null });
+  assert.equal(await R.removeGoal(db, pip.id, g3.id), true);
+  await assert.rejects(R.handOverGoal(db, pip.id, g3.id, { pieces: 8 }), (e) => e.why === "gone");
+  assert.equal((await piles(pip.id)).build, 12);
 });

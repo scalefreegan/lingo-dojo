@@ -1,5 +1,5 @@
 {
-  "id": "2b4e8719-a34b-4321-a7dc-594475b01c80",
+  "id": "dd1ce7a2-79b2-4146-a015-088e81c66e9b",
   "prevId": "ac2a5df4-3ef8-4190-b6b7-ba6dfd4fe183",
   "version": "7",
   "dialect": "postgresql",
@@ -4467,6 +4467,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "submit_id": {
+          "name": "submit_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4559,6 +4565,14 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
+        "redemptions_submit_id": {
+          "name": "redemptions_submit_id",
+          "nullsNotDistinct": false,
+          "columns": [
+            "learner_id",
+            "submit_id"
+          ]
+        },
         "redemptions_id_learner": {
           "name": "redemptions_id_learner",
           "nullsNotDistinct": false,
@@ -4576,7 +4590,11 @@
         },
         "redemptions_shape": {
           "name": "redemptions_shape",
-          "value": "(\"redemptions\".\"kind\" = 'build') = (\"redemptions\".\"goal_id\" is not null) and (\"redemptions\".\"kind\" = 'prize' or \"redemptions\".\"prize_id\" is null)"
+          "value": "(\"redemptions\".\"kind\" = 'build') = (\"redemptions\".\"goal_id\" is not null) and (\"redemptions\".\"kind\" = 'prize' or \"redemptions\".\"prize_id\" is null) and (\"redemptions\".\"kind\" = 'prize') = (\"redemptions\".\"submit_id\" is not null)"
+        },
+        "redemptions_submit": {
+          "name": "redemptions_submit",
+          "value": "\"redemptions\".\"submit_id\" is null or \"redemptions\".\"submit_id\" ~ '^[A-Za-z0-9_-]{8,64}$'"
         },
         "redemptions_cost": {
           "name": "redemptions_cost",

@@ -5,7 +5,7 @@ import {
 } from "../../scripts/db/rewards.ts";
 import { movesOf } from "../../scripts/db/stickers.ts";
 import { isUuid } from "../../scripts/phrases.mjs";
-import { readGoal, readGoalHandOver, readPrize } from "../../scripts/rewards.mjs";
+import { readGoal, readGoalHandOver, readGoalId, readPrize, readPrizeHandOver } from "../../scripts/rewards.mjs";
 import { pileCounts } from "../../scripts/stickers.mjs";
 import {
   goalProgress, isPrizeIcon, type BuildGoal, type GrownUpGoal, type GrownUpPrize, type GrownUpRewardsReply, type HandOver, type HandOverReply, type Prize, type PrizeIcon,
@@ -28,11 +28,17 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson } from "./sse.ts";
 //   GET  …/grownup/rewards                 the goal (with its note), the family's shelf, the account's kids learners, the hand-overs
 //   POST …/grownup/goal                    {name, kind, pieces, note?}: set up the goal, or change the live one
 //   POST …/grownup/goal/remove             {goalId}: take the live goal away (its stickers stay on the build)
-//   POST …/grownup/goal/handover           {goalId}: the finished build handed over (409 not finished)
+//   POST …/grownup/goal/handover           {goalId, pieces}: the finished build handed over (409 not finished)
 //   POST …/grownup/prizes                  {name, icon, cost, onlyFor?}: 201; 409 when the shelf holds 12
 //   POST …/grownup/prizes/:id              the same body: change it
 //   POST …/grownup/prizes/:id/remove       take it off the shelf
-//   POST …/grownup/prizes/:id/handover     pay it from the treat jar (409 not enough)
+//   POST …/grownup/prizes/:id/handover     {cost, submitId}: pay it from the treat jar (409 not enough)
+//
+// A hand-over names what the screen showed (a goal's pieces, a prize's
+// cost): changed since is a 409 `reward_changed`, decided under the lock,
+// so a grown-up never pays a price they didn't see. A prize's hand-over
+// has its own submit id: a resend replays the first reply (`replayed`) and
+// spends nothing.
 //
 // The shelf is the account's (forUser), one for the family; a prize "only
 // for" a learner is left out of every other learner's shelf, and another
@@ -41,6 +47,7 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson } from "./sse.ts";
 // Sentences are fixed; nothing a grown-up typed reaches a log line.
 
 const NOT_ENOUGH: ErrorCode = "not_enough";
+const CHANGED: ErrorCode = "reward_changed";
 
 /* ---------------------------------- shapes ---------------------------------- */
 
@@ -81,6 +88,7 @@ const refused = (e: unknown): never => {
   if (e instanceof RewardRefused) {
     if (e.why === "gone") throw new HttpError(404, e.message);
     if (e.why === "short") throw new HttpError(409, e.message, NOT_ENOUGH);
+    if (e.why === "stale") throw new HttpError(409, e.message, CHANGED);
     throw new HttpError(409, e.message);
   }
   throw e;
@@ -91,11 +99,17 @@ async function kidsLearners(ctx: LearnerCtx) {
   return (await listLearners(rawDb(), ctx.user.id)).filter((l) => l.mode === "kids");
 }
 
-async function prizeFields(ctx: LearnerCtx, body: unknown) {
+/**
+ * A prize's fields from the body. `onlyFor` must be one of the account's
+ * live kids learners, or the one the prize already has (`kept`): a prize
+ * only for a learner archived since still saves as it is (shown as for a
+ * learner who was removed) rather than failing every edit.
+ */
+async function prizeFields(ctx: LearnerCtx, body: unknown, kept: string | null = null) {
   const r = readPrize(body);
   if (r.error !== undefined) throw new HttpError(400, r.error);
   const { onlyFor, ...rest } = r.value;
-  if (onlyFor && !(await kidsLearners(ctx)).some((l) => l.id === onlyFor)) throw new HttpError(400, "A prize can be only for one of this account's kids learners.");
+  if (onlyFor && onlyFor !== kept && !(await kidsLearners(ctx)).some((l) => l.id === onlyFor)) throw new HttpError(400, "A prize can be only for one of this account's kids learners.");
   return { ...rest, onlyForLearnerId: onlyFor };
 }
 
@@ -113,13 +127,15 @@ async function rewardsReply(ctx: LearnerCtx): Promise<GrownUpRewardsReply> {
     goal: g ? grownGoal(g, piles.build) : null,
     prizes: shelf.map(grownPrize),
     learners: kids.map((l) => ({ id: l.id, name: l.name })),
+    learnerId: ctx.learner.id,
+    jar: piles.jar,
     handOvers: done.map(handOver),
   };
 }
 
-async function handOverReply(ctx: LearnerCtx, r: RedemptionRow): Promise<HandOverReply> {
+async function handOverReply(ctx: LearnerCtx, r: RedemptionRow, replayed = false): Promise<HandOverReply> {
   const piles = await pilesOf(ctx.learner.id);
-  return { handOver: handOver(r), piles, goal: await childGoalOf(ctx, piles) };
+  return { handOver: handOver(r), piles, goal: await childGoalOf(ctx, piles), ...(replayed ? { replayed: true } : {}) };
 }
 
 const prizeId = (raw: string | undefined): string => {
@@ -155,15 +171,17 @@ export async function handleRewards(req: IncomingMessage, res: ServerResponse, c
       sendJson(res, 200, { goal: grownGoal(g, (await pilesOf(learnerId)).build) });
       return true;
     }
-    if ((a === "remove" || a === "handover") && b === undefined) {
+    if (a === "remove" && b === undefined) {
+      const r = readGoalId(await readJsonBody(req));
+      if (r.error !== undefined) throw new HttpError(400, r.error);
+      if (!(await removeGoal(rawDb(), learnerId, r.value))) throw new HttpError(404, "That build isn't the one being built now.");
+      sendJson(res, 200, { goal: null });
+      return true;
+    }
+    if (a === "handover" && b === undefined) {
       const r = readGoalHandOver(await readJsonBody(req));
       if (r.error !== undefined) throw new HttpError(400, r.error);
-      if (a === "remove") {
-        if (!(await removeGoal(rawDb(), learnerId, r.value))) throw new HttpError(404, "That build isn't the one being built now.");
-        sendJson(res, 200, { goal: null });
-        return true;
-      }
-      const done = await handOverGoal(rawDb(), learnerId, r.value).catch(refused);
+      const done = await handOverGoal(rawDb(), learnerId, r.value.goalId, { pieces: r.value.pieces }).catch(refused);
       sendJson(res, 200, await handOverReply(ctx, done.redemption));
       return true;
     }
@@ -180,7 +198,9 @@ export async function handleRewards(req: IncomingMessage, res: ServerResponse, c
     }
     const id = prizeId(a);
     if (b === undefined) {
-      const v = await prizeFields(ctx, await readJsonBody(req));
+      const had = (await listPrizes(rawDb(), ctx.user.id)).find((p) => p.id === id);
+      if (!had) throw new HttpError(404, "That prize isn't on the shelf.");
+      const v = await prizeFields(ctx, await readJsonBody(req), had.onlyForLearnerId);
       const p = await editPrize(rawDb(), ctx.user.id, id, v);
       if (!p) throw new HttpError(404, "That prize isn't on the shelf.");
       sendJson(res, 200, { prize: grownPrize(p) });
@@ -192,8 +212,10 @@ export async function handleRewards(req: IncomingMessage, res: ServerResponse, c
       return true;
     }
     if (b === "handover" && rest.length === 3) {
-      const done = await handOverPrize(rawDb(), { userId: ctx.user.id, learnerId }, id).catch(refused);
-      sendJson(res, 200, await handOverReply(ctx, done.redemption));
+      const r = readPrizeHandOver(await readJsonBody(req));
+      if (r.error !== undefined) throw new HttpError(400, r.error);
+      const done = await handOverPrize(rawDb(), { userId: ctx.user.id, learnerId }, id, r.value).catch(refused);
+      sendJson(res, 200, await handOverReply(ctx, done.redemption, done.replayed));
       return true;
     }
     sendJson(res, 404, { error: "no such route" });

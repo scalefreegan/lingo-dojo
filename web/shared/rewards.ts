@@ -80,6 +80,19 @@ export function prizeProgress(inJar: number, cost: number): { left: number; shar
   return { left: Math.max(0, c - n), share: Math.min(1, n / c), afford: n >= c };
 }
 
+/**
+ * A number a grown-up typed (the goal's pieces, a prize's cost), kept as
+ * the text typed: `{ value }` when it is a whole number in min..max, else
+ * `{ error }` in plain words. The forms ask on save, never per keystroke
+ * (clamping each keystroke turns 30 into 50 on its way).
+ */
+export function readWhole(text: string, min: number, max: number): { value: number; error?: undefined } | { error: string; value?: undefined } {
+  const t = String(text ?? "").trim();
+  const n = /^[0-9]{1,6}$/.test(t) ? Number(t) : NaN;
+  if (!(n >= min && n <= max)) return { error: `Type a whole number from ${min} to ${max}.` };
+  return { value: n };
+}
+
 /* ------------------------------------ wire ----------------------------------- */
 
 /** The build goal as the child sees it (no grown-up note). `have`: stickers
@@ -141,9 +154,24 @@ export interface PrizeRequest {
   onlyFor?: string | null;
 }
 
-/** POST /api/stickers/grownup/goal/handover (PIN): the goal the page showed. */
+/** POST /api/stickers/grownup/goal/remove (PIN). */
+export interface GoalIdRequest {
+  goalId: string;
+}
+
+/** POST /api/stickers/grownup/goal/handover (PIN): the goal the page showed,
+ *  with its pieces as shown (changed since: 409 `reward_changed`). */
 export interface GoalHandOverRequest {
   goalId: string;
+  pieces: number;
+}
+
+/** POST /api/stickers/grownup/prizes/:id/handover (PIN): the price as shown
+ *  (changed since: 409 `reward_changed`) and the hand-over's own id, made
+ *  once per tap (a resend with it replays the first reply, `replayed`). */
+export interface PrizeHandOverRequest {
+  cost: number;
+  submitId: string;
 }
 
 /** A hand-over's reply: what was handed over, and the piles after it. */
@@ -152,13 +180,21 @@ export interface HandOverReply {
   piles: { waiting: number; build: number; jar: number };
   /** The build after it (a build hand-over: none until a grown-up sets the next). */
   goal: BuildGoal | null;
+  /** A resend of a prize's hand-over: nothing was spent again. */
+  replayed?: boolean;
 }
 
 /** GET /api/stickers/grownup/rewards (PIN): the corner's goal, the family's
- *  shelf, the account's kids learners (for "only for"), and the hand-overs. */
+ *  shelf, the account's live kids learners (for "only for"), the learner
+ *  whose book this is, and their hand-overs. A prize only for a learner
+ *  no longer in `learners` (archived) is shown as for a learner who was
+ *  removed, and can be saved as it is. */
 export interface GrownUpRewardsReply {
   goal: GrownUpGoal | null;
   prizes: GrownUpPrize[];
   learners: { id: string; name: string }[];
+  learnerId: string;
+  /** The treat jar as this reply read it: what the corner checks a hand-over against. */
+  jar: number;
   handOvers: HandOver[];
 }

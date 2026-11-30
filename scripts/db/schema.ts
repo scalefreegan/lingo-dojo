@@ -1674,7 +1674,10 @@ export const prizes = pgTable(
  * removing the prize later changes nothing here. The stickers it took are
  * the sticker_moves rows naming it (`spent` from the jar, `built` from the
  * build). Never deleted (only with the learner). No pending state: a
- * grown-up's PIN hands it over there and then.
+ * grown-up's PIN hands it over there and then. A prize's hand-over carries
+ * the page's `submit_id` (one per tap of the PIN pad or the corner's
+ * button): a resend with it replays this row and never spends again. A
+ * build needs none: its goal is handed over once (`redemptions_goal`).
  */
 export const redemptions = pgTable(
   "redemptions",
@@ -1689,12 +1692,20 @@ export const redemptions = pgTable(
     name: text("name").notNull(),
     icon: text("icon").notNull(),
     cost: integer("cost").notNull(),
+    submitId: text("submit_id"),
     createdAt: createdAt(),
   },
   (t) => [
     check("redemptions_kind", sql`${t.kind} in ('prize', 'build')`),
-    // A build's names its goal and no prize; a prize's names no goal.
-    check("redemptions_shape", sql`(${t.kind} = 'build') = (${t.goalId} is not null) and (${t.kind} = 'prize' or ${t.prizeId} is null)`),
+    // A build's names its goal and no prize; a prize's names no goal and
+    // has its submit id.
+    check(
+      "redemptions_shape",
+      sql`(${t.kind} = 'build') = (${t.goalId} is not null) and (${t.kind} = 'prize' or ${t.prizeId} is null) and (${t.kind} = 'prize') = (${t.submitId} is not null)`,
+    ),
+    check("redemptions_submit", sql`${t.submitId} is null or ${t.submitId} ~ '^[A-Za-z0-9_-]{8,64}$'`),
+    // A resend of one hand-over replays it.
+    unique("redemptions_submit_id").on(t.learnerId, t.submitId),
     check("redemptions_cost", sql`${t.cost} between 1 and 999`),
     foreignKey({ name: "redemptions_goal_fk", columns: [t.goalId, t.learnerId], foreignColumns: [buildGoals.id, buildGoals.learnerId] }).onDelete("cascade"),
     unique("redemptions_id_learner").on(t.id, t.learnerId),

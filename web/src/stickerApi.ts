@@ -16,7 +16,7 @@ import {
   type StickerBookReply, type StickerLedgerReply, type StickerPiles, type StickerPlace, type StickerReply,
 } from "../shared/stickers";
 
-import type { GoalHandOverRequest, GoalRequest, GrownUpGoal, GrownUpPrize, GrownUpRewardsReply, HandOverReply, PrizeRequest } from "../shared/rewards";
+import type { GoalHandOverRequest, GoalIdRequest, PrizeHandOverRequest, GoalRequest, GrownUpGoal, GrownUpPrize, GrownUpRewardsReply, HandOverReply, PrizeRequest } from "../shared/rewards";
 
 export type { LessonStickersReply, PinState, Sticker, StickerBookReply, StickerLedgerReply, StickerPiles, StickerPlace };
 export type { BuildGoal, GoalRequest, GrownUpGoal, GrownUpPrize, GrownUpRewardsReply, HandOver, HandOverReply, Prize, PrizeRequest } from "../shared/rewards";
@@ -60,9 +60,9 @@ export const removeSticker = (pin: string, id: string, note: string) =>
 
 export const grownUpRewards = (pin: string) => req<GrownUpRewardsReply>("/api/stickers/grownup/rewards", withPin(pin));
 export const setGoal = (pin: string, body: GoalRequest) => req<{ goal: GrownUpGoal }>("/api/stickers/grownup/goal", withPin(pin, json(body)));
-export const removeGoal = (pin: string, goalId: string) => req<{ goal: null }>("/api/stickers/grownup/goal/remove", withPin(pin, json({ goalId } satisfies GoalHandOverRequest)));
-export const handOverGoal = (pin: string, goalId: string) => req<HandOverReply>("/api/stickers/grownup/goal/handover", withPin(pin, json({ goalId } satisfies GoalHandOverRequest)));
+export const removeGoal = (pin: string, goalId: string) => req<{ goal: null }>("/api/stickers/grownup/goal/remove", withPin(pin, json({ goalId } satisfies GoalIdRequest)));
+export const handOverGoal = (pin: string, goalId: string, pieces: number) => req<HandOverReply>("/api/stickers/grownup/goal/handover", withPin(pin, json({ goalId, pieces } satisfies GoalHandOverRequest)));
 export const addPrize = (pin: string, body: PrizeRequest) => req<{ prize: GrownUpPrize }>("/api/stickers/grownup/prizes", withPin(pin, json(body)));
 export const editPrize = (pin: string, id: string, body: PrizeRequest) => req<{ prize: GrownUpPrize }>(`/api/stickers/grownup/prizes/${encodeURIComponent(id)}`, withPin(pin, json(body)));
 export const removePrize = (pin: string, id: string) => req<{ ok: true }>(`/api/stickers/grownup/prizes/${encodeURIComponent(id)}/remove`, withPin(pin, json({})));
-export const handOverPrize = (pin: string, id: string) => req<HandOverReply>(`/api/stickers/grownup/prizes/${encodeURIComponent(id)}/handover`, withPin(pin, json({})));
+export const handOverPrize = (pin: string, id: string, body: PrizeHandOverRequest) => req<HandOverReply>(`/api/stickers/grownup/prizes/${encodeURIComponent(id)}/handover`, withPin(pin, json(body)));

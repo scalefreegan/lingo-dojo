@@ -94,7 +94,7 @@ export default function StickerBookView() {
         <Card className="flex flex-col items-center gap-3 !rounded-3xl">
           {book.goal ? (
             <>
-              <BuildCard key={goalKey} goal={book.goal} onBuild={book.piles.build} onHandedOver={reload} />
+              <BuildCard key={goalKey} goal={book.goal} onBuild={book.piles.build} onHandedOver={reload} onStale={reload} />
               <JarCount n={book.piles.jar} />
             </>
           ) : (
@@ -103,7 +103,8 @@ export default function StickerBookView() {
         </Card>
       )}
 
-      <PrizeShelf key={`${book.piles.jar}|${book.shelf.map((p) => `${p.id}:${p.cost}`).join()}`} shelf={book.shelf} jar={book.piles.jar} onHandedOver={reload} />
+      {/* Not keyed by the jar: its celebration outlives the book read again. */}
+      <PrizeShelf shelf={book.shelf} jar={book.piles.jar} onHandedOver={reload} />
 
       {kept.length > 0 ? (
         <ul className="grid grid-cols-3 gap-x-2 gap-y-5 sm:grid-cols-4 md:grid-cols-5" aria-label="My stickers" data-testid="sticker-grid">

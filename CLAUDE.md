@@ -203,6 +203,16 @@ The big build and the prize shelf (ld-j09.3, migration 0026, docs/DATA.md
   child's `goal` and `shelf` come with the book; the child taps "Show a
   grown-up" / "Ask a grown-up" and the grown-up types the PIN on the pad
   (`Rewards.tsx PinPad`). Spent stickers stay in the book with a gift.
+- **What was seen, once:** a hand-over sends what the screen showed (a
+  goal's `pieces`, a prize's `cost`); changed since is 409
+  `reward_changed`, decided under the lock, and the page reads itself
+  again and says so. A prize's hand-over has its own `submitId` (one per
+  press; `redemptions.submit_id`, unique per learner): a resend replays the
+  first redemption (`replayed`) and spends nothing; two presses are two
+  hand-overs. Pad and corner read again after a hand-over before another
+  can be sent. A prize only for a learner archived since keeps its
+  `onlyFor` on Save (named "a learner who was removed"); a new one can't
+  name them.
 Pace (ld-9gz, docs/VOICE.md §Pace; no migration): the dojo master wraps
 what it says slowly in `<slow>…</slow>` (outside `<t>`), the only thing that
 slows a voice; a slow piece is a segment with `slow: true`, kept by the

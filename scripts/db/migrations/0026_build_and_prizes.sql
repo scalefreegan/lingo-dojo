@@ -39,10 +39,13 @@ CREATE TABLE "redemptions" (
 	"name" text NOT NULL,
 	"icon" text NOT NULL,
 	"cost" integer NOT NULL,
+	"submit_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "redemptions_submit_id" UNIQUE("learner_id","submit_id"),
 	CONSTRAINT "redemptions_id_learner" UNIQUE("id","learner_id"),
 	CONSTRAINT "redemptions_kind" CHECK ("redemptions"."kind" in ('prize', 'build')),
-	CONSTRAINT "redemptions_shape" CHECK (("redemptions"."kind" = 'build') = ("redemptions"."goal_id" is not null) and ("redemptions"."kind" = 'prize' or "redemptions"."prize_id" is null)),
+	CONSTRAINT "redemptions_shape" CHECK (("redemptions"."kind" = 'build') = ("redemptions"."goal_id" is not null) and ("redemptions"."kind" = 'prize' or "redemptions"."prize_id" is null) and ("redemptions"."kind" = 'prize') = ("redemptions"."submit_id" is not null)),
+	CONSTRAINT "redemptions_submit" CHECK ("redemptions"."submit_id" is null or "redemptions"."submit_id" ~ '^[A-Za-z0-9_-]{8,64}$'),
 	CONSTRAINT "redemptions_cost" CHECK ("redemptions"."cost" between 1 and 999)
 );
 --> statement-breakpoint

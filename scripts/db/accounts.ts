@@ -429,9 +429,11 @@ export async function lockLearner(tx: Db, learnerId: string): Promise<void> {
 
 /** Lock the account's row for this transaction: what serialises a count
  *  over the account's own rows and the write after it (the prize shelf's
- *  cap, rewards.ts). Nothing holding it takes a learner's lock. */
+ *  cap, rewards.ts). Nothing holding it takes a learner's lock. FOR NO KEY
+ *  UPDATE: it queues other cap counts but not the account's other writes,
+ *  whose foreign keys to the user only take a key-share lock. */
 export async function lockUser(tx: Db, userId: string): Promise<void> {
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("update");
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
 }
 
 /** Refuse `target` when another live profile of the learner already has it

@@ -4718,7 +4718,8 @@ model call. Code:
   `only_for_learner_id` (a learner of the same account by a composite
   key; deleting the learner deletes the prize), `removed_at` (soft
   delete).
-  - At most 12 live, counted under the user's row lock (`lockUser`).
+  - At most 12 live, counted under the user's row lock (`lockUser`, FOR NO
+    KEY UPDATE: it queues other counts, not the account's other writes).
   - The shelf starts empty. The form offers four tappable suggestions
     (an ice cream, a film night, staying up late, choosing dinner); none is
     seeded as a row.
@@ -4727,7 +4728,10 @@ model call. Code:
 - **`redemptions`**, the learner's: one per hand-over, `kind` (`prize` |
   `build`), `prize_id` (SET NULL) or `goal_id` (unique), and a snapshot:
   `name`, `icon` (the prize's icon or the build's kind), `cost` (stickers
-  taken), `created_at`. No pending state, as in Arcade.
+  taken), `created_at`. No pending state, as in Arcade. A prize's has its
+  `submit_id` (8–64 of `A-Za-z0-9_-`, the page's one per press; unique per
+  `(learner_id, submit_id)`, required exactly for `prize` by
+  `redemptions_shape`); a build's has none (its goal is handed over once).
 - **`sticker_moves`** gains `redemption_id` and two reasons:
   - `built`: build → `spent`, for a finished build;
   - `spent`: jar → `spent`, for a prize.
@@ -4739,9 +4743,25 @@ model call. Code:
 - **A build:** `pieces` stickers leave the build, those there longest
   first (`placed_at`, then the order made: `oldestFirst`). Extras stay on
   the build and count toward the next goal. The goal must be the live one
-  the page showed (`goalId`).
+  the page showed (`goalId`), with the `pieces` it showed.
 - **A prize:** its `cost` from the treat jar, oldest first. The jar must
-  hold it, else 409 `not_enough`.
+  hold it, else 409 `not_enough`. The body names the `cost` the page
+  showed and the press's `submitId`.
+- **What was seen:** a goal whose pieces or a prize whose cost changed
+  since the page showed it is 409 `reward_changed` (`RewardRefused`
+  "stale"), checked inside the transaction under the learner's lock, so a
+  grown-up never pays a price they didn't see. The page then reads the
+  book (or the corner) again and says it changed.
+- **A resend** of a prize's hand-over (the same `submitId`: a retried
+  POST, a double tap) is looked up first under the lock and replays the
+  first redemption (`replayed: true`, nothing spent), even if the price
+  changed since; the same id for another prize is `reward_changed`. Two
+  different ids are two real hand-overs, each paid only if the jar holds
+  it. The pad makes one id per opening (a wrong PIN and a retry are the
+  same press); the corner one per press. After a hand-over the child's
+  shelf is the celebration while the book is read again, and the corner
+  stays busy until it has read itself again, so neither sends a second
+  against the old jar.
 - Each is one transaction under the learner's lock (`lockLearner`). The
   pile's stickers are read `FOR UPDATE`, so two hand-overs at once can't
   spend one sticker, and a grown-up's move that commits first is seen.
@@ -4758,14 +4778,21 @@ model call. Code:
   whole family shelf, the account's live kids learners (for "only for"),
   the learner's last 20 hand-overs.
 - `POST goal {name, kind, pieces, note?}`: set up, or change the live one.
-- `POST goal/remove {goalId}`, `POST goal/handover {goalId}`: 404 when it
-  isn't the live goal; a hand-over before it is complete is 409
-  `not_enough`.
+- `POST goal/remove {goalId}`, `POST goal/handover {goalId, pieces}`: 404
+  when it isn't the live goal; a hand-over before it is complete is 409
+  `not_enough`, one whose pieces changed 409 `reward_changed`.
 - `POST prizes {name, icon, cost, onlyFor?}`: 201; 409 at 12; `onlyFor`
-  must be one of the account's live kids learners (else 400).
-- `POST prizes/:id` (change), `…/:id/remove`, `…/:id/handover`: another
-  account's prize, a removed one, or one only for another child is the
-  same 404 as none.
+  must be one of the account's live kids learners (else 400). A change
+  may also keep the `onlyFor` the prize already has: a prize only for a
+  learner archived since still saves (it stays on the family shelf,
+  counts toward the 12, and the corner names it "only for a learner who
+  was removed"; its Hand over is off).
+- `POST prizes/:id` (change), `…/:id/remove`, `…/:id/handover {cost,
+  submitId}`: another account's prize, a removed one, or one only for
+  another child is the same 404 as none; the corner's Hand over is off
+  for one only for another child, with the reason.
+- `GET rewards` also carries `learnerId` (whose book this is) and `jar`
+  (the treat jar as read), what the corner checks a press against.
 - What the child sees comes without the PIN: the book's reply has `goal`
   (`{id, name, kind, pieces, have, complete}`) and `shelf`; a lesson's
   reply and a placing's reply carry `goal`.

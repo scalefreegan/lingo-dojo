@@ -59,7 +59,7 @@ test("prize hand-overs and moves racing spend each sticker once and keep the pil
       await addStickers(db, who.learnerId, [], 7, "jar", null);
       const { rows } = await pool.query("select id from stickers where learner_id = $1 and pile = 'jar' order by random() limit 2", [who.learnerId]);
       const out = await Promise.allSettled([
-        ...Array.from({ length: RACERS }, () => handOverPrize(db, who, prize.id)),
+        ...Array.from({ length: RACERS }, () => handOverPrize(db, who, prize.id, { cost: 3, submitId: crypto.randomUUID() })),
         ...rows.map((r) => moveSticker(db, who.learnerId, r.id, "build", "moved")),
       ]);
       const won = out.slice(0, RACERS).filter((o) => o.status === "fulfilled");
@@ -81,11 +81,44 @@ test("a build hand-over racing itself and a prize: one hand-over, the extras car
       const goal = await setGoal(db, who.learnerId, { name: `Build ${round}`, kind: "bricks", pieces: 6, note: null });
       const prize = await addPrize(db, who.userId, { name: `Treat ${round}`, icon: "star", cost: 3, onlyForLearnerId: null }).catch(() => null);
       const before = await consistent(pool, db, who.learnerId);
-      const out = await Promise.allSettled([...Array.from({ length: RACERS }, () => handOverGoal(db, who.learnerId, goal.id)), ...(prize ? [handOverPrize(db, who, prize.id)] : [])]);
+      const out = await Promise.allSettled([...Array.from({ length: RACERS }, () => handOverGoal(db, who.learnerId, goal.id, { pieces: 6 })), ...(prize ? [handOverPrize(db, who, prize.id, { cost: 3, submitId: crypto.randomUUID() })] : [])]);
       assert.equal(out.slice(0, RACERS).filter((o) => o.status === "fulfilled").length, 1, `round ${round}`);
       const sums = await consistent(pool, db, who.learnerId);
       assert.equal(sums.build, before.build - 6);
       await pool.query("update prizes set removed_at = now() where id = $1", [prize?.id ?? null]);
+    }
+  });
+});
+
+test("one press resent at once pays once; a goal changed mid hand-over spends nothing or the whole of what was shown", { skip }, async (t) => {
+  await withKid(t, async (pool, db, who) => {
+    const prize = await addPrize(db, who.userId, { name: "Cookie", icon: "cookie", cost: 3, onlyForLearnerId: null });
+    for (let round = 0; round < ROUNDS; round++) {
+      await addStickers(db, who.learnerId, [], 7, "jar", null);
+      const before = await consistent(pool, db, who.learnerId);
+      const one = { cost: 3, submitId: crypto.randomUUID() };
+      const out = await Promise.allSettled(Array.from({ length: RACERS }, () => handOverPrize(db, who, prize.id, one)));
+      assert.ok(out.every((o) => o.status === "fulfilled"), "every resend answers");
+      assert.equal(new Set(out.map((o) => o.value.redemption.id)).size, 1, "one redemption");
+      assert.equal(out.filter((o) => !o.value.replayed).length, 1, "one paid, the rest replayed");
+      const sums = await consistent(pool, db, who.learnerId);
+      assert.equal(sums.spent, before.spent + 3);
+    }
+    for (let round = 0; round < ROUNDS; round++) {
+      await addStickers(db, who.learnerId, [], 8, "build", null);
+      const goal = await setGoal(db, who.learnerId, { name: `Build ${round}`, kind: "bricks", pieces: 6, note: null });
+      const before = await consistent(pool, db, who.learnerId);
+      const [hand] = await Promise.allSettled([
+        handOverGoal(db, who.learnerId, goal.id, { pieces: 6 }),
+        setGoal(db, who.learnerId, { name: `Build ${round}`, kind: "bricks", pieces: 7, note: null }),
+      ]);
+      const sums = await consistent(pool, db, who.learnerId);
+      if (hand.status === "fulfilled") assert.equal(sums.build, before.build - 6);
+      else {
+        assert.equal(hand.reason.why, "stale", String(hand.reason));
+        assert.equal(sums.build, before.build);
+      }
+      await pool.query("delete from build_goals where learner_id = $1 and handed_over_at is null", [who.learnerId]);
     }
   });
 });

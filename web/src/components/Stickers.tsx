@@ -1,6 +1,6 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ApiError } from "../api";
-import { placeSticker, sessionStickers, stickerPicture, type BuildGoal, type HandOverReply, type LessonStickersReply, type Sticker, type StickerPiles, type StickerPlace } from "../stickerApi";
+import { placeSticker, sessionStickers, stickerBook, stickerPicture, type BuildGoal, type HandOverReply, type LessonStickersReply, type Sticker, type StickerPiles, type StickerPlace } from "../stickerApi";
 import { goalProgress } from "../../shared/rewards";
 import { BuildPicture } from "./BuildPicture";
 import { Mochi } from "./Mascots";
@@ -173,6 +173,16 @@ export function PlaceStickers({
                 setPiles(r.piles);
                 onHandedOver?.(r);
               }}
+              // The build changed elsewhere: show it as it is now.
+              onStale={() =>
+                void stickerBook().then(
+                  (b) => {
+                    setGoal(b.goal);
+                    setPiles(b.piles);
+                  },
+                  () => setGoal(null),
+                )
+              }
             />
             <JarCount n={piles.jar} landed={landed?.pile === "jar" ? landed.n : 0} />
           </>

@@ -71,6 +71,8 @@ async function seed(c, where, count) {
 
 const GOAL = { name: "Fire station", kind: "bricks", pieces: 6 };
 const ICE = { name: "An ice cream", icon: "ice-cream", cost: 3 };
+/** A hand-over press: the price shown and a fresh submit id. */
+const press = (p) => ({ cost: p.cost, submitId: crypto.randomUUID() });
 
 test("every grown-up reward route needs the PIN, every time; a wrong one is refused and counts", async () => {
   const pip = await someone();
@@ -78,11 +80,11 @@ test("every grown-up reward route needs the PIN, every time; a wrong one is refu
     ["GET", "/api/stickers/grownup/rewards"],
     ["POST", "/api/stickers/grownup/goal", GOAL],
     ["POST", "/api/stickers/grownup/goal/remove", { goalId: crypto.randomUUID() }],
-    ["POST", "/api/stickers/grownup/goal/handover", { goalId: crypto.randomUUID() }],
+    ["POST", "/api/stickers/grownup/goal/handover", { goalId: crypto.randomUUID(), pieces: 6 }],
     ["POST", "/api/stickers/grownup/prizes", ICE],
     ["POST", `/api/stickers/grownup/prizes/${crypto.randomUUID()}`, ICE],
     ["POST", `/api/stickers/grownup/prizes/${crypto.randomUUID()}/remove`, {}],
-    ["POST", `/api/stickers/grownup/prizes/${crypto.randomUUID()}/handover`, {}],
+    ["POST", `/api/stickers/grownup/prizes/${crypto.randomUUID()}/handover`, { cost: 3, submitId: crypto.randomUUID() }],
   ];
   for (const [m, url, body] of routes) {
     const none = await pip.call(m, url, body);
@@ -134,7 +136,7 @@ test("a goal fills from the build, stickers placed before it count, and a finish
     assert.equal((await pip.call("POST", "/api/stickers/grownup/goal", body, pin())).status, 400, JSON.stringify(body));
   }
   // Not finished: a 409, nothing spent.
-  const early = await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId }, pin());
+  const early = await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId, pieces: 6 }, pin());
   assert.equal(early.status, 409);
   assert.equal(early.body.code, "not_enough");
   // The child places a sticker on the build: the reply moves the goal on.
@@ -148,14 +150,14 @@ test("a goal fills from the build, stickers placed before it count, and a finish
   assert.equal(book.goal.complete, true);
   assert.equal(book.goal.have, 6);
   // Another goal id is a 404; the right one hands it over.
-  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId: crypto.randomUUID() }, pin())).status, 404);
-  const done = await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId }, pin());
+  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId: crypto.randomUUID(), pieces: 6 }, pin())).status, 404);
+  const done = await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId, pieces: 6 }, pin());
   assert.equal(done.status, 200, done.text);
   assert.deepEqual([done.body.handOver.kind, done.body.handOver.name, done.body.handOver.cost, done.body.handOver.icon], ["build", "Fire station", 6, "bricks"]);
   assert.equal(done.body.goal, null);
   assert.equal(done.body.piles.build, 2, "two carry over");
   // Once only.
-  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId }, pin())).status, 404);
+  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId, pieces: 6 }, pin())).status, 404);
   const r = (await pip.call("GET", "/api/stickers/grownup/rewards", undefined, pin())).body;
   assert.equal(r.goal, null);
   assert.deepEqual(r.handOvers.map((h) => h.name), ["Fire station"]);
@@ -189,13 +191,13 @@ test("the prize shelf: added with the PIN, seen with progress, paid from the jar
   assert.ok(!JSON.stringify(book).includes("Pony ride"), "another child's prize is never in the reply");
   // Can't afford: a 409, the jar untouched.
   await seed(pip, "jar", 4);
-  const short = await pip.call("POST", `/api/stickers/grownup/prizes/${film.id}/handover`, {}, pin());
+  const short = await pip.call("POST", `/api/stickers/grownup/prizes/${film.id}/handover`, press(film), pin());
   assert.equal(short.status, 409);
   assert.equal(short.body.code, "not_enough");
   // Tove's prize, from Pip's book: as if there were none.
-  assert.equal((await pip.call("POST", `/api/stickers/grownup/prizes/${hers.id}/handover`, {}, pin())).status, 404);
+  assert.equal((await pip.call("POST", `/api/stickers/grownup/prizes/${hers.id}/handover`, press(hers), pin())).status, 404);
   // Affordable: handed over, the jar's oldest three spent.
-  const done = await pip.call("POST", `/api/stickers/grownup/prizes/${ice.id}/handover`, {}, pin());
+  const done = await pip.call("POST", `/api/stickers/grownup/prizes/${ice.id}/handover`, press(ice), pin());
   assert.equal(done.status, 200, done.text);
   assert.deepEqual([done.body.handOver.kind, done.body.handOver.name, done.body.handOver.icon, done.body.handOver.cost], ["prize", "An ice cream", "ice-cream", 3]);
   assert.equal(done.body.piles.jar, 1);
@@ -218,7 +220,7 @@ test("the prize shelf: added with the PIN, seen with progress, paid from the jar
   const ola = await someone([{ ...KID, name: "Ola" }]);
   await seed(ola, "jar", 30);
   assert.deepEqual((await ola.call("GET", "/api/stickers")).body.shelf, []);
-  assert.equal((await ola.call("POST", `/api/stickers/grownup/prizes/${film.id}/handover`, {}, pin())).status, 404);
+  assert.equal((await ola.call("POST", `/api/stickers/grownup/prizes/${film.id}/handover`, press(film), pin())).status, 404);
   assert.equal((await ola.call("POST", `/api/stickers/grownup/prizes/${film.id}`, ICE, pin())).status, 404);
   assert.equal((await ola.call("POST", `/api/stickers/grownup/prizes/${film.id}/remove`, {}, pin())).status, 404);
   assert.equal((await ola.call("POST", "/api/stickers/grownup/prizes", { ...ICE, onlyFor: tove.id }, pin())).status, 400);
@@ -231,4 +233,74 @@ test("the shelf holds twelve", async () => {
   for (let i = 0; i < 12; i++) assert.equal((await pip.call("POST", "/api/stickers/grownup/prizes", { name: `Treat ${i}`, icon: "star", cost: i + 1 }, pin())).status, 201);
   const full = await pip.call("POST", "/api/stickers/grownup/prizes", ICE, pin());
   assert.equal(full.status, 409);
+});
+
+test("a hand-over names what the screen showed: changed since is a 409 reward_changed, and a resend replays", async () => {
+  const pip = await someone();
+  await seed(pip, "jar", 7);
+  const ice = (await pip.call("POST", "/api/stickers/grownup/prizes", ICE, pin())).body.prize;
+  const url = `/api/stickers/grownup/prizes/${ice.id}/handover`;
+  // No price shown or no submit id: a 400, nothing spent.
+  for (const body of [{}, { cost: 3 }, { submitId: crypto.randomUUID() }, { cost: 3, submitId: "x" }]) {
+    assert.equal((await pip.call("POST", url, body, pin())).status, 400, JSON.stringify(body));
+  }
+  // Repriced in another tab: the screen's 3 is refused.
+  assert.equal((await pip.call("POST", `/api/stickers/grownup/prizes/${ice.id}`, { ...ICE, cost: 4 }, pin())).status, 200);
+  const stale = await pip.call("POST", url, { cost: 3, submitId: crypto.randomUUID() }, pin());
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.code, "reward_changed");
+  assert.equal((await pip.call("GET", "/api/stickers")).body.piles.jar, 7);
+  // One press sent twice: the same hand-over, paid once.
+  const one = { cost: 4, submitId: crypto.randomUUID() };
+  const first = await pip.call("POST", url, one, pin());
+  assert.equal(first.status, 200, first.text);
+  assert.equal(first.body.replayed, undefined);
+  const again = await pip.call("POST", url, one, pin());
+  assert.equal(again.status, 200);
+  assert.equal(again.body.replayed, true);
+  assert.equal(again.body.handOver.id, first.body.handOver.id);
+  assert.equal(again.body.piles.jar, 3);
+  assert.equal((await pip.call("GET", "/api/stickers/grownup/rewards", undefined, pin())).body.handOvers.length, 1);
+  // A second press is a second hand-over, and the jar decides it.
+  const second = await pip.call("POST", url, { cost: 4, submitId: crypto.randomUUID() }, pin());
+  assert.equal(second.status, 409);
+  assert.equal(second.body.code, "not_enough");
+  // The build: pieces as shown; a goal changed since is reward_changed.
+  await seed(pip, "build", 8);
+  const g = (await pip.call("POST", "/api/stickers/grownup/goal", GOAL, pin())).body.goal;
+  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal", { ...GOAL, pieces: 8 }, pin())).status, 200);
+  const changed = await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId: g.id, pieces: 6 }, pin());
+  assert.equal(changed.status, 409);
+  assert.equal(changed.body.code, "reward_changed");
+  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId: g.id }, pin())).status, 400);
+  assert.equal((await pip.call("GET", "/api/stickers")).body.piles.build, 8);
+  // Taken away in another tab: gone.
+  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/remove", { goalId: g.id }, pin())).status, 200);
+  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId: g.id, pieces: 8 }, pin())).status, 404);
+});
+
+test("a prize only for a learner archived since still saves as it is, and names no one", async () => {
+  const pip = await someone([KID, { ...KID, name: "Tove" }]);
+  const tove = pip.made.learners[1];
+  const hers = (await pip.call("POST", "/api/stickers/grownup/prizes", { name: "Pony ride", icon: "teddy", cost: 2, onlyFor: tove.id }, pin())).body.prize;
+  await q("update learners set archived_at = now() where id = $1", [tove.id]);
+  const r = (await pip.call("GET", "/api/stickers/grownup/rewards", undefined, pin())).body;
+  assert.deepEqual(r.learners.map((l) => l.name), ["Pip"]);
+  assert.equal(r.learnerId, pip.made.learners[0].id);
+  assert.equal(r.prizes.find((p) => p.id === hers.id).onlyFor, tove.id, "still on the shelf, for the page to name as removed");
+  // Its Save, as it is or repriced: fine. Cleared: for everyone.
+  const kept = await pip.call("POST", `/api/stickers/grownup/prizes/${hers.id}`, { name: "Pony ride", icon: "teddy", cost: 3, onlyFor: tove.id }, pin());
+  assert.equal(kept.status, 200, kept.text);
+  assert.equal(kept.body.prize.onlyFor, tove.id);
+  // A new prize (or another prize) can't name the archived learner.
+  assert.equal((await pip.call("POST", "/api/stickers/grownup/prizes", { ...ICE, onlyFor: tove.id }, pin())).status, 400);
+  const ice = (await pip.call("POST", "/api/stickers/grownup/prizes", ICE, pin())).body.prize;
+  assert.equal((await pip.call("POST", `/api/stickers/grownup/prizes/${ice.id}`, { ...ICE, onlyFor: tove.id }, pin())).status, 400);
+  // Pip's shelf never shows it; handing it over from Pip's book is a 404.
+  assert.ok(!(await pip.call("GET", "/api/stickers")).body.shelf.some((p) => p.id === hers.id));
+  await seed(pip, "jar", 3);
+  assert.equal((await pip.call("POST", `/api/stickers/grownup/prizes/${hers.id}/handover`, { cost: 3, submitId: crypto.randomUUID() }, pin())).status, 404);
+  const cleared = await pip.call("POST", `/api/stickers/grownup/prizes/${hers.id}`, { name: "Pony ride", icon: "teddy", cost: 3, onlyFor: null }, pin());
+  assert.equal(cleared.body.prize.onlyFor, null);
+  assert.ok((await pip.call("GET", "/api/stickers")).body.shelf.some((p) => p.id === hers.id));
 });

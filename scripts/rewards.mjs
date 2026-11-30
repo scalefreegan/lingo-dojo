@@ -56,10 +56,32 @@ export function readPrize(body) {
   return { value: { name: name.value, icon: body.icon, cost: body.cost, onlyFor: onlyFor && onlyFor.toLowerCase() } };
 }
 
-/** POST /api/stickers/grownup/goal/handover: `{ goalId }`. */
-export function readGoalHandOver(body) {
+/** POST /api/stickers/grownup/goal/remove: `{ goalId }`. */
+export function readGoalId(body) {
   if (!isObject(body) || !isUuid(body.goalId)) return { error: "goalId is the goal's id" };
   return { value: body.goalId.toLowerCase() };
+}
+
+/** POST /api/stickers/grownup/goal/handover: `{ goalId, pieces }`, the
+ *  pieces the screen showed (a goal changed since is refused). */
+export function readGoalHandOver(body) {
+  const id = readGoalId(body);
+  if (id.error) return id;
+  if (!Number.isInteger(body.pieces) || body.pieces < GOAL_PIECES_MIN || body.pieces > GOAL_PIECES_MAX) return { error: "pieces is the goal's stickers as shown" };
+  return { value: { goalId: id.value, pieces: body.pieces } };
+}
+
+/** A hand-over's own id (practice answers' and finishes' format). */
+export const SUBMIT_ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+/** POST /api/stickers/grownup/prizes/:id/handover: `{ cost, submitId }`,
+ *  the price the screen showed and one id per hand-over (a resend with it
+ *  replays). */
+export function readPrizeHandOver(body) {
+  if (!isObject(body)) return { error: "the body must be a JSON object" };
+  if (!Number.isInteger(body.cost) || body.cost < PRIZE_COST_MIN || body.cost > PRIZE_COST_MAX) return { error: "cost is the prize's price as shown" };
+  if (typeof body.submitId !== "string" || !SUBMIT_ID_RE.test(body.submitId)) return { error: "submitId must be 8 to 64 letters, digits, - or _" };
+  return { value: { cost: body.cost, submitId: body.submitId } };
 }
 
 /**

@@ -27,7 +27,7 @@ export type RedemptionRow = typeof redemptions.$inferSelect;
 
 /** Why a reward write was refused; the route turns it into a status. */
 export class RewardRefused extends Error {
-  why: "gone" | "short" | "full";
+  why: "gone" | "short" | "full" | "stale";
   constructor(why: RewardRefused["why"], message: string) {
     super(message);
     this.why = why;
@@ -96,15 +96,19 @@ async function spend(tx: Db, learnerId: string, pile: "build" | "jar", count: nu
  * Hand the finished build over: the live goal (it must be `goalId`, the
  * one the grown-up saw), its redemption, and its `pieces` oldest build
  * stickers spent (`built`); stickers beyond it stay on the build for the
- * next goal. RewardRefused "gone" (not the live goal) or "short" (not
- * finished). All or nothing, under the learner's lock.
+ * next goal. `pieces` is what the grown-up's screen showed: a goal changed
+ * since (a grown-up elsewhere) is RewardRefused "stale", checked here under
+ * the lock, so the hand-over takes what was agreed to or nothing.
+ * RewardRefused "gone" (not the live goal) or "short" (not finished). All
+ * or nothing, under the learner's lock.
  */
-export async function handOverGoal(db: Db, learnerId: string, goalId: string, now = new Date()): Promise<{ redemption: RedemptionRow; spent: string[] }> {
+export async function handOverGoal(db: Db, learnerId: string, goalId: string, seen: { pieces: number }, now = new Date()): Promise<{ redemption: RedemptionRow; spent: string[] }> {
   return db.transaction(async (tx) => {
     await lockLearner(tx, learnerId);
     const mine = forLearner(tx, learnerId);
     const goal = await mine.get(buildGoals, and(eq(buildGoals.id, goalId), live) as SQL);
     if (!goal) throw new RewardRefused("gone", "That build isn't the one being built now.");
+    if (goal.pieces !== seen.pieces) throw new RewardRefused("stale", "That build was changed. Have a look at it again.");
     const [redemption] = await mine.insert(redemptions, { kind: "build", goalId: goal.id, name: goal.name, icon: goal.kind, cost: goal.pieces, createdAt: now });
     const spent = await spend(tx, learnerId, "build", goal.pieces, redemption.id, goal.name, now);
     if (!spent) throw new RewardRefused("short", "That build isn't finished yet.");
@@ -117,18 +121,38 @@ export async function handOverGoal(db: Db, learnerId: string, goalId: string, no
  * Hand a prize over: one of the account's live prizes this learner may
  * have (for everyone, or only for them), paid with its cost in the treat
  * jar's oldest stickers (`spent`), and its redemption: a snapshot of the
- * name, icon and cost. RewardRefused "gone" (no such prize for them) or
- * "short" (the jar holds fewer). All or nothing, under the learner's lock.
+ * name, icon and cost. `seen.cost` is the price the screen showed: a
+ * prize repriced since is RewardRefused "stale" (checked under the lock).
+ * `seen.submitId` is the hand-over's own id: a resend with it (a retried
+ * POST, a double tap) replays the first redemption, `replayed`, and spends
+ * nothing; another prize under the same id is "stale". Two different ids
+ * are two real hand-overs. RewardRefused "gone" (no such prize for them)
+ * or "short" (the jar holds fewer). All or nothing, under the learner's
+ * lock, so a resend racing the first waits for it and then finds it.
  */
-export async function handOverPrize(db: Db, owner: { userId: string; learnerId: string }, prizeId: string, now = new Date()): Promise<{ redemption: RedemptionRow; spent: string[] }> {
+export async function handOverPrize(
+  db: Db,
+  owner: { userId: string; learnerId: string },
+  prizeId: string,
+  seen: { cost: number; submitId: string },
+  now = new Date(),
+): Promise<{ redemption: RedemptionRow; spent: string[]; replayed: boolean }> {
   return db.transaction(async (tx) => {
     await lockLearner(tx, owner.learnerId);
+    const had = await forLearner(tx, owner.learnerId).get(redemptions, eq(redemptions.submitId, seen.submitId));
+    if (had) {
+      if (had.prizeId !== prizeId) throw new RewardRefused("stale", "That hand-over was for another prize.");
+      return { redemption: had, spent: [], replayed: true };
+    }
     const prize = await forUser(tx, owner.userId).get(prizes, and(eq(prizes.id, prizeId), shelfFor(owner.learnerId)) as SQL);
     if (!prize) throw new RewardRefused("gone", "That prize isn't on the shelf.");
-    const [redemption] = await forLearner(tx, owner.learnerId).insert(redemptions, { kind: "prize", prizeId: prize.id, name: prize.name, icon: prize.icon, cost: prize.cost, createdAt: now });
+    if (prize.cost !== seen.cost) throw new RewardRefused("stale", "That prize was changed. Have a look at the shelf again.");
+    const [redemption] = await forLearner(tx, owner.learnerId).insert(redemptions, {
+      kind: "prize", prizeId: prize.id, name: prize.name, icon: prize.icon, cost: prize.cost, submitId: seen.submitId, createdAt: now,
+    });
     const spent = await spend(tx, owner.learnerId, "jar", prize.cost, redemption.id, prize.name, now);
     if (!spent) throw new RewardRefused("short", "The treat jar doesn't hold enough stickers for that yet.");
-    return { redemption, spent };
+    return { redemption, spent, replayed: false };
   });
 }
 
