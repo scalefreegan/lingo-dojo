@@ -4611,8 +4611,10 @@ and is gone with the learner.
     the reply isn't `pending` (at most 20 s).
   - A count the background missed (it failed, or the server went down
     between End and it) is made by that same GET, once the session has been
-    ended for 3 s, on the day the session ended: still once per
-    conversation, under the learner's lock.
+    ended for 3 s and for less than a day, on the day the session ended:
+    still once per conversation, under the learner's lock. An older
+    session (every one from before stickers existed) answers `none` and
+    is never counted by being asked about.
 - **A word game played through**: **2** stickers, from `POST
   /api/game/finish {submitId, rounds, tz}`.
   - The server never takes the page's count. It credits a game only with

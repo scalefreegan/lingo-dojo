@@ -141,9 +141,21 @@ export default function StickerBookView() {
 
 /* ------------------------------ the grown-up corner ------------------------------ */
 
+/** How long an unlocked grown-up corner stays unlocked with nothing done. */
+const CORNER_IDLE_MS = 3 * 60 * 1000;
+
 function GrownUpCorner({ book, onChanged }: { book: StickerBookReply; onChanged: () => void }) {
   const [open, setOpen] = useState(false);
   const [pin, setPinValue] = useState<string | null>(null);
+  // One function for the panel's life: it is in the ledger effect's deps.
+  const forget = useCallback(() => setPinValue(null), []);
+  // A corner left open is forgotten after a quiet while (a change to the
+  // book is activity), so a device handed back to the child asks again.
+  useEffect(() => {
+    if (pin === null) return;
+    const t = setTimeout(forget, CORNER_IDLE_MS);
+    return () => clearTimeout(t);
+  }, [pin, book, forget]);
   if (!open) {
     return (
       <div className="flex justify-center pt-4">
@@ -170,7 +182,7 @@ function GrownUpCorner({ book, onChanged }: { book: StickerBookReply; onChanged:
       ) : pin === null ? (
         <PinEntry lockedFor={book.pin.lockedFor} onPin={setPinValue} />
       ) : (
-        <GrownUpPanel book={book} pin={pin} onChanged={onChanged} onLocked={() => setPinValue(null)} />
+        <GrownUpPanel book={book} pin={pin} onChanged={onChanged} onLocked={forget} />
       )}
     </Card>
   );
@@ -403,7 +415,9 @@ function GrownUpPanel({ book, pin, onChanged, onLocked }: { book: StickerBookRep
 
       <section className="flex flex-col gap-2">
         {changing ? (
-          <ChoosePin onDone={() => setChanging(false)} />
+          // The PIN held here is the old one now: ask for the new one,
+          // rather than send a wrong try with the next action.
+          <ChoosePin onDone={() => { setChanging(false); onLocked(); }} />
         ) : (
           <div>
             <Button variant="ghost" className="px-2 py-1" onClick={() => setChanging(true)}>

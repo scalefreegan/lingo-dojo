@@ -189,12 +189,16 @@ export default function KidsGameView() {
    *  needs to know about. */
   async function finish() {
     if (!finishId.current || !answered.current) return;
+    // This game's reply only: one that comes back after Play again is the
+    // last game's, and its stickers are in the book either way.
+    const id = finishId.current;
     setWon("asking");
     try {
-      setWon(await finishGame(finishId.current, answered.current));
+      const reply = await finishGame(id, answered.current);
+      if (finishId.current === id) setWon(reply);
     } catch (e) {
       console.warn("word game: no stickers this time:", errText(e));
-      setWon(null);
+      if (finishId.current === id) setWon(null);
     }
   }
 
