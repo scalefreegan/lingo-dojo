@@ -20,6 +20,7 @@ import type { LessonStickersReply, Sticker, StickerBookReply, StickerLedgerReply
 import { learnerMode, type LearnerCtx } from "./auth.ts";
 import { rawDb, schema } from "./db.ts";
 import { readPinState, requirePin, setPin } from "./pin.ts";
+import { childGoalOf, childRewards, handleRewards } from "./rewards.ts";
 import { kidsStickerBank, stockWithheld } from "./pictures.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
@@ -27,8 +28,8 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./
 // sticker is the picture of a word the child just practised, with the word
 // under it; the sticker book is a picture dictionary of what they know.
 // After a lesson the child places each new sticker toward the big build or
-// into the treat jar (ld-j09.3 will give the build a goal and the jar a
-// prize shelf). No new art and no call of any kind: only pictures already
+// into the treat jar; the build fills toward a goal a grown-up set up and
+// the jar pays for the family's prize shelf (rewards.ts, ld-j09.3). No new art and no call of any kind: only pictures already
 // ready that a kids learner may see.
 //
 //   GET  /api/stickers                          the book: stickers, the piles' counts, the PIN's state
@@ -42,6 +43,7 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./
 //   POST /api/stickers/grownup/add              PIN: {count, where?, note?}
 //   POST /api/stickers/grownup/:id/move         PIN: {where: build|jar}
 //   POST /api/stickers/grownup/:id/remove       PIN: {note?}
+//   …/api/stickers/grownup/{rewards,goal,prizes} PIN: the build goal and the prize shelf (rewards.ts)
 //   POST /api/game/finish                       {submitId, rounds, tz?}: a word game played through
 //
 // All mounted with wrap's `learner: true`. Kids only, by the session's
@@ -225,8 +227,9 @@ async function lessonReply(ctx: LearnerCtx, earned: Earned, utcOffsetMinutes: nu
     ...(lesson.kind === "session" && lesson.earned === 0 && lesson.rounds < MIN_SESSION_TURNS ? { none: true } : {}),
     ...(earned.replayed ? { replayed: true } : {}),
     today: await today(ctx.learner.id, utcOffsetMinutes),
-    // The targets show their counts from the start, not only after a placing.
-    piles: await piles(ctx.learner.id),
+    // The targets show their counts from the start, not only after a placing,
+    // and the build its goal's picture.
+    ...(await pilesAndGoal(ctx)),
   };
 }
 
@@ -291,17 +294,24 @@ async function piles(learnerId: string): Promise<StickerPiles> {
   return { waiting: c.waiting, build: c.build, jar: c.jar };
 }
 
+/** The piles, and the live build goal with how far they take it. */
+async function pilesAndGoal(ctx: LearnerCtx): Promise<{ piles: StickerPiles; goal: StickerReply["goal"] }> {
+  const p = await piles(ctx.learner.id);
+  return { piles: p, goal: await childGoalOf(ctx, p) };
+}
+
 async function book(req: IncomingMessage, ctx: LearnerCtx): Promise<StickerBookReply> {
-  if (learnerMode(req, ctx) !== "kids") return { kids: false, stickers: [], piles: { waiting: 0, build: 0, jar: 0 }, pin: { set: false, lockedFor: 0 } };
+  if (learnerMode(req, ctx) !== "kids") return { kids: false, stickers: [], piles: { waiting: 0, build: 0, jar: 0 }, pin: { set: false, lockedFor: 0 }, goal: null, shelf: [] };
   const withheld = await stockWithheld("kids");
   const rows = await stickerBook(rawDb(), ctx.learner.id);
-  return { kids: true, stickers: rows.map((r) => toSticker(r, ctx, withheld)), piles: await piles(ctx.learner.id), pin: await readPinState(ctx) };
+  const p = await piles(ctx.learner.id);
+  return { kids: true, stickers: rows.map((r) => toSticker(r, ctx, withheld)), piles: p, pin: await readPinState(ctx), ...(await childRewards(ctx, p)) };
 }
 
 async function one(ctx: LearnerCtx, id: string): Promise<StickerReply> {
   const row = await stickerById(rawDb(), ctx.learner.id, id);
   if (!row) throw new HttpError(404, "There is no such sticker.");
-  return { sticker: toSticker(row, ctx, await stockWithheld("kids")), piles: await piles(ctx.learner.id) };
+  return { sticker: toSticker(row, ctx, await stockWithheld("kids")), ...(await pilesAndGoal(ctx)) };
 }
 
 const refusal = (e: unknown): never => {
@@ -318,6 +328,7 @@ const stickerId = (raw: string | undefined): string => {
 async function grownup(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx, rest: string[]): Promise<void> {
   // Every grown-up request carries the PIN and is checked, each time.
   await requirePin(req, res, ctx);
+  if (await handleRewards(req, res, ctx, rest)) return;
   const [what, action] = rest;
   if (what === undefined) {
     if (req.method !== "GET") return methodNotAllowed(res, "GET");

@@ -1,9 +1,15 @@
 import { useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { ApiError } from "../api";
-import { placeSticker, sessionStickers, stickerPicture, type LessonStickersReply, type Sticker, type StickerPiles, type StickerPlace } from "../stickerApi";
+import { placeSticker, sessionStickers, stickerPicture, type BuildGoal, type HandOverReply, type LessonStickersReply, type Sticker, type StickerPiles, type StickerPlace } from "../stickerApi";
+import { goalProgress } from "../../shared/rewards";
+import { BuildPicture } from "./BuildPicture";
 import { Mochi } from "./Mascots";
+import { BuildCard } from "./Rewards";
 import { RubyText } from "./Ruby";
+import { BuildGlyph, JarGlyph, StarGlyph } from "./StickerGlyphs";
 import { useWordPlayer } from "./useWordPlayer";
+
+export { BuildGlyph, JarGlyph, StarGlyph };
 
 /* Kids stickers (docs/DATA.md §Stickers and the grown-up PIN): the pieces
  * the word game's end, the Go tab after a kids session and the sticker book
@@ -13,6 +19,8 @@ import { useWordPlayer } from "./useWordPlayer";
  * jar: tap a sticker, then a target, or drag it there. Two big targets,
  * icons and counts only (no reading needed beyond the word itself), large
  * touch areas, and prefers-reduced-motion switches the pops off (index.css).
+ * With a build goal set up (ld-j09.3), the build target and the card after
+ * placing show its picture filling in (BuildPicture, Rewards.tsx BuildCard).
  * Nothing here mentions scores, mistakes or streaks. */
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String((e as Error)?.message || e));
@@ -75,10 +83,16 @@ const PLACE_LABEL: Record<StickerPlace, string> = { build: "Put it on the big bu
  * is placed once (the server's rule; moving it later is a grown-up's). When
  * all are placed, Mochi cheers.
  */
-export function PlaceStickers({ stickers, piles: initial, onPlaced }: { stickers: Sticker[]; piles?: StickerPiles; onPlaced?: (s: Sticker, piles: StickerPiles) => void }) {
+export function PlaceStickers({
+  stickers, piles: initial, goal: initialGoal = null, onPlaced, onHandedOver,
+}: { stickers: Sticker[]; piles?: StickerPiles; goal?: BuildGoal | null; onPlaced?: (s: Sticker, piles: StickerPiles, goal: BuildGoal | null) => void; onHandedOver?: (r: HandOverReply) => void }) {
   const [left, setLeft] = useState(() => stickers.filter((s) => s.pile === "waiting"));
   const [picked, setPicked] = useState<string | null>(() => stickers.find((s) => s.pile === "waiting")?.id ?? null);
   const [piles, setPiles] = useState<StickerPiles | null>(initial ?? null);
+  // The build's goal, and its count before the latest placing on it, so
+  // the piece that sticker added pops into the picture.
+  const [goal, setGoal] = useState<BuildGoal | null>(initialGoal);
+  const [buildFrom, setBuildFrom] = useState<number | undefined>(undefined);
   const [landed, setLanded] = useState<{ pile: StickerPlace; n: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -92,12 +106,15 @@ export function PlaceStickers({ stickers, piles: initial, onPlaced }: { stickers
     setNote(null);
     try {
       const r = await placeSticker(id, where);
+      if (where === "build") setBuildFrom(piles?.build);
       setPiles(r.piles);
+      const g = r.goal === undefined ? goal : r.goal;
+      setGoal(g);
       setLanded((l) => ({ pile: where, n: (l?.n ?? 0) + 1 }));
       const rest = left.filter((s) => s.id !== id);
       setLeft(rest);
       setPicked(rest[0]?.id ?? null);
-      onPlaced?.(r.sticker, r.piles);
+      onPlaced?.(r.sticker, r.piles, g);
     } catch (e) {
       // Placed already (another tab), or gone: take it off the tray quietly.
       if (e instanceof ApiError && (e.status === 409 || e.status === 404)) {
@@ -144,7 +161,24 @@ export function PlaceStickers({ stickers, piles: initial, onPlaced }: { stickers
         <div className="ld-cheer">
           <Mochi mood="happy" size={96} title="All placed!" />
         </div>
-        {piles && <Piles piles={piles} landed={landed} />}
+        {piles && goal ? (
+          <>
+            <BuildCard
+              goal={goal}
+              onBuild={piles.build}
+              from={buildFrom}
+              compact
+              onHandedOver={(r) => {
+                setGoal(r.goal);
+                setPiles(r.piles);
+                onHandedOver?.(r);
+              }}
+            />
+            <JarCount n={piles.jar} landed={landed?.pile === "jar" ? landed.n : 0} />
+          </>
+        ) : (
+          piles && <Piles piles={piles} landed={landed} />
+        )}
         <p className="sr-only" role="status">
           {all === 1 ? "Your sticker is placed." : "All your stickers are placed."}
         </p>
@@ -201,21 +235,45 @@ export function PlaceStickers({ stickers, piles: initial, onPlaced }: { stickers
             onClick={() => void place(current.id, pile)}
             className="flex min-h-36 flex-col items-center justify-center gap-1 rounded-3xl border-4 border-dashed border-line-strong bg-panel p-3 text-fg shadow-sm transition hover:border-accent hover:bg-accent-soft focus-visible:outline-4 focus-visible:outline-accent disabled:opacity-60 motion-safe:active:scale-95"
           >
-            {pile === "build" ? <BuildGlyph className="size-20" /> : <JarGlyph className="size-20" />}
+            {pile === "build" && goal && piles ? (
+              <BuildPicture kind={goal.kind} pieces={goal.pieces} have={goalProgress(piles.build, goal.pieces).have} from={buildFrom} className="h-20 w-full" />
+            ) : pile === "build" ? (
+              <BuildGlyph className="size-20" />
+            ) : (
+              <JarGlyph className="size-20" />
+            )}
             {piles && (
               <span key={landed?.pile === pile ? landed.n : 0} className={`text-2xl font-bold ${landed?.pile === pile ? "ld-pop" : ""}`} aria-hidden="true">
-                {piles[pile]}
+                {pile === "build" && goal ? `${goalProgress(piles.build, goal.pieces).have}/${goal.pieces}` : piles[pile]}
               </span>
             )}
           </button>
         ))}
       </div>
+      {goal && piles && goalProgress(piles.build, goal.pieces).complete && (
+        <p className="ld-pop text-center text-lg font-semibold text-fg" data-testid="build-ready-inline">
+          Your {goal.name} is ready! Show a grown-up.
+        </p>
+      )}
       {note && <p className="max-w-md text-center text-sm text-fg-3">For grown-ups: {note}</p>}
     </div>
   );
 }
 
-/** The two piles with their counts (no goal yet: step 3 gives the build one). */
+/** The treat jar and its count alone (beside the build's own card). */
+export function JarCount({ n, landed = 0 }: { n: number; landed?: number }) {
+  return (
+    <div className="flex items-center gap-2" role="img" aria-label={`The treat jar: ${n}`} data-testid="jar-count">
+      <JarGlyph className="size-12" />
+      <span key={landed} className={`text-2xl font-bold text-fg ${landed ? "ld-pop" : ""}`} aria-hidden="true" data-testid="pile-jar">
+        {n}
+      </span>
+    </div>
+  );
+}
+
+/** The two piles with their counts, while the build has no goal (a grown-up
+ *  sets one up; then the build's own card, BuildCard, stands for it). */
 export function Piles({ piles, landed }: { piles: StickerPiles; landed?: { pile: StickerPlace; n: number } | null }) {
   return (
     <div className="flex items-end justify-center gap-8" data-testid="sticker-piles">
@@ -250,7 +308,7 @@ export function StickersCollected() {
 export function LessonStickers({ reply }: { reply: LessonStickersReply }) {
   if (reply.capped) return <StickersCollected />;
   if (!reply.stickers.length) return null;
-  return <PlaceStickers stickers={reply.stickers} piles={reply.piles} />;
+  return <PlaceStickers stickers={reply.stickers} piles={reply.piles} goal={reply.goal ?? null} />;
 }
 
 const POLL_MS = 1000;
@@ -295,37 +353,3 @@ export function SessionStickers({ conversationId }: { conversationId: string }) 
   );
 }
 
-/* ---------------------------------- glyphs ---------------------------------- */
-
-export const StarGlyph = ({ className = "" }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-    <path d="M12 2.8l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="#f5b81c" stroke="#d48a00" strokeWidth="1.2" strokeLinejoin="round" />
-  </svg>
-);
-
-/** The big build: a stack of toy bricks. */
-export const BuildGlyph = ({ className = "" }: { className?: string }) => (
-  <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-    <rect x="8" y="40" width="22" height="16" rx="2" fill="#e5484d" />
-    <rect x="34" y="40" width="22" height="16" rx="2" fill="#3e8ed0" />
-    <rect x="20" y="22" width="24" height="16" rx="2" fill="#f5b81c" />
-    {[12, 22, 38, 48].map((x) => (
-      <rect key={x} x={x} y="36" width="6" height="4" rx="1" fill={x < 30 ? "#c8363b" : "#2f74ad"} />
-    ))}
-    {[24, 34].map((x) => (
-      <rect key={x} x={x} y="18" width="6" height="4" rx="1" fill="#d49a10" />
-    ))}
-  </svg>
-);
-
-/** The treat jar. */
-export const JarGlyph = ({ className = "" }: { className?: string }) => (
-  <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-    <rect x="18" y="8" width="28" height="8" rx="3" fill="#8b5e3c" />
-    <path d="M16 18h32c3 0 5 2 5 5v28c0 4-3 7-7 7H18c-4 0-7-3-7-7V23c0-3 2-5 5-5z" fill="#cfe8f5" stroke="#7fb3cf" strokeWidth="2" />
-    <circle cx="24" cy="44" r="5" fill="#e5484d" />
-    <circle cx="36" cy="47" r="5" fill="#f5b81c" />
-    <circle cx="31" cy="37" r="5" fill="#5cb85c" />
-    <circle cx="42" cy="38" r="4" fill="#3e8ed0" />
-  </svg>
-);

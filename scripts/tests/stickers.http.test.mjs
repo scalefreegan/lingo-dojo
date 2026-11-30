@@ -159,7 +159,7 @@ test("an adult learner earns nothing and sees an empty book; every other sticker
   const sam = await someone([ADULT]);
   const book = await sam.call("GET", "/api/stickers");
   assert.equal(book.status, 200);
-  assert.deepEqual(book.body, { kids: false, stickers: [], piles: { waiting: 0, build: 0, jar: 0 }, pin: { set: false, lockedFor: 0 } });
+  assert.deepEqual(book.body, { kids: false, stickers: [], piles: { waiting: 0, build: 0, jar: 0 }, pin: { set: false, lockedFor: 0 }, goal: null, shelf: [] });
   for (const [m, url, body] of [
     ["POST", "/api/game/finish", { submitId: "abcdefgh12", rounds: 8 }],
     ["GET", "/api/stickers/pin"],

@@ -258,6 +258,19 @@ h3 {
   .ld-pop, .ld-cheer { animation: none; }
 }
 
+/* The big build (BuildPicture.tsx): a piece a sticker just filled drops
+   into place. Each piece scales about its own box; none at all with
+   reduced motion (it is simply there). */
+@keyframes ld-piece-pop {
+  0% { transform: translateY(-10px) scale(0.3); opacity: 0; }
+  70% { transform: translateY(1px) scale(1.15); opacity: 1; }
+  100% { transform: none; }
+}
+.ld-piece-pop { transform-box: fill-box; transform-origin: center; animation: ld-piece-pop 0.5s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .ld-piece-pop { animation: none; }
+}
+
 /* Reading aids over Chinese characters (script/ruby.tsx): pinyin or zhuyin
    in each <rt>, drawn from its data-rt by ::before. Generated text is never
    selected or copied, so copying a line copies its characters only, and

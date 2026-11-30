@@ -4588,7 +4588,7 @@ it uses only pictures that are already ready. Code:
 - **`sticker_moves`**: the append-only ledger, written in the same
   transaction as every change to a `pile`.
   - Columns: `from_pile`, `to_pile`, `reason` (`earned` | `added` |
-    `placed` | `moved` | `removed`), `note`.
+    `placed` | `moved` | `removed`, and step 3's `spent` and `built`: §The big build and the prize shelf), `note`.
   - `from_pile` is null exactly for `earned` and `added`.
   - A pile's count is the moves into it minus the moves out of it
     (`pileCounts`); `stickers.pile` is a cache of that.
@@ -4676,16 +4676,117 @@ plays the game's word audio.
   never logged.
 - **The page** keeps the typed PIN only while the grown-up corner is open.
 
-### For step 3 (prizes)
-
-- The build gets a goal: a column on the learner, or a goal row.
-- Spending the jar moves stickers to `spent`, under a new reason (e.g.
-  `spent`) with a redemption row or column that names what was bought, and
-  behind the same PIN (`requirePin`).
-- Counts stay ledger sums.
-
 Tests: `scripts/tests/stickers.test.mjs` (the pure rules) and
 `scripts/tests/stickers.http.test.mjs` (the routes).
+
+## The big build and the prize shelf (ld-j09.3, migration 0026)
+
+Step 3 of the stickers. The big build fills toward **one goal** a grown-up
+set up: a real toy the child gets when it is complete (a set of bricks,
+some toy cars). The treat jar pays for small real treats on the family's
+**prize shelf**. Handing either over, and every change to the goal or the
+shelf, needs the grown-up PIN (`requirePin`, on each request). Kids only,
+as for every sticker route; an adult learner's book has `goal: null,
+shelf: []` and the routes answer 403. No streak, no score; no image or
+model call. Code:
+- shared rules and wire shapes: `web/shared/rewards.ts` (limits, the icon
+  set, `goalProgress`, `prizeProgress`) and `web/shared/build.ts` (the
+  picture's layout);
+- the bodies and which stickers a hand-over takes: `scripts/rewards.mjs`;
+- queries: `scripts/db/rewards.ts` (the only code on the three tables);
+- routes: `web/server/rewards.ts`, mounted under `/api/stickers/grownup/`
+  by `web/server/stickers.ts` after the PIN check;
+- the page: `web/src/components/Rewards.tsx` (the build card, the shelf,
+  the PIN pad, the grown-up's part) and `BuildPicture.tsx`.
+
+### Tables
+
+- **`build_goals`**, the learner's (`forLearner`): `name` (1–40), `kind`
+  (`bricks` | `cars` | `other`), `pieces` (5–500), `note` (the
+  grown-up's, never sent to the child), `handed_over_at`.
+  - At most one not handed over (`build_goals_live`, a partial unique
+    index). Changing the goal edits that row; Remove deletes it (its
+    stickers stay on the build).
+  - Complete is never stored: it is the build pile's count (a ledger sum)
+    reaching `pieces`. Stickers placed before any goal existed count.
+  - Handed over, the row is frozen: it is what was handed over.
+- **`prizes`**, the account's (`forUser`): one shelf for the family.
+  `name` (1–24), `icon` (an id of `PRIZE_ICONS`, a fixed set of emoji;
+  never text a grown-up typed), `cost` (1–999 stickers),
+  `only_for_learner_id` (a learner of the same account by a composite
+  key; deleting the learner deletes the prize), `removed_at` (soft
+  delete).
+  - At most 12 live, counted under the user's row lock (`lockUser`).
+  - The shelf starts empty. The form offers four tappable suggestions
+    (an ice cream, a film night, staying up late, choosing dinner); none is
+    seeded as a row.
+  - A child's shelf is the live prizes for everyone plus those only for
+    them; another child's "only for" never reaches their reply.
+- **`redemptions`**, the learner's: one per hand-over, `kind` (`prize` |
+  `build`), `prize_id` (SET NULL) or `goal_id` (unique), and a snapshot:
+  `name`, `icon` (the prize's icon or the build's kind), `cost` (stickers
+  taken), `created_at`. No pending state, as in Arcade.
+- **`sticker_moves`** gains `redemption_id` and two reasons:
+  - `built`: build → `spent`, for a finished build;
+  - `spent`: jar → `spent`, for a prize.
+  - A check ties them together: a move goes into `spent` exactly when its
+    reason is one of these, and exactly then names its redemption.
+
+### Handing over
+
+- **A build:** `pieces` stickers leave the build, those there longest
+  first (`placed_at`, then the order made: `oldestFirst`). Extras stay on
+  the build and count toward the next goal. The goal must be the live one
+  the page showed (`goalId`).
+- **A prize:** its `cost` from the treat jar, oldest first. The jar must
+  hold it, else 409 `not_enough`.
+- Each is one transaction under the learner's lock (`lockLearner`). The
+  pile's stickers are read `FOR UPDATE`, so two hand-overs at once can't
+  spend one sticker, and a grown-up's move that commits first is seen.
+  `moveSticker` takes the learner's lock first too: without it a move and
+  a hand-over deadlock on the ledger's key to the learner row (found by
+  `rewards.pg.test.mjs` on real Postgres).
+- Piles stay sums of `sticker_moves`; `stickers.pile` stays its cache.
+- Spent stickers stay in the book (the picture dictionary keeps every
+  word) with a small gift on them, and can't be moved or taken away.
+
+### Routes (all PIN; `/api/stickers/grownup/…`)
+
+- `GET rewards`: the goal (with note and the extras that carry over), the
+  whole family shelf, the account's live kids learners (for "only for"),
+  the learner's last 20 hand-overs.
+- `POST goal {name, kind, pieces, note?}`: set up, or change the live one.
+- `POST goal/remove {goalId}`, `POST goal/handover {goalId}`: 404 when it
+  isn't the live goal; a hand-over before it is complete is 409
+  `not_enough`.
+- `POST prizes {name, icon, cost, onlyFor?}`: 201; 409 at 12; `onlyFor`
+  must be one of the account's live kids learners (else 400).
+- `POST prizes/:id` (change), `…/:id/remove`, `…/:id/handover`: another
+  account's prize, a removed one, or one only for another child is the
+  same 404 as none.
+- What the child sees comes without the PIN: the book's reply has `goal`
+  (`{id, name, kind, pieces, have, complete}`) and `shelf`; a lesson's
+  reply and a placing's reply carry `goal`.
+
+### The picture
+
+`buildLayout(kind, pieces)` draws at most 60 pieces (`MAX_DRAWN`):
+- `bricks`: a stepped pyramid of studded bricks on a base plate, laid
+  bottom row up, left to right;
+- `cars`: a car park filling car by car (body, cabin, two wheels), five
+  to a row;
+- `other`: round pieces filling a jar from the bottom.
+
+Above 60, one drawn piece stands for several stickers: piece i fills at
+`ceil((i + 1) * pieces / drawn)` stickers (`filledPieces`), so the last
+piece fills exactly at the goal. The count is exact in the text, never in
+the picture. Deterministic, toy colours readable in both themes, empty
+pieces as dashed outlines in the text colour. A piece a placing filled
+pops in (`ld-piece-pop`, none with reduced motion).
+
+Tests: `scripts/tests/rewards.test.mjs` (pure rules and PGlite queries),
+`scripts/tests/rewards.pg.test.mjs` (races on real Postgres, with
+`LINGO_TEST_PG_URL`) and `scripts/tests/rewards.http.test.mjs` (the routes).
 
 ## Docs to update as phases land
 
