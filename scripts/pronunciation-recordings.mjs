@@ -42,7 +42,50 @@ export const MODEL_VOICES = ["say-tingting", "say-reed"];
  *  goes to group i % 4: [reference tone, tone to say]. */
 const SWAPS = [[1, 2], [1, 3], [1, 4], [2, 1], [2, 3], [2, 4], [3, 4], [4, 1], [3, 1], [3, 2], [4, 2], [4, 3]];
 
+/** Part two's phrases (ld-ne0.21): one syllable of a part-one phrase said
+ *  in another tone on purpose, so the proof can count wrong tones passed as
+ *  ok inside running speech on a real microphone (ld-ne0.12), where span
+ *  errors at a boundary are the concern. `at` is the syllable; `model` is
+ *  the phrase with that character swapped for one that really has the tone
+ *  to say (the same sound), so the free macOS voices can say the model
+ *  (`npm run pron:proof -- --say` makes the clips). Chosen so the swap
+ *  changes no neighbour's tone (no third tone beside a third, no 一 or 不
+ *  before it), checked when the prompt is built; mostly inner and last
+ *  syllables, where a boundary sits on both sides or the span runs to the
+ *  end. Eight of the twelve confusions: 1→2, 1→4, 2→1, 2→3, 3→4, 4→1,
+ *  4→2, 4→3 (part two's singles have all twelve). */
+export const PHRASE_SWAPS = Object.freeze([
+  { text: "明天见", at: 1, model: "明田见" },
+  { text: "明天见", at: 2, model: "明天尖" },
+  { text: "我是学生", at: 2, model: "我是雪生" },
+  { text: "我是学生", at: 1, model: "我十学生" },
+  { text: "我是学生", at: 3, model: "我是学胜" },
+  { text: "你叫什么", at: 2, model: "你叫深么" },
+  { text: "我想喝水", at: 2, model: "我想河水" },
+  { text: "我想喝水", at: 3, model: "我想喝睡" },
+  { text: "再见", at: 1, model: "再减" },
+  { text: "你叫什么", at: 1, model: "你交什么" },
+  { text: "不客气", at: 2, model: "不客旗" },
+  { text: "今天很热", at: 0, model: "进天很热" },
+]);
+/** The texts only a model clip is made of (never a prompt themselves). */
+export const MODEL_ONLY = Object.freeze(PHRASE_SWAPS.map((w) => w.model));
+
 const strip = (pinyin) => parsePinyin(pinyin).base;
+
+/** A phrase's labels `said` with syllable `at` said in `tone` and the rest
+ *  as they are said in it (after the connected-speech rules): "ming2 tian2
+ *  jian4". A neutral syllable is 0. */
+export const phraseSaid = (syllables, at, tone) => syllables.map((s, i) => `${strip(s.written)}${i === at ? tone : s.spoken}`).join(" ");
+
+/** Is `other` the phrase `ref` with only syllable `at` changed, to another
+ *  tone of the same sound, every other syllable said as before? */
+function oneSwap(ref, other, at) {
+  if (!ref || !other || ref.length !== other.length || at < 0 || at >= ref.length) return false;
+  return ref.every((s, i) =>
+    i === at ? strip(s.written) === strip(other[i].written) && s.spoken !== other[i].spoken && other[i].spoken !== 0 && s.spoken !== 0 : s.spoken === other[i].spoken && s.char === other[i].char,
+  );
+}
 
 function card(text) {
   const syllables = expectedSyllables(text, readCodePoints(text, LOCALE));
@@ -72,8 +115,11 @@ function card(text) {
  *
  * A prompt: { id, part, text, syllables, gloss, said, model }. `said` is
  * "" for part one and the labels' `said` for part two ("ma2": what the
- * speaker was asked to say); `model` is the text whose clip is the model
- * (for part two, the character that really has that tone).
+ * speaker was asked to say; a phrase's has one syllable per character,
+ * "ming2 tian2 jian4"); `model` is the text whose clip is the model (for
+ * part two, the character, or the phrase with the one character, that
+ * really has that tone). Part two's `ask` is the syllable `at` to change,
+ * its pinyin in the tone to say, and that tone.
  */
 export function buildPrompts(hasClip = () => true) {
   const prompts = [];
@@ -92,7 +138,18 @@ export function buildPrompts(hasClip = () => true) {
     if (!ref || !other || !hasClip(model)) return;
     prompts.push({
       id: id("w", i + 1), part: "wrong", text, syllables: ref, gloss: GLOSS[text] ?? "", said: `${strip(ref[0].written)}${to}`, model,
-      ask: { pinyin: other[0].pinyin, tone: to },
+      ask: { pinyin: other[0].pinyin, tone: to, at: 0 },
+    });
+  });
+  // Ids go on after the singles' (w13…), so theirs never move.
+  PHRASE_SWAPS.forEach(({ text, at, model }, i) => {
+    const ref = card(text);
+    const other = card(model);
+    if (!oneSwap(ref, other, at) || !hasClip(model)) return;
+    const tone = other[at].spoken;
+    prompts.push({
+      id: id("w", SWAPS.length + i + 1), part: "wrong", text, syllables: ref, gloss: GLOSS[text] ?? "", said: phraseSaid(ref, at, tone), model,
+      ask: { pinyin: other[at].pinyin, tone, at },
     });
   });
   return prompts;

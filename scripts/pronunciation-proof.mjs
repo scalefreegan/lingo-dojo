@@ -51,7 +51,7 @@ import {
   AZURE_RULES, FALLBACK_TRUST, TIMING_RULES, TONE_RULES, TRIM_RULES, alignTimings, azurePronunciationRequest, azurePronunciationResult, mergeAzure, pronunciationProvider, applySandhi, encodeWav, expectedSyllables, parseWav, scoreTones, scribeCharTimings, speakerRange,
   trackPitch, trimToSpeech, withTone,
 } from "./pronunciation.mjs";
-import { PHRASES, SINGLES, azureSendable, buildPrompts, findSpeaker, parseLabels, recordingsReport, saidTones as readSaid } from "./pronunciation-recordings.mjs";
+import { MODEL_ONLY, PHRASES, PHRASE_SWAPS, SINGLES, azureSendable, buildPrompts, findSpeaker, parseLabels, recordingsReport, saidTones as readSaid } from "./pronunciation-recordings.mjs";
 import { trackedByGit } from "./pronunciation-record.mjs";
 import { GENERATED_CASES, GENERATED_PHRASES, GENERATED_VOICES, NOISE_CONDITIONS, RATE as SYNTH_RATE, SPAN_ERRORS, disturb, flips, sayCase, verdictsOf } from "./pronunciation-synth.mjs";
 import { DEFAULT_ELEVEN_MODEL, elevenLibrary, elevenLibraryRequest, elevenSpeechRequest,elevenVoices, elevenVoicesRequest, voiceKeys } from "./voice.mjs";
@@ -98,7 +98,9 @@ function makeSayClips() {
   for (const v of SAY_VOICES) {
     fs.mkdirSync(path.join(DIR, v.id), { recursive: true });
     let made = 0;
-    for (const text of [...SINGLES, ...PHRASES]) {
+    // MODEL_ONLY: the recorder's wrong-on-purpose phrase models, made but
+    // never scored here (the recordings are).
+    for (const text of [...SINGLES, ...PHRASES, ...MODEL_ONLY]) {
       const out = clipPath(v.id, text);
       if (fs.existsSync(out)) continue;
       try {
@@ -182,7 +184,9 @@ async function fetchElevenClips() {
   let bought = 0;
   for (const v of voices) {
     fs.mkdirSync(path.join(DIR, v.id), { recursive: true });
-    for (const text of [...SINGLES, ...PHRASES]) {
+    // MODEL_ONLY: the recorder's wrong-on-purpose phrase models, made but
+    // never scored here (the recordings are).
+    for (const text of [...SINGLES, ...PHRASES, ...MODEL_ONLY]) {
       const out = clipPath(v.id, text);
       if (fs.existsSync(out)) continue;
       const r = await paid(elevenSpeechRequest({ key: keys.elevenlabs, voice: v.voice, text, model: DEFAULT_ELEVEN_MODEL, locale: LOCALE }), `speech ${text}`);
@@ -1003,7 +1007,7 @@ const RECORDINGS_HELP = [
   "3. Type a first name or nickname, pick Adult or Child, press **Start**.",
   "4. For each word: press **Listen** to hear it, press **Record** (or the space bar), say it, press **Stop** (or space again). The page plays your clip back.",
   "5. Press **Keep** (or Enter) if it is what you meant to say, or **Redo** (space) to try again. If you doubt you said it right, tick **Not sure I said it right** before keeping: that is useful, not a failure.",
-  `6. Part 1 is ${PROMPT_COUNT.right} words and phrases said as shown. Part 2 is ${PROMPT_COUNT.wrong} words said in the *wrong* tone on purpose, each with a model to copy; the page explains it when you get there.`,
+  `6. Part 1 is ${PROMPT_COUNT.right} words and phrases said as shown. Part 2 is ${PROMPT_COUNT.wrong - PHRASE_SWAPS.length} words, then ${PHRASE_SWAPS.length} phrases, said with a *wrong* tone on purpose, each with a model to copy; in a phrase only the highlighted syllable is said wrong, the rest as usual. The page explains it when you get there. The phrases (ld-ne0.21) are what the span check (ld-ne0.12) is measured on: a wrong tone inside running speech, where a boundary Azure misplaces could let it pass. Their models are the free macOS voices saying the phrase with that one character swapped for one that really has the tone (明田见 for míng tián jiàn); \`node scripts/pronunciation-proof.mjs --say\` makes any that are missing.`,
   "7. Stop whenever you like (**Stop for now**, or just close the tab). Every kept clip is already saved; next time, pick your name on the first screen and it carries on where you stopped.",
   "8. When you have some clips, press Ctrl-C in the terminal and run `npm run pron:proof`. It prints how the scorer did for each speaker and writes the detail to `data/pronunciation-proof/recordings/report.md`.",
   "",
