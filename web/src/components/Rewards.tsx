@@ -305,9 +305,19 @@ function PrizeTile({ prize, jar, onHandedOver, onStale }: { prize: Prize; jar: n
  * again from the jar as it was. A prize changed or gone since the shelf was
  * read says so and reads the book again too.
  */
+/** How long "A prize was changed" stays on the shelf. */
+const CHANGED_NOTICE_MS = 10_000;
+
 export function PrizeShelf({ shelf, jar, onHandedOver }: { shelf: Prize[]; jar: number; onHandedOver: () => void }) {
   const [cheer, setCheer] = useState<Prize | null>(null);
   const [changed, setChanged] = useState(false);
+  // The notice is for the moment the shelf was read again, not until the
+  // next hand-over.
+  useEffect(() => {
+    if (!changed) return;
+    const t = setTimeout(() => setChanged(false), CHANGED_NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [changed]);
   if (!shelf.length && !cheer) return null;
   return (
     <section className="flex flex-col gap-3" aria-label="The prize shelf" data-testid="prize-shelf">
@@ -374,13 +384,13 @@ export function GrownUpRewards({ pin, piles, onChanged, onLocked }: { pin: strin
   // second hand-over is only ever sent against the jar and shelf as they
   // are after the first. One that changed since it was shown (409
   // reward_changed, or gone) says so and shows it as it is now.
-  async function run(fn: () => Promise<unknown>, done: string) {
+  async function run(fn: () => Promise<unknown>, done: Done) {
     setBusy(true);
     setNote(null);
     let locked = false;
     try {
-      await fn();
-      setNote({ ok: true, text: done });
+      const out = await fn();
+      setNote({ ok: true, text: typeof done === "function" ? done(out) : done });
       onChanged();
     } catch (e) {
       locked = pinTrouble(e);
@@ -423,7 +433,9 @@ export function GrownUpRewards({ pin, piles, onChanged, onLocked }: { pin: strin
   );
 }
 
-type Run = (fn: () => Promise<unknown>, done: string) => Promise<void>;
+/** What a done write says: fixed, or read from its reply. */
+type Done = string | ((reply: unknown) => string);
+type Run = (fn: () => Promise<unknown>, done: Done) => Promise<void>;
 
 function GoalEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy: boolean; run: Run; pin: string }) {
   const g = data.goal;
@@ -544,6 +556,14 @@ function GoalEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy:
 
 function ShelfEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy: boolean; run: Run; pin: string }) {
   const [editing, setEditing] = useState<GrownUpPrize | "new" | null>(null);
+  // A press whose reply never came (a timeout, a dropped connection) or
+  // came as a 5xx (the write commits before the reply is read together, so
+  // a failure after it may follow a hand-over that went through) may have
+  // been handed over: the next press of that prize sends the same submit
+  // id, so it replays rather than paying again, and says so (a grown-up who
+  // meant a second one presses again, with a fresh id). A 4xx (refused:
+  // nothing written) or a reply ends it.
+  const unanswered = useRef(new Map<string, string>());
   const full = data.prizes.length >= PRIZE_SHELF_MAX;
   const jar = data.jar;
   // A prize only for a learner archived since: still on the family's
@@ -578,16 +598,29 @@ function ShelfEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy
                   </span>
                 )}
               </span>
-              {/* The price shown and a fresh submit id per press (a resend of
-                  one press replays; two presses are two hand-overs). */}
+              {/* The price shown and a submit id per hand-over: a fresh one per
+                  press, except after a press that got no answer (above). */}
               <Button
                 variant="primary"
                 className="px-2 py-1"
                 disabled={busy || !!cannot(p)}
                 aria-describedby={cannot(p) ? `why-${p.id}` : undefined}
                 onClick={() => {
-                  const submitId = newSubmitId();
-                  void run(() => handOverPrize(pin, p.id, { cost: p.cost, submitId }), `Handed over: ${p.name}.`);
+                  const submitId = unanswered.current.get(p.id) ?? newSubmitId();
+                  unanswered.current.set(p.id, submitId);
+                  void run(
+                    async () => {
+                      try {
+                        const r = await handOverPrize(pin, p.id, { cost: p.cost, submitId });
+                        unanswered.current.delete(p.id);
+                        return r;
+                      } catch (e) {
+                        if (e instanceof ApiError && e.status < 500) unanswered.current.delete(p.id);
+                        throw e;
+                      }
+                    },
+                    (r) => ((r as HandOverReply).replayed ? `${p.name} had already been handed over: nothing more was spent.` : `Handed over: ${p.name}.`),
+                  );
                 }}
                 data-testid="shelf-handover"
               >

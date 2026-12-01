@@ -82,7 +82,11 @@ test("a build hand-over racing itself and a prize: one hand-over, the extras car
       const prize = await addPrize(db, who.userId, { name: `Treat ${round}`, icon: "star", cost: 3, onlyForLearnerId: null }).catch(() => null);
       const before = await consistent(pool, db, who.learnerId);
       const out = await Promise.allSettled([...Array.from({ length: RACERS }, () => handOverGoal(db, who.learnerId, goal.id, { pieces: 6 })), ...(prize ? [handOverPrize(db, who, prize.id, { cost: 3, submitId: crypto.randomUUID() })] : [])]);
-      assert.equal(out.slice(0, RACERS).filter((o) => o.status === "fulfilled").length, 1, `round ${round}`);
+      // One pays; the rest wait for it under the lock and replay it (ld-j09.4).
+      const goals = out.slice(0, RACERS);
+      assert.ok(goals.every((o) => o.status === "fulfilled"), `round ${round}`);
+      assert.equal(goals.filter((o) => !o.value.replayed).length, 1, `round ${round}`);
+      assert.equal(new Set(goals.map((o) => o.value.redemption.id)).size, 1, `round ${round}`);
       const sums = await consistent(pool, db, who.learnerId);
       assert.equal(sums.build, before.build - 6);
       await pool.query("update prizes set removed_at = now() where id = $1", [prize?.id ?? null]);

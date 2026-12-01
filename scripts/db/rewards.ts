@@ -99,13 +99,22 @@ async function spend(tx: Db, learnerId: string, pile: "build" | "jar", count: nu
  * next goal. `pieces` is what the grown-up's screen showed: a goal changed
  * since (a grown-up elsewhere) is RewardRefused "stale", checked here under
  * the lock, so the hand-over takes what was agreed to or nothing.
- * RewardRefused "gone" (not the live goal) or "short" (not finished). All
- * or nothing, under the learner's lock.
+ * A goal is handed over once, so its id is the hand-over's own: a resend
+ * for a goal already handed over (a retried POST whose first reply was
+ * lost) replays its redemption, `replayed`, and spends nothing, as a
+ * prize's submit id does. RewardRefused "gone" (no such goal, or one taken
+ * away) or "short" (not finished). All or nothing, under the learner's
+ * lock, so a resend racing the first waits for it and then finds it.
  */
-export async function handOverGoal(db: Db, learnerId: string, goalId: string, seen: { pieces: number }, now = new Date()): Promise<{ redemption: RedemptionRow; spent: string[] }> {
+export async function handOverGoal(db: Db, learnerId: string, goalId: string, seen: { pieces: number }, now = new Date()): Promise<{ redemption: RedemptionRow; spent: string[]; replayed: boolean }> {
   return db.transaction(async (tx) => {
     await lockLearner(tx, learnerId);
     const mine = forLearner(tx, learnerId);
+    const had = await mine.get(redemptions, and(eq(redemptions.kind, "build"), eq(redemptions.goalId, goalId)) as SQL);
+    if (had) {
+      if (had.cost !== seen.pieces) throw new RewardRefused("stale", "That build was changed. Have a look at it again.");
+      return { redemption: had, spent: [], replayed: true };
+    }
     const goal = await mine.get(buildGoals, and(eq(buildGoals.id, goalId), live) as SQL);
     if (!goal) throw new RewardRefused("gone", "That build isn't the one being built now.");
     if (goal.pieces !== seen.pieces) throw new RewardRefused("stale", "That build was changed. Have a look at it again.");
@@ -113,7 +122,7 @@ export async function handOverGoal(db: Db, learnerId: string, goalId: string, se
     const spent = await spend(tx, learnerId, "build", goal.pieces, redemption.id, goal.name, now);
     if (!spent) throw new RewardRefused("short", "That build isn't finished yet.");
     await mine.update(buildGoals, { handedOverAt: now, updatedAt: now }, eq(buildGoals.id, goal.id));
-    return { redemption, spent };
+    return { redemption, spent, replayed: false };
   });
 }
 

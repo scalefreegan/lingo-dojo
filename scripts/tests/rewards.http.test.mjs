@@ -156,8 +156,12 @@ test("a goal fills from the build, stickers placed before it count, and a finish
   assert.deepEqual([done.body.handOver.kind, done.body.handOver.name, done.body.handOver.cost, done.body.handOver.icon], ["build", "Fire station", 6, "bricks"]);
   assert.equal(done.body.goal, null);
   assert.equal(done.body.piles.build, 2, "two carry over");
-  // Once only.
-  assert.equal((await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId, pieces: 6 }, pin())).status, 404);
+  assert.equal(done.body.replayed, undefined);
+  // Once only: a resend (the first reply lost) is the same hand-over again,
+  // replayed for the celebration, nothing more spent.
+  const again = await pip.call("POST", "/api/stickers/grownup/goal/handover", { goalId, pieces: 6 }, pin());
+  assert.equal(again.status, 200, again.text);
+  assert.deepEqual([again.body.replayed, again.body.handOver.id, again.body.piles.build], [true, done.body.handOver.id, 2]);
   const r = (await pip.call("GET", "/api/stickers/grownup/rewards", undefined, pin())).body;
   assert.equal(r.goal, null);
   assert.deepEqual(r.handOvers.map((h) => h.name), ["Fire station"]);
