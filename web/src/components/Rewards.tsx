@@ -305,9 +305,19 @@ function PrizeTile({ prize, jar, onHandedOver, onStale }: { prize: Prize; jar: n
  * again from the jar as it was. A prize changed or gone since the shelf was
  * read says so and reads the book again too.
  */
+/** How long "A prize was changed" stays on the shelf. */
+const CHANGED_NOTICE_MS = 10_000;
+
 export function PrizeShelf({ shelf, jar, onHandedOver }: { shelf: Prize[]; jar: number; onHandedOver: () => void }) {
   const [cheer, setCheer] = useState<Prize | null>(null);
   const [changed, setChanged] = useState(false);
+  // The notice is for the moment the shelf was read again, not until the
+  // next hand-over.
+  useEffect(() => {
+    if (!changed) return;
+    const t = setTimeout(() => setChanged(false), CHANGED_NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [changed]);
   if (!shelf.length && !cheer) return null;
   return (
     <section className="flex flex-col gap-3" aria-label="The prize shelf" data-testid="prize-shelf">
@@ -544,6 +554,11 @@ function GoalEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy:
 
 function ShelfEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy: boolean; run: Run; pin: string }) {
   const [editing, setEditing] = useState<GrownUpPrize | "new" | null>(null);
+  // A press whose reply never came (a timeout, a dropped connection) may
+  // have been handed over: the next press of that prize sends the same
+  // submit id, so it replays rather than paying again. Any answer from the
+  // server (done, or refused: nothing written) ends it.
+  const unanswered = useRef(new Map<string, string>());
   const full = data.prizes.length >= PRIZE_SHELF_MAX;
   const jar = data.jar;
   // A prize only for a learner archived since: still on the family's
@@ -578,16 +593,25 @@ function ShelfEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy
                   </span>
                 )}
               </span>
-              {/* The price shown and a fresh submit id per press (a resend of
-                  one press replays; two presses are two hand-overs). */}
+              {/* The price shown and a submit id per hand-over: a fresh one per
+                  press, except after a press that got no answer (above). */}
               <Button
                 variant="primary"
                 className="px-2 py-1"
                 disabled={busy || !!cannot(p)}
                 aria-describedby={cannot(p) ? `why-${p.id}` : undefined}
                 onClick={() => {
-                  const submitId = newSubmitId();
-                  void run(() => handOverPrize(pin, p.id, { cost: p.cost, submitId }), `Handed over: ${p.name}.`);
+                  const submitId = unanswered.current.get(p.id) ?? newSubmitId();
+                  unanswered.current.set(p.id, submitId);
+                  void run(async () => {
+                    try {
+                      await handOverPrize(pin, p.id, { cost: p.cost, submitId });
+                      unanswered.current.delete(p.id);
+                    } catch (e) {
+                      if (e instanceof ApiError) unanswered.current.delete(p.id);
+                      throw e;
+                    }
+                  }, `Handed over: ${p.name}.`);
                 }}
                 data-testid="shelf-handover"
               >

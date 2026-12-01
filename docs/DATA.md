@@ -4780,7 +4780,11 @@ model call. Code:
 - `POST goal {name, kind, pieces, note?}`: set up, or change the live one.
 - `POST goal/remove {goalId}`, `POST goal/handover {goalId, pieces}`: 404
   when it isn't the live goal; a hand-over before it is complete is 409
-  `not_enough`, one whose pieces changed 409 `reward_changed`.
+  `not_enough`, one whose pieces changed 409 `reward_changed`. A goal is
+  handed over once, so its id is the hand-over's own: a resend for a goal
+  already handed over (its first reply lost) replays that redemption
+  (`replayed`, nothing spent), or is 409 `reward_changed` naming other
+  pieces (ld-j09.4).
 - `POST prizes {name, icon, cost, onlyFor?}`: 201; 409 at 12; `onlyFor`
   must be one of the account's live kids learners (else 400). A change
   may also keep the `onlyFor` the prize already has: a prize only for a
@@ -4790,7 +4794,11 @@ model call. Code:
 - `POST prizes/:id` (change), `…/:id/remove`, `…/:id/handover {cost,
   submitId}`: another account's prize, a removed one, or one only for
   another child is the same 404 as none; the corner's Hand over is off
-  for one only for another child, with the reason.
+  for one only for another child, with the reason. The corner sends a
+  fresh `submitId` per press, except after a press that got no answer
+  (a timeout, a dropped connection): the next press of that prize resends
+  its id, so a hand-over that went through replays rather than paying
+  twice.
 - `GET rewards` also carries `learnerId` (whose book this is) and `jar`
   (the treat jar as read), what the corner checks a press against.
 - What the child sees comes without the PIN: the book's reply has `goal`

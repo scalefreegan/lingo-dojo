@@ -152,9 +152,17 @@ test("a build hand-over consumes the goal's pieces, oldest first, and the extras
   assert.equal(cached, 6);
   const moves = await q("select reason, from_pile, to_pile, redemption_id from sticker_moves where learner_id = $1 and to_pile = 'spent'", [pip.id]);
   assert.ok(moves.every((m) => m.reason === "built" && m.from_pile === "build" && m.redemption_id === done.redemption.id));
-  // Handed over: no live goal; again is gone; a new goal starts from the carry-over.
+  assert.equal(done.replayed, false);
+  // Handed over: no live goal; a resend (its first reply lost) replays the
+  // same redemption and spends nothing; with other pieces it is stale; a
+  // new goal starts from the carry-over.
   assert.equal(await R.liveGoal(db, pip.id), undefined);
-  await assert.rejects(R.handOverGoal(db, pip.id, g.id, { pieces: 6 }), (e) => e instanceof R.RewardRefused && e.why === "gone");
+  const again = await R.handOverGoal(db, pip.id, g.id, { pieces: 6 });
+  assert.deepEqual([again.replayed, again.redemption.id, again.spent], [true, done.redemption.id, []]);
+  assert.deepEqual([(await piles(pip.id)).build, (await piles(pip.id)).spent], [1, 6], "the replay spent nothing");
+  await assert.rejects(R.handOverGoal(db, pip.id, g.id, { pieces: 7 }), (e) => e instanceof R.RewardRefused && e.why === "stale");
+  // No goal of this learner's by that id at all: gone.
+  await assert.rejects(R.handOverGoal(db, pip.id, crypto.randomUUID(), { pieces: 6 }), (e) => e instanceof R.RewardRefused && e.why === "gone");
   const next = await R.setGoal(db, pip.id, { name: "Car garage", kind: "cars", pieces: 5, note: null });
   assert.notEqual(next.id, g.id);
   await assert.rejects(R.handOverGoal(db, pip.id, next.id, { pieces: 5 }), (e) => e instanceof R.RewardRefused && e.why === "short");

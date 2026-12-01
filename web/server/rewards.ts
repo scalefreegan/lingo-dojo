@@ -36,9 +36,9 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson } from "./sse.ts";
 //
 // A hand-over names what the screen showed (a goal's pieces, a prize's
 // cost): changed since is a 409 `reward_changed`, decided under the lock,
-// so a grown-up never pays a price they didn't see. A prize's hand-over
-// has its own submit id: a resend replays the first reply (`replayed`) and
-// spends nothing.
+// so a grown-up never pays a price they didn't see. A resend replays the
+// first reply (`replayed`) and spends nothing: a prize's hand-over by its own
+// submit id, a goal's by the goal (handed over once).
 //
 // The shelf is the account's (forUser), one for the family; a prize "only
 // for" a learner is left out of every other learner's shelf, and another
@@ -182,7 +182,7 @@ export async function handleRewards(req: IncomingMessage, res: ServerResponse, c
       const r = readGoalHandOver(await readJsonBody(req));
       if (r.error !== undefined) throw new HttpError(400, r.error);
       const done = await handOverGoal(rawDb(), learnerId, r.value.goalId, { pieces: r.value.pieces }).catch(refused);
-      sendJson(res, 200, await handOverReply(ctx, done.redemption));
+      sendJson(res, 200, await handOverReply(ctx, done.redemption, done.replayed));
       return true;
     }
     sendJson(res, 404, { error: "no such route" });

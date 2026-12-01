@@ -173,14 +173,16 @@ export function PlaceStickers({
                 setPiles(r.piles);
                 onHandedOver?.(r);
               }}
-              // The build changed elsewhere: show it as it is now.
+              // The build changed elsewhere: show it as it is now. A failed
+              // read keeps the build as it was (a hand-over from it is
+              // refused again and reads again), never hides it.
               onStale={() =>
                 void stickerBook().then(
                   (b) => {
                     setGoal(b.goal);
                     setPiles(b.piles);
                   },
-                  () => setGoal(null),
+                  (e) => console.warn("stickers: the book couldn't be read again:", errText(e)),
                 )
               }
             />
