@@ -56,6 +56,7 @@
   .tone { color: var(--soft); font-size: 0.95rem; }
   .shape { width: 56px; height: 44px; color: var(--accent); }
   .wrongpart .shape { color: var(--wrong); }
+  .wrongpart .syl.swap { background: var(--wrong-bg); border-radius: 12px; }
   .gloss { font-size: 1.15rem; margin-top: 6px; }
   .ask { background: var(--wrong-bg); color: var(--wrong); border-radius: 12px; padding: 12px; margin: 12px 0 0; font-size: 1.15rem; }
   .ask b { font-size: 1.6rem; }
@@ -133,6 +134,7 @@
       <h2>Part 2: say it wrong on purpose</h2>
       <p>Well done, part 1 is finished. This short part is different.</p>
       <p>The scorer has to learn to notice a wrong tone, so for these last few you will see a word and be asked to say it with a <b>different tone</b> than it should have. Press Listen to hear the tone to copy, then say it that way.</p>
+      <p>After the single words come a few phrases. In each, one syllable (the highlighted one) is to be said in the other tone, and the rest of the phrase as usual. Listen first: the model says it exactly that way.</p>
       <p>Saying it "wrong" here is exactly right.</p>
       <button id="introGo" class="primary">OK, start part 2</button>
     </div>
@@ -384,12 +386,15 @@
     box.textContent = "";
     box.classList.toggle("many", p.syllables.length > 2);
     var wrong = p.part === "wrong";
-    p.syllables.forEach(function (s) {
+    var phrase = p.syllables.length > 1;
+    p.syllables.forEach(function (s, i) {
       var d = el("div", "syl");
       var han = el("div", "han", s.char);
       han.lang = "zh-Hans";
       d.appendChild(han);
-      if (wrong) {
+      // In a phrase only the one syllable is said wrong; the rest as shown.
+      if (wrong && i === p.ask.at) {
+        if (phrase) d.classList.add("swap");
         // The picture and the big pinyin are of the tone to say; the
         // word's own reading is in the line below.
         d.appendChild(el("div", "pin", p.ask.pinyin));
@@ -413,11 +418,18 @@
     if (wrong) {
       var s0 = p.syllables[0];
       $("ask").textContent = "";
-      $("ask").appendChild(document.createTextNode("This word is really " + s0.written + " (" + toneName(s0.tone) + "). This time, on purpose, say it like "));
-      $("ask").appendChild(el("b", "", p.ask.pinyin));
-      $("ask").appendChild(document.createTextNode(" (" + toneName(p.ask.tone) + ")."));
+      if (phrase) {
+        var sx = p.syllables[p.ask.at];
+        $("ask").appendChild(document.createTextNode("In this phrase " + sx.char + " is really " + sx.pinyin + " (" + toneName(sx.spoken) + "). This time, on purpose, say " + sx.char + " like "));
+        $("ask").appendChild(el("b", "", p.ask.pinyin));
+        $("ask").appendChild(document.createTextNode(" (" + toneName(p.ask.tone) + ") and the rest of the phrase as shown."));
+      } else {
+        $("ask").appendChild(document.createTextNode("This word is really " + s0.written + " (" + toneName(s0.tone) + "). This time, on purpose, say it like "));
+        $("ask").appendChild(el("b", "", p.ask.pinyin));
+        $("ask").appendChild(document.createTextNode(" (" + toneName(p.ask.tone) + ")."));
+      }
     }
-    $("listen").firstChild.textContent = wrong ? "Listen to " + p.ask.pinyin : "Listen";
+    $("listen").firstChild.textContent = wrong && !phrase ? "Listen to " + p.ask.pinyin : "Listen";
     $("unsure").checked = false;
   }
 

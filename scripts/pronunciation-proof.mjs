@@ -51,7 +51,7 @@ import {
   AZURE_RULES, FALLBACK_TRUST, TIMING_RULES, TONE_RULES, TRIM_RULES, alignTimings, azurePronunciationRequest, azurePronunciationResult, mergeAzure, pronunciationProvider, applySandhi, encodeWav, expectedSyllables, parseWav, scoreTones, scribeCharTimings, speakerRange,
   trackPitch, trimToSpeech, withTone,
 } from "./pronunciation.mjs";
-import { PHRASES, SINGLES, azureSendable, buildPrompts, findSpeaker, parseLabels, recordingsReport, saidTones as readSaid } from "./pronunciation-recordings.mjs";
+import { MODEL_ONLY, PHRASES, SINGLES, azureSendable, buildPrompts, findSpeaker, parseLabels, recordingsReport, saidTones as readSaid } from "./pronunciation-recordings.mjs";
 import { trackedByGit } from "./pronunciation-record.mjs";
 import { GENERATED_CASES, GENERATED_PHRASES, GENERATED_VOICES, NOISE_CONDITIONS, RATE as SYNTH_RATE, SPAN_ERRORS, disturb, flips, sayCase, verdictsOf } from "./pronunciation-synth.mjs";
 import { DEFAULT_ELEVEN_MODEL, elevenLibrary, elevenLibraryRequest, elevenSpeechRequest,elevenVoices, elevenVoicesRequest, voiceKeys } from "./voice.mjs";
@@ -98,7 +98,9 @@ function makeSayClips() {
   for (const v of SAY_VOICES) {
     fs.mkdirSync(path.join(DIR, v.id), { recursive: true });
     let made = 0;
-    for (const text of [...SINGLES, ...PHRASES]) {
+    // MODEL_ONLY: the recorder's wrong-on-purpose phrase models, made but
+    // never scored here (the recordings are).
+    for (const text of [...SINGLES, ...PHRASES, ...MODEL_ONLY]) {
       const out = clipPath(v.id, text);
       if (fs.existsSync(out)) continue;
       try {
@@ -182,7 +184,9 @@ async function fetchElevenClips() {
   let bought = 0;
   for (const v of voices) {
     fs.mkdirSync(path.join(DIR, v.id), { recursive: true });
-    for (const text of [...SINGLES, ...PHRASES]) {
+    // MODEL_ONLY: the recorder's wrong-on-purpose phrase models, made but
+    // never scored here (the recordings are).
+    for (const text of [...SINGLES, ...PHRASES, ...MODEL_ONLY]) {
       const out = clipPath(v.id, text);
       if (fs.existsSync(out)) continue;
       const r = await paid(elevenSpeechRequest({ key: keys.elevenlabs, voice: v.voice, text, model: DEFAULT_ELEVEN_MODEL, locale: LOCALE }), `speech ${text}`);

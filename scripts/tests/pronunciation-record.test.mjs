@@ -13,7 +13,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { after, before, describe, it } from "node:test";
 import { encodeWav } from "../pronunciation.mjs";
 import {
-  LABELS_HEADER, MAX_UPLOAD_BYTES, PAGE_FUNCTIONS, PHRASES, SINGLES, azureSendable, buildPrompts, checkWav, cleanRoom, cleanSpeaker, doneKeys, findSpeaker, formatLabel, isRecordingName, keyAction, newFileName, parseLabels,
+  LABELS_HEADER, MAX_UPLOAD_BYTES, MODEL_ONLY, PAGE_FUNCTIONS, PHRASES, PHRASE_SWAPS, SINGLES, phraseSaid, azureSendable, buildPrompts, checkWav, cleanRoom, cleanSpeaker, doneKeys, findSpeaker, formatLabel, isRecordingName, keyAction, newFileName, parseLabels,
   processingOf, promptKey, readout, recordingsReport, saidTones, speakerTable, speakerTally,
 } from "../pronunciation-recordings.mjs";
 import { createRecorder, loopbackHost, trackedByGit } from "../pronunciation-record.mjs";
@@ -39,11 +39,13 @@ const wav = (fromHz = 200, toHz = 200, seconds = 0.5) => Buffer.from(encodeWav(t
 describe("the prompt list", () => {
   const prompts = buildPrompts();
 
-  it("asks for every single syllable and phrase as shown, then twelve wrong on purpose", () => {
+  it("asks for every single syllable and phrase as shown, then twelve syllables and twelve phrases wrong on purpose", () => {
     const right = prompts.filter((p) => p.part === "right");
     const wrong = prompts.filter((p) => p.part === "wrong");
     assert.deepEqual(right.map((p) => p.text), [...SINGLES, ...PHRASES]);
-    assert.equal(wrong.length, 12);
+    assert.equal(wrong.length, 24);
+    // The singles first, then the phrases.
+    assert.deepEqual(wrong.map((p) => p.syllables.length > 1), [...Array(12).fill(false), ...Array(12).fill(true)]);
     // Part two comes after all of part one.
     assert.equal(prompts.findIndex((p) => p.part === "wrong"), right.length);
     assert.equal(new Set(prompts.map((p) => p.id)).size, prompts.length);
@@ -62,7 +64,7 @@ describe("the prompt list", () => {
   });
 
   it("a wrong-on-purpose prompt names the reference word, the tone to say and that tone's model clip", () => {
-    const wrong = prompts.filter((p) => p.part === "wrong");
+    const wrong = prompts.filter((p) => p.part === "wrong" && p.syllables.length === 1);
     const pairs = new Set();
     for (const p of wrong) {
       const group = SINGLES.slice(Math.floor(SINGLES.indexOf(p.text) / 4) * 4).slice(0, 4);
@@ -71,6 +73,7 @@ describe("the prompt list", () => {
       assert.ok(to >= 1 && to !== from, `${p.text} is modelled by another tone of the same syllable`);
       assert.equal(p.syllables[0].tone, from);
       assert.equal(p.ask.tone, to);
+      assert.equal(p.ask.at, 0);
       assert.match(p.said, new RegExp(`^(ma|shi|yi|ba)${to}$`));
       assert.deepEqual(saidTones(p.said), [to]);
       pairs.add(`${from}>${to}`);
@@ -79,6 +82,35 @@ describe("the prompt list", () => {
     assert.equal(pairs.size, 12);
     const first = wrong.find((p) => p.text === "妈");
     assert.deepEqual([first.said, first.model, first.ask.pinyin], ["ma2", "麻", "má"]);
+  });
+
+  it("a wrong-on-purpose phrase changes one syllable's tone, the rest as said, modelled by a phrase that really says it", () => {
+    const phrases = prompts.filter((p) => p.part === "wrong" && p.syllables.length > 1);
+    // Ids go on after the singles' and follow PHRASE_SWAPS, so neither moves.
+    assert.deepEqual(phrases.map((p) => p.id), PHRASE_SWAPS.map((_, i) => `w${13 + i}`));
+    assert.deepEqual(phrases.map((p) => [p.text, p.ask.at, p.model]), PHRASE_SWAPS.map((w) => [w.text, w.at, w.model]));
+    assert.deepEqual([...MODEL_ONLY], PHRASE_SWAPS.map((w) => w.model));
+    for (const p of phrases) {
+      assert.ok(PHRASES.includes(p.text), `${p.text} is a part-one phrase`);
+      const said = saidTones(p.said);
+      assert.equal(said.length, p.syllables.length);
+      p.syllables.forEach((s, i) => {
+        if (i === p.ask.at) assert.ok(said[i] === p.ask.tone && said[i] !== s.spoken && said[i] !== 0, `${p.text} ${i}`);
+        else assert.equal(said[i], s.spoken, `${p.text} ${i}: the rest as it is said in the phrase`);
+      });
+      // The model is the same phrase but for that one character.
+      assert.deepEqual([...p.model].map((ch, i) => (i === p.ask.at ? null : ch)), [...p.text].map((ch, i) => (i === p.ask.at ? null : ch)));
+      assert.notEqual([...p.model][p.ask.at], [...p.text][p.ask.at]);
+    }
+    const tian = phrases.find((p) => p.model === "明田见");
+    assert.deepEqual([tian.said, tian.ask.pinyin, tian.ask.tone], ["ming2 tian2 jian4", "tián", 2]);
+    // The rest as said after the rules: 不 before a fourth tone is bú.
+    assert.equal(phrases.find((p) => p.model === "不客旗").said, "bu2 ke4 qi2");
+    assert.equal(phrases.find((p) => p.model === "你叫深么").said, "ni3 jiao4 shen1 me0");
+    assert.equal(phraseSaid(tian.syllables, 2, 1), "ming2 tian1 jian1");
+    // No two prompts the same, and one without its model is left out.
+    assert.equal(new Set(phrases.map(promptKey)).size, 12);
+    assert.ok(!buildPrompts((t) => t !== "明田见").some((p) => p.model === "明田见"));
   });
 
   it("leaves out a prompt with no cached model clip", () => {
@@ -438,6 +470,8 @@ describe("the recorder's HTTP handler", () => {
       if (text === "你好" || text === "麻") continue;
       fs.writeFileSync(path.join(clips, "say-tingting", `${text}.wav`), wav(220, 220));
     }
+    // One phrase model, so one wrong-on-purpose phrase is offered.
+    fs.writeFileSync(path.join(clips, "say-tingting", "明田见.wav"), wav(230, 300));
     fs.writeFileSync(path.join(clips, "say-reed", "麻.wav"), wav(110, 160));
     clipsDir = clips;
     recorder = createRecorder({ dir, clipsDir: clips });
@@ -486,7 +520,7 @@ describe("the recorder's HTTP handler", () => {
     // 你好 has no clip in any voice; 麻 has one in the second voice.
     assert.ok(!data.prompts.some((p) => p.text === "你好"));
     assert.ok(data.prompts.some((p) => p.text === "麻" && p.part === "right"));
-    assert.equal(data.prompts.length, 30 + 12);
+    assert.equal(data.prompts.length, 30 + 12 + 1);
     // A second load gets its own nonce.
     assert.notEqual((await call({})).headers["content-security-policy"], csp);
   });
@@ -506,7 +540,9 @@ describe("the recorder's HTTP handler", () => {
     assert.equal(res.headers["content-type"], "audio/wav");
     // 麻's clip, which only the second voice has.
     assert.ok(res.raw.equals(wav(110, 160)));
-    for (const url of ["/model/r99", "/model/..%2f..%2fpackage.json", "/model/妈", "/package.json", "/recordings/labels.tsv"]) assert.equal((await call({ url: encodeURI(url) })).status, 404, url);
+    const phrase = recorder.prompts.find((p) => p.model === "明田见");
+    assert.ok((await call({ url: `/model/${phrase.id}` })).raw.equals(wav(230, 300)), "a phrase's model is the phrase with the one character swapped");
+    for (const url of ["/model/r99", "/model/w14", "/model/..%2f..%2fpackage.json", "/model/妈", "/package.json", "/recordings/labels.tsv"]) assert.equal((await call({ url: encodeURI(url) })).status, 404, url);
     assert.equal((await call({ method: "DELETE", url: "/" })).status, 405);
   });
 
@@ -567,6 +603,15 @@ describe("the recorder's HTTP handler", () => {
     assert.equal(rows.length, 2);
     assert.deepEqual({ ...rows[1], file: "" }, { file: "", text: "妈", said: "ma2", speaker: "kim child x wav 马", group: "child", unsure: true, processing: "raw", room: "" });
     assert.ok(isRecordingName(rows[1].file));
+    // A wrong-on-purpose phrase is filed with what was asked of each syllable.
+    const tian = recorder.prompts.find((p) => p.model === "明田见");
+    const kept = await keep({ prompt: tian.id, speaker: "Sam", group: "adult" }, wav(200, 240, 1));
+    assert.equal(kept.status, 200, kept.text);
+    const back = parseLabels(fs.readFileSync(path.join(dir, "labels.tsv"), "utf8")).rows.at(-1);
+    assert.deepEqual([back.text, back.said], ["明天见", "ming2 tian2 jian4"]);
+    // Taken off again: the rest of this test counts the two above.
+    fs.rmSync(path.join(dir, back.file));
+    fs.writeFileSync(path.join(dir, "labels.tsv"), fs.readFileSync(path.join(dir, "labels.tsv"), "utf8").split("\n").filter((l) => !l.startsWith(back.file)).join("\n"));
     // Everything written is in the recordings folder, under generated names.
     assert.deepEqual(files().filter((f) => f !== "labels.tsv").every(isRecordingName), true);
     assert.deepEqual(fs.readdirSync(tmp).filter((f) => !f.startsWith("extra-")).sort(), ["clips", "recordings"]);
