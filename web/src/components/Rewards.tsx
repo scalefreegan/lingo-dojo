@@ -384,13 +384,13 @@ export function GrownUpRewards({ pin, piles, onChanged, onLocked }: { pin: strin
   // second hand-over is only ever sent against the jar and shelf as they
   // are after the first. One that changed since it was shown (409
   // reward_changed, or gone) says so and shows it as it is now.
-  async function run(fn: () => Promise<unknown>, done: string) {
+  async function run(fn: () => Promise<unknown>, done: Done) {
     setBusy(true);
     setNote(null);
     let locked = false;
     try {
-      await fn();
-      setNote({ ok: true, text: done });
+      const out = await fn();
+      setNote({ ok: true, text: typeof done === "function" ? done(out) : done });
       onChanged();
     } catch (e) {
       locked = pinTrouble(e);
@@ -433,7 +433,9 @@ export function GrownUpRewards({ pin, piles, onChanged, onLocked }: { pin: strin
   );
 }
 
-type Run = (fn: () => Promise<unknown>, done: string) => Promise<void>;
+/** What a done write says: fixed, or read from its reply. */
+type Done = string | ((reply: unknown) => string);
+type Run = (fn: () => Promise<unknown>, done: Done) => Promise<void>;
 
 function GoalEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy: boolean; run: Run; pin: string }) {
   const g = data.goal;
@@ -554,10 +556,13 @@ function GoalEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy:
 
 function ShelfEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy: boolean; run: Run; pin: string }) {
   const [editing, setEditing] = useState<GrownUpPrize | "new" | null>(null);
-  // A press whose reply never came (a timeout, a dropped connection) may
-  // have been handed over: the next press of that prize sends the same
-  // submit id, so it replays rather than paying again. Any answer from the
-  // server (done, or refused: nothing written) ends it.
+  // A press whose reply never came (a timeout, a dropped connection) or
+  // came as a 5xx (the write commits before the reply is read together, so
+  // a failure after it may follow a hand-over that went through) may have
+  // been handed over: the next press of that prize sends the same submit
+  // id, so it replays rather than paying again, and says so (a grown-up who
+  // meant a second one presses again, with a fresh id). A 4xx (refused:
+  // nothing written) or a reply ends it.
   const unanswered = useRef(new Map<string, string>());
   const full = data.prizes.length >= PRIZE_SHELF_MAX;
   const jar = data.jar;
@@ -603,15 +608,19 @@ function ShelfEditor({ data, busy, run, pin }: { data: GrownUpRewardsReply; busy
                 onClick={() => {
                   const submitId = unanswered.current.get(p.id) ?? newSubmitId();
                   unanswered.current.set(p.id, submitId);
-                  void run(async () => {
-                    try {
-                      await handOverPrize(pin, p.id, { cost: p.cost, submitId });
-                      unanswered.current.delete(p.id);
-                    } catch (e) {
-                      if (e instanceof ApiError) unanswered.current.delete(p.id);
-                      throw e;
-                    }
-                  }, `Handed over: ${p.name}.`);
+                  void run(
+                    async () => {
+                      try {
+                        const r = await handOverPrize(pin, p.id, { cost: p.cost, submitId });
+                        unanswered.current.delete(p.id);
+                        return r;
+                      } catch (e) {
+                        if (e instanceof ApiError && e.status < 500) unanswered.current.delete(p.id);
+                        throw e;
+                      }
+                    },
+                    (r) => ((r as HandOverReply).replayed ? `${p.name} had already been handed over: nothing more was spent.` : `Handed over: ${p.name}.`),
+                  );
                 }}
                 data-testid="shelf-handover"
               >

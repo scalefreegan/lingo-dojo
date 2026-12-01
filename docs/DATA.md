@@ -4796,9 +4796,11 @@ model call. Code:
   another child is the same 404 as none; the corner's Hand over is off
   for one only for another child, with the reason. The corner sends a
   fresh `submitId` per press, except after a press that got no answer
-  (a timeout, a dropped connection): the next press of that prize resends
-  its id, so a hand-over that went through replays rather than paying
-  twice.
+  (a timeout, a dropped connection) or a 5xx (the write commits before
+  the reply's reads): the next press of that prize resends its id, so a
+  hand-over that went through replays rather than paying twice, and the
+  corner says it had already been handed over (a press after that is a
+  fresh one).
 - `GET rewards` also carries `learnerId` (whose book this is) and `jar`
   (the treat jar as read), what the corner checks a press against.
 - What the child sees comes without the PIN: the book's reply has `goal`
