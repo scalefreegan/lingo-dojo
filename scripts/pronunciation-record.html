@@ -616,7 +616,12 @@
     api("/api/keep" + q, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: take }).then(function (j) {
       done = new Set(j.done);
       done.add(keyOf(p));
-      var said = p.part === "wrong" ? " You were asked to say " + toneName(p.ask.tone) + ", so \"flagged\" here means the scorer caught it." : "";
+      // In a phrase only the swapped syllable was said wrong: a flag on any
+      // other is a false alarm, not a catch.
+      var said = p.part !== "wrong" ? ""
+        : p.syllables.length > 1
+          ? " You were asked to say " + p.syllables[p.ask.at].char + " " + toneName(p.ask.tone) + ", so a flag on " + p.syllables[p.ask.at].char + " means the scorer caught it; a flag on another syllable is a false alarm."
+          : " You were asked to say " + toneName(p.ask.tone) + ", so \"flagged\" here means the scorer caught it.";
       $("readoutText").textContent = p.text + ": " + (j.readout || "the scorer couldn't read this clip (it is saved all the same).") + said;
       $("readout").hidden = false;
       next();

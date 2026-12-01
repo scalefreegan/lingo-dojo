@@ -373,7 +373,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   p("| --- | --- | --- | --- | --- |");
   for (const { room, t } of byRoom.sort((a, b) => a.room.rt60 - b.room.rt60)) p(`| ${room.file} | ${room.place} | ${room.rt60.toFixed(2)} s | ${t.energy.newAlarms} / ${t.energy.newWrongOks} | ${t.timed.newAlarms} / ${t.timed.newWrongOks} |`);
   const report = lines.join("\n") + "\n";
-  fs.writeFileSync(path.join(ROOMS, "report.md"), report, { mode: 0o600 });
+  // The report names speakers: 0600 even when an older, wider file is there
+  // (writeFileSync's mode applies only to a new file).
+  const out = path.join(ROOMS, "report.md");
+  fs.writeFileSync(out, report, { mode: 0o600 });
+  fs.chmodSync(out, 0o600);
   console.log(lines.slice(0, lines.indexOf("## By room")).join("\n"));
   console.log(`\nThe rest, room by room: ${path.join(ROOMS, "report.md")}`);
 }
