@@ -104,6 +104,63 @@ test("stops cleanly at 402 or 429 with what it drew kept; a refusal is skipped a
   fs.rmSync(top, { recursive: true, force: true });
 });
 
+// The stock ledger the CLI shares with the picture library page (ld-36n):
+// the real queries on a fresh migrated database, the CLI's rows with no user.
+async function realLedger(t) {
+  const { freshDb } = await import("./testdb.mjs");
+  const stock = await import("../db/pictureStock.ts");
+  const h = await freshDb();
+  t.after(() => h.close());
+  const since = () => new Date(Date.now() - 86_400_000);
+  return {
+    h,
+    ledger: {
+      started: (id, cap) => stock.stockCallStarted(h.db, null, id, since(), cap),
+      done: (id, outcome) => stock.stockCallDone(h.db, id, outcome),
+    },
+  };
+}
+
+test("with the ledger, each draw is entered as it starts, with how it ended, and no user", async (t) => {
+  const { top, root, dir } = setup();
+  const { h, ledger } = await realLedger(t);
+  const out = await runStock({ provider: stubProvider({ 2: new ImageRefused("moderated"), 3: new ImageFailed("out of credits", 402) }), root, dir, ledger, log: () => {} });
+  assert.deepEqual([out.drawn, out.refused, out.stopped], [1, 1, 402]);
+  const rows = await h.query("select concept_id, outcome, user_id from picture_stock_calls order by created_at, concept_id");
+  assert.deepEqual(rows.map((r) => [r.concept_id, r.outcome, r.user_id]).sort(), [["ball", "failed", null], ["cat", "refused", null], ["dog", "ok", null]]);
+  fs.rmSync(top, { recursive: true, force: true });
+});
+
+test("the CLI stops at the daily cap the page's draws count too, and a ledger that fails stops it", async (t) => {
+  const { top, root, dir } = setup();
+  const { h, ledger } = await realLedger(t);
+  // One draw from the page already today.
+  await h.query("insert into picture_stock_calls (concept_id, outcome) values ('page', 'ok')");
+  const p = stubProvider();
+  const lines = [];
+  const out = await runStock({ provider: p, root, dir, ledger, cap: 2, log: (l) => lines.push(l) });
+  assert.deepEqual([out.drawn, out.stopped, out.missing], [1, "cap", 2]);
+  assert.equal(p.prompts.length, 1, "nothing asked of the provider past the cap");
+  assert.match(lines.join("\n"), /today's 2 shared pictures are drawn/);
+  assert.equal((await h.query("select count(*)::int as n from picture_stock_calls"))[0].n, 2);
+
+  const broken = { started: async () => { throw new Error("connection lost"); }, done: async () => {} };
+  const p2 = stubProvider();
+  const lines2 = [];
+  const out2 = await runStock({ provider: p2, root, dir, ledger: broken, log: (l) => lines2.push(l) });
+  assert.deepEqual([out2.drawn, out2.stopped], [0, "error"]);
+  assert.equal(p2.prompts.length, 0, "never drawn without its ledger row");
+  assert.match(lines2.join("\n"), /the stock ledger couldn't be written \(connection lost\)/);
+  fs.rmSync(top, { recursive: true, force: true });
+});
+
+test("counting and entering a draw is one locked step: draws asked for at once never pass the cap", async (t) => {
+  const { h, ledger } = await realLedger(t);
+  const got = await Promise.all(["a", "b", "c", "d", "e"].map((id) => ledger.started(id, 3)));
+  assert.equal(got.filter((x) => x != null).length, 3);
+  assert.equal((await h.query("select count(*)::int as n from picture_stock_calls"))[0].n, 3);
+});
+
 test("a new theme is a fresh set: the old theme's files aren't counted as drawn", async () => {
   const { top, root, dir } = setup();
   await runStock({ provider: stubProvider(), root, dir, log: () => {} });

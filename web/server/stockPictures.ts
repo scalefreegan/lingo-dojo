@@ -238,11 +238,13 @@ async function drain(): Promise<void> {
     let callId = "";
     try {
       const out = await backgroundSlotWhenFree(ask.userId, async () => {
-        // Counted again here: the wait for the slot may have been long.
-        if ((await stockCallsSince(rawDb(), since())) >= PICTURE_DAILY_STOCK) return CAPPED;
+        // Counted again here (the wait for the slot may have been long),
+        // with the ledger row in the same locked step (the CLI draws too).
         // In the ledger before the provider is asked: a call that then
         // fails was (or may have been) paid all the same.
-        callId = await stockCallStarted(rawDb(), ask.userId, id, since());
+        const started = await stockCallStarted(rawDb(), ask.userId, id, since(), PICTURE_DAILY_STOCK);
+        if (started == null) return CAPPED;
+        callId = started;
         return drawStockPicture(concept, provider, { theme: PICTURE_THEME });
       }, STOCK_SLOT_WAIT);
       if (out === CAPPED) return stopRun(capSentence());
@@ -431,9 +433,11 @@ export async function handleStockAdmin(req: IncomingMessage, res: ServerResponse
     if (!concept.custom) throw new HttpError(409, "This picture comes from the app's own list (content/pictures.yaml): it can be drawn again, not deleted.");
     if (!(await deleteCustomStockConcept(rawDb(), id, ctx.user.id))) throw new HttpError(404, "no such shared picture");
     queue.delete(id);
-    // Its picture goes with it. Words that pointed at it leave the word
-    // game until each is drawn again (picture-store.mjs: a stock file is
-    // never a word's own).
+    // Its picture goes with it (picture-store.mjs: a stock file is never a
+    // word's own). The words that pointed at it were made pending in the
+    // delete (ld-4pu, requeueStockWords); each language's next picture run
+    // (a session's end, a game's start, a grown-up's button) draws them
+    // under its caps. They leave the game until then.
     deleteStockPicture(PICTURE_THEME.id, id);
     return sendJson(res, 200, (await listReply(ctx)) satisfies StockChangeReply);
   }

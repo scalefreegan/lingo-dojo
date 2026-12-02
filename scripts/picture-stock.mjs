@@ -6,8 +6,8 @@
 //
 // Small functions, so the CLI below and, later, a settings route share one
 // path: list the concepts with their file state, draw one, remove one file,
-// add a concept. None of them touches a word's own picture or the daily
-// ledger (a stock picture is the grown-up's explicit one-off, not a
+// add a concept. None of them touches a word's own picture or a learner's
+// daily ledger (a stock picture is the grown-up's explicit one-off, not a
 // learner's draw).
 //
 //   npm run pictures:stock [-- --limit N] [--dry-run]
@@ -19,6 +19,11 @@
 // billed; stops cleanly on a 402 (out of credits) or 429 (too many
 // requests). --dry-run lists what it would draw and the estimated cost,
 // and needs no key. The key is never printed.
+//
+// With the database reachable, each draw is entered in picture_stock_calls
+// as it starts, like the picture library page's (ld-36n), and the run stops
+// at the same install-wide PICTURE_DAILY_STOCK: the CLI and the page share
+// one cap. With no database, it draws as asked and says so once.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -26,7 +31,7 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { PICTURE_STOCK_FILE, contentRoot, loadPictureStock } from "./content.mjs";
 import { deleteStockPicture, imagesDir, sniffPicture, stockPicture, writeStockPicture, MAX_PICTURE_BYTES } from "./picture-store.mjs";
-import { PICTURE_THEME, STOCK_ID_RE, cleanDescription, mergeStock, picturePrompt, readStockList } from "./pictures.mjs";
+import { PICTURE_DAILY_STOCK, PICTURE_THEME, STOCK_ID_RE, cleanDescription, mergeStock, picturePrompt, readStockList } from "./pictures.mjs";
 
 /** The concepts (content/pictures.yaml, merged with the admin's own from
  *  the database, `custom`, and an admin's Adults only settings for the
@@ -105,10 +110,17 @@ export function addStockConcept({ id, category, description, words }, { root = c
  * The CLI's work: draw the concepts with no file in `theme`, one at a
  * time, at most `limit`. `log` gets each line. Returns `{ drawn, refused,
  * credits, stopped, missing }` (`stopped`: why it ended early, a 402 or
- * 429; `missing`: concepts left to draw). With `dryRun`, draws nothing and
- * lists what it would.
+ * 429, "cap" or "error"; `missing`: concepts left to draw). With `dryRun`,
+ * draws nothing and lists what it would.
+ *
+ * `ledger` (null: none) is the install-wide stock ledger the page's draws
+ * share: `{ started(conceptId, cap): row id, or null when `cap` draws were
+ * started in the last 24 hours; done(id, outcome) }`. Each draw is counted
+ * and entered in one step before the provider is asked (a failure was, or may have been,
+ * paid). A ledger that fails mid-run stops the run: going on would draw
+ * past a cap it can no longer count.
  */
-export async function runStock({ provider, root = contentRoot(), theme = PICTURE_THEME, dir = imagesDir(), custom = [], limit = Infinity, dryRun = false, creditsEach = 0.8, log = console.log } = {}) {
+export async function runStock({ provider, root = contentRoot(), theme = PICTURE_THEME, dir = imagesDir(), custom = [], limit = Infinity, dryRun = false, creditsEach = 0.8, ledger = null, cap = PICTURE_DAILY_STOCK, log = console.log } = {}) {
   const all = listStock({ root, theme: theme.id, dir, custom });
   const todo = all.filter((c) => !c.drawn);
   const batch = todo.slice(0, Math.max(0, limit));
@@ -125,14 +137,34 @@ export async function runStock({ provider, root = contentRoot(), theme = PICTURE
   let credits = 0;
   let stopped = null;
   for (const c of batch) {
+    let row = null;
+    if (ledger) {
+      try {
+        // Counted and entered in one locked step (pictureStock.ts).
+        row = await ledger.started(c.id, cap);
+        if (row == null) {
+          stopped = "cap";
+          log(`  stopped at ${c.id}: today's ${cap} shared pictures are drawn (this run and the picture library page share the cap); more can be drawn tomorrow.`);
+          break;
+        }
+      } catch (e) {
+        stopped = "error";
+        log(`  stopped at ${c.id}: the stock ledger couldn't be written (${String(e?.message || e).split("\n")[0]})`);
+        break;
+      }
+    }
+    const done = (outcome) => (row == null ? null : ledger.done(row, outcome).catch((e) => log(`  (${c.id}'s ledger row kept no outcome: ${String(e?.message || e).split("\n")[0]})`)));
     try {
       const out = await drawStockPicture(c, provider, { theme, dir });
+      await done("ok");
       drawn++;
       credits += out.credits ?? 0;
       log(`  drew ${c.id}${out.credits != null ? ` (${out.credits} credits)` : ""}`);
     } catch (e) {
       const status = e?.status ?? null;
-      if (e?.constructor?.name === "ImageRefused") {
+      const isRefusal = e?.constructor?.name === "ImageRefused";
+      await done(isRefusal ? "refused" : "failed");
+      if (isRefusal) {
         refused++;
         log(`  ${c.id}: refused by the provider's moderation; skipped (edit its description to try again)`);
         continue;
@@ -170,23 +202,31 @@ export function parseArgs(argv) {
   return out;
 }
 
-/** The admin's own stock concepts (picture_stock_concepts, added from the
- *  picture library page), read once from DATABASE_URL (the shell's or
- *  .env.local's, like db:setup), so the CLI draws them too. With no
- *  database to read, pictures.yaml's alone, said once. */
-async function customFromDatabase() {
-  const [{ default: pg }, { drizzle }, { databaseUrl }, { customStockConcepts }, schema] = await Promise.all([
+/** The database at DATABASE_URL (the shell's or .env.local's, like
+ *  db:setup): the admin's own stock concepts (picture_stock_concepts, added
+ *  from the picture library page), so the CLI draws them too, and the stock
+ *  ledger the page's draws share. With no database to read, pictures.yaml's
+ *  concepts alone and no ledger, said once. `close` ends the pool. */
+async function fromDatabase() {
+  const [{ default: pg }, { drizzle }, { databaseUrl }, stock, schema] = await Promise.all([
     import("pg"), import("drizzle-orm/node-postgres"), import("./db/config.mjs"), import("./db/pictureStock.ts"), import("./db/schema.ts"),
   ]);
-  let pool = null;
+  const pool = new pg.Pool({ connectionString: databaseUrl(), max: 1 });
+  const close = () => pool.end().catch(() => {});
   try {
-    pool = new pg.Pool({ connectionString: databaseUrl(), max: 1 });
-    return await customStockConcepts(drizzle(pool, { schema }));
+    const db = drizzle(pool, { schema });
+    const custom = await stock.customStockConcepts(db);
+    const since = () => new Date(Date.now() - 86_400_000);
+    // No user: the CLI is the install's grown-up, not a login (user_id is nullable).
+    const ledger = {
+      started: (conceptId, cap) => stock.stockCallStarted(db, null, conceptId, since(), cap),
+      done: (id, outcome) => stock.stockCallDone(db, id, outcome),
+    };
+    return { custom, ledger, close };
   } catch (e) {
-    console.warn(`The added stock concepts couldn't be read from the database (${String(e?.message || e).split("\n")[0]}); drawing pictures.yaml's only.`);
-    return [];
-  } finally {
-    await pool?.end().catch(() => {});
+    console.warn(`The database couldn't be read (${String(e?.message || e).split("\n")[0]}): drawing pictures.yaml's concepts only, and these draws aren't counted against the page's daily cap.`);
+    await close();
+    return { custom: [], ledger: null, close: async () => {} };
   }
 }
 
@@ -202,7 +242,13 @@ async function main() {
     console.error("The stock set is drawn with Black Forest Labs: add BFL_API_KEY to .env.local in the app's folder.");
     process.exit(1);
   }
-  const out = await runStock({ provider, custom: await customFromDatabase(), limit: args.limit, dryRun: args.dryRun, creditsEach: BFL_CREDITS_PER_IMAGE });
+  const { custom, ledger, close } = await fromDatabase();
+  let out;
+  try {
+    out = await runStock({ provider, custom, ledger, limit: args.limit, dryRun: args.dryRun, creditsEach: BFL_CREDITS_PER_IMAGE });
+  } finally {
+    await close();
+  }
   process.exit(out.stopped ? 1 : 0);
 }
 

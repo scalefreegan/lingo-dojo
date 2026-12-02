@@ -1068,8 +1068,9 @@ export const pictureStockConcepts = pgTable(
  * on stock draws counts (pictures.mjs PICTURE_DAILY_STOCK), apart from each
  * language's picture_calls. Written as the call starts, whatever it then
  * gives (a failure was, or may have been, paid); pruned past the window as
- * draws are made. The CLI (npm run pictures:stock) is the grown-up's
- * explicit one-off and writes none. The reader role (0005) gets nothing.
+ * draws are made. `npm run pictures:stock` writes its draws here too, with
+ * no user (ld-36n), so the page and the CLI share one cap. The reader role
+ * (0005) gets nothing.
  */
 export const pictureStockCalls = pgTable(
   "picture_stock_calls",

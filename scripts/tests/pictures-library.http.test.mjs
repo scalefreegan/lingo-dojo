@@ -314,6 +314,21 @@ test("a concept added from the page is stored in the database (never content/), 
   assert.deepEqual([row.status, row.stock_id], ["ready", "ice-cream"]);
   const [{ n: images }] = await q("select count(*)::int as n from picture_calls where language_profile_id = $1 and kind = 'image'", [sam.languageId]);
   assert.equal(images, 0);
+
+  // ld-4pu: the concept is deleted. Sam's word waits for a drawing of its
+  // own from the same delete (no call made by the delete itself), and Sam's
+  // next picture run draws it.
+  const ada2 = await someone([ADULT], { admin: true });
+  assert.equal((await ada2.call("POST", "/api/stock-pictures/admin/ice-cream/remove", {})).status, 200);
+  const [queued] = await q("select status, stock_id, restyle, file, description from phrase_pictures where language_profile_id = $1", [sam.languageId]);
+  assert.deepEqual([queued.status, queued.stock_id, queued.restyle, queued.file], ["pending", null, null, null]);
+  assert.ok(queued.description, "its description kept, to draw from");
+  await drawAll(sam);
+  const [after] = await q("select status, stock_id, restyle, file from phrase_pictures where language_profile_id = $1", [sam.languageId]);
+  assert.deepEqual([after.status, after.stock_id, after.restyle], ["ready", null, null], "a picture of its own now");
+  assert.ok(after.file);
+  const [{ n: drawn }] = await q("select count(*)::int as n from picture_calls where language_profile_id = $1 and kind = 'image'", [sam.languageId]);
+  assert.equal(drawn, 1, "one drawing, on Sam's own ledger");
 });
 
 test("a concept of content/pictures.yaml can't be deleted, only redrawn; an added one is deleted with its picture", async () => {

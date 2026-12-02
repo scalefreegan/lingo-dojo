@@ -161,8 +161,14 @@ export const lockById = (tx: Db, profile: LanguageProfileRef, id: string) => loc
  * it; never edited by hand, `edited_at`; not starred, suspended or noted;
  * no card reviewed), its unreviewed cards with it. Any other stays, unseen,
  * without the unreviewed cards the sightings made.
+ *
+ * A phrase that goes takes its picture row with it (cascade); the file that
+ * row named (its own, never a stock picture's) is pushed onto `goneFiles`
+ * for the caller to delete from disk once the transaction has committed
+ * (web/server/pictures.ts dropPictureFile, which keeps a file any row still
+ * names, so one from a rolled-back write stays; ld-co8).
  */
-export async function settleUnseen(tx: Db, profile: LanguageProfileRef, ids: string[]): Promise<void> {
+export async function settleUnseen(tx: Db, profile: LanguageProfileRef, ids: string[], goneFiles?: string[]): Promise<void> {
   const mine = forLanguageProfile(tx, profile);
   for (const id of ids) {
     const row = await mine.get(phrases, eq(phrases.id, id));
@@ -170,8 +176,11 @@ export async function settleUnseen(tx: Db, profile: LanguageProfileRef, ids: str
     if (await mine.get(phraseSightings, eq(phraseSightings.phraseId, id))) continue;
     const reviewed = await mine.get(cards, and(eq(cards.phraseId, id), sql`${cards.reps} > 0`) as SQL);
     const automatic = (row.source === "gloss" || row.source === "extraction") && row.editedAt == null && !row.starred && !row.suspended && row.note == null;
-    if (automatic && !reviewed) await mine.remove(phrases, eq(phrases.id, id));
-    else await mine.remove(cards, and(eq(cards.phraseId, id), eq(cards.reps, 0)) as SQL);
+    if (automatic && !reviewed) {
+      const picture = goneFiles ? await mine.get(phrasePictures, eq(phrasePictures.phraseId, id)) : undefined;
+      await mine.remove(phrases, eq(phrases.id, id));
+      if (picture?.file && !picture.stockId) goneFiles!.push(picture.file);
+    } else await mine.remove(cards, and(eq(cards.phraseId, id), eq(cards.reps, 0)) as SQL);
   }
 }
 
@@ -383,9 +392,10 @@ export async function recount(tx: Db, profile: LanguageProfileRef, ids: string[]
  * Those rows and the turns' examples go; each phrase they sighted is
  * counted again from the sightings left (seen_count, first and last seen),
  * and one left with no sighting at all is settled by the rule a recap
- * re-run uses too (settleUnseen).
+ * re-run uses too (settleUnseen; the picture files of phrases that go are
+ * pushed onto `goneFiles`).
  */
-export async function unrecordGlosses(tx: Db, profile: LanguageProfileRef, opts: { turnIds: string[] }): Promise<void> {
+export async function unrecordGlosses(tx: Db, profile: LanguageProfileRef, opts: { turnIds: string[]; goneFiles?: string[] }): Promise<void> {
   if (!opts.turnIds.length) return;
   try {
     await tx.transaction(async (sp) => {
@@ -403,7 +413,7 @@ export async function unrecordGlosses(tx: Db, profile: LanguageProfileRef, opts:
         .orderBy(asc(phrases.norm))
         .for("update");
       await recount(sp, profile, ids);
-      await settleUnseen(sp, profile, rows.map((r) => r.id));
+      await settleUnseen(sp, profile, rows.map((r) => r.id), opts.goneFiles);
     });
   } catch (e) {
     // The turns still go; their sightings stay, now with no turn: counted,
