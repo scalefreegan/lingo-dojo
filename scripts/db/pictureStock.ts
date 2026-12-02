@@ -80,8 +80,8 @@ export async function deleteCustomStockConcept(db: Db, id: string, by: string | 
     // file has a concept of that id (a shadowed row): the file's then own them.
     if (rows.length === 1 && !shadowedIds().has(id)) {
       await forgetPoolWords(tx, id);
-      // Its picture goes too: the words that pointed at it are checked
-      // again for another shared picture, else drawn (ld-4pu).
+      // Its picture goes too: the words that pointed at it wait for a
+      // drawing of their own (ld-4pu).
       await requeueStockWords(tx, id);
     }
     return rows.length === 1;
@@ -174,12 +174,20 @@ export async function stockCallsSince(db: Db, since: Date): Promise<number> {
 }
 
 /** Enter a stock draw in the ledger as it starts (pruning rows past the
- *  window, `since`); its id, for stockCallDone. `userId` null: drawn by
- *  `npm run pictures:stock`, not from the page. */
-export async function stockCallStarted(db: Db, userId: string | null, conceptId: string, since: Date): Promise<string> {
-  await db.delete(pictureStockCalls).where(lt(pictureStockCalls.createdAt, since));
-  const [row] = await db.insert(pictureStockCalls).values({ userId, conceptId }).returning({ id: pictureStockCalls.id });
-  return row.id;
+ *  window, `since`), only while fewer than `cap` were started since then:
+ *  its id, for stockCallDone, or null at the cap. The count and the insert
+ *  are one step under a transaction-scoped advisory lock, so the picture
+ *  library page's run and `npm run pictures:stock` (another process) can't
+ *  both see one left and both draw it. `userId` null: drawn by the CLI,
+ *  not from the page. */
+export async function stockCallStarted(db: Db, userId: string | null, conceptId: string, since: Date, cap: number): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('lingo-dojo:picture_stock_calls'))`);
+    await tx.delete(pictureStockCalls).where(lt(pictureStockCalls.createdAt, since));
+    if ((await stockCallsSince(tx, since)) >= cap) return null;
+    const [row] = await tx.insert(pictureStockCalls).values({ userId, conceptId }).returning({ id: pictureStockCalls.id });
+    return row.id;
+  });
 }
 
 /** How a stock draw ended, for diagnosis. */

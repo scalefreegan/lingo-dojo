@@ -11,7 +11,7 @@
 //
 // Erasable TypeScript only, like practice.ts: the tests import it as is.
 
-import { and, eq, gt, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { forLanguageProfile, type Db, type LanguageProfileRef } from "./owned.ts";
 import { phrasePictures, pictureCalls } from "./schema.ts";
 
@@ -268,19 +268,25 @@ export async function pictureFileInUse(db: Db, file: string): Promise<boolean> {
 
 /**
  * An added shared concept was deleted, and its picture with it (ld-4pu):
- * every word pointing at it, whoever's, waits for a restyle `check` (is
- * another shared picture a fit? else a drawing of its own), done by that
- * language's next picture run under its own ledger and caps. Only ready
- * rows with nothing waiting. Across every owner on purpose, the second
- * query here outside forLanguageProfile: the concept was install-wide, so
- * its words are too, and nothing of anyone's is read or returned beyond a
- * count. Run in the delete's own transaction (`tx`).
+ * every word pointing at it, whoever's, becomes `pending` with the
+ * description it had (no file, no stock, no look-alike group: the drawing
+ * of its own takes its group from that description, pictures.mjs
+ * ownLookAlike), and that language's next picture run draws it under its
+ * own ledger and caps. Pending, not a restyle: a restyle given up
+ * (no image key, a refusal, two failures) keeps the row's old picture,
+ * which here is gone, so the word would sit ready on a missing file for
+ * ever; pending is drawn once a key is there, and a refusal or two failures
+ * make it `failed` with Draw again, as for any word. Only ready rows with a
+ * description (every stock match has the concept's). Across every owner on
+ * purpose, the second query here outside forLanguageProfile: the concept
+ * was install-wide, so its words are too, and nothing of anyone's is read
+ * or returned beyond a count. Run in the delete's own transaction (`tx`).
  */
 export async function requeueStockWords(tx: Db, stockId: string): Promise<number> {
   const rows = await tx
     .update(phrasePictures)
-    .set({ restyle: "check", updatedAt: sql`now()` })
-    .where(and(eq(phrasePictures.stockId, stockId), eq(phrasePictures.status, "ready"), isNull(phrasePictures.restyle)) as SQL)
+    .set({ ...NO_FILE, status: "pending", lookAlike: null, updatedAt: sql`now()` })
+    .where(and(eq(phrasePictures.stockId, stockId), eq(phrasePictures.status, "ready"), isNotNull(phrasePictures.description)) as SQL)
     .returning({ id: phrasePictures.id });
   return rows.length;
 }

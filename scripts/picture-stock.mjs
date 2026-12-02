@@ -114,9 +114,9 @@ export function addStockConcept({ id, category, description, words }, { root = c
  * draws nothing and lists what it would.
  *
  * `ledger` (null: none) is the install-wide stock ledger the page's draws
- * share: `{ used(): count started in the last 24 hours, started(conceptId):
- * row id, done(id, outcome) }`. Each draw is checked against `cap` and
- * entered before the provider is asked (a failure was, or may have been,
+ * share: `{ started(conceptId, cap): row id, or null when `cap` draws were
+ * started in the last 24 hours; done(id, outcome) }`. Each draw is counted
+ * and entered in one step before the provider is asked (a failure was, or may have been,
  * paid). A ledger that fails mid-run stops the run: going on would draw
  * past a cap it can no longer count.
  */
@@ -140,12 +140,13 @@ export async function runStock({ provider, root = contentRoot(), theme = PICTURE
     let row = null;
     if (ledger) {
       try {
-        if ((await ledger.used()) >= cap) {
+        // Counted and entered in one locked step (pictureStock.ts).
+        row = await ledger.started(c.id, cap);
+        if (row == null) {
           stopped = "cap";
           log(`  stopped at ${c.id}: today's ${cap} shared pictures are drawn (this run and the picture library page share the cap); more can be drawn tomorrow.`);
           break;
         }
-        row = await ledger.started(c.id);
       } catch (e) {
         stopped = "error";
         log(`  stopped at ${c.id}: the stock ledger couldn't be written (${String(e?.message || e).split("\n")[0]})`);
@@ -218,8 +219,7 @@ async function fromDatabase() {
     const since = () => new Date(Date.now() - 86_400_000);
     // No user: the CLI is the install's grown-up, not a login (user_id is nullable).
     const ledger = {
-      used: () => stock.stockCallsSince(db, since()),
-      started: (conceptId) => stock.stockCallStarted(db, null, conceptId, since()),
+      started: (conceptId, cap) => stock.stockCallStarted(db, null, conceptId, since(), cap),
       done: (id, outcome) => stock.stockCallDone(db, id, outcome),
     };
     return { custom, ledger, close };

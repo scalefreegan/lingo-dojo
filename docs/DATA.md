@@ -3397,7 +3397,9 @@ npm run pictures:stock -- --dry-run     # what it would draw, and the cost
   With the database reachable, each draw is entered in the install-wide
   stock ledger, `picture_stock_calls`, with no user, as it starts (ld-36n). The run stops at
   the same `PICTURE_DAILY_STOCK` (300 in 24 hours) the picture library
-  page's draws count, so the two together never pass it. A ledger write
+  page's draws count. Both count and enter a draw in one step under a
+  transaction-scoped advisory lock (`stockCallStarted`), so the two
+  together never pass it, even drawing at the same moment. A ledger write
   that fails stops the run. With no database it draws as asked and says
   that these draws aren't counted.
 - The whole set of 212 is about 170 credits, **about $1.70** at $0.008 a
@@ -3605,15 +3607,17 @@ already there have none.
   added concept's can be edited.
 
 **Deleting an added concept** deletes its file. In the same transaction,
-every word pointing at it, on any learner's language, is queued like a
-restyle's `check` (`requeueStockWords` in `scripts/db/pictures.ts`; ready
-rows with nothing waiting; ld-4pu). That language's next picture run (a
-session's end, a game's start, a grown-up's button; never the delete
-itself) asks the check whether another shared picture fits and points
-there, else draws the word its own, under its own ledger and caps. With no
-image key and no fit, the queue is dropped as a restyle's is. Until then
-the word is out of the game. A shadowed row's delete queues nothing: the
-file's concept keeps the picture.
+every word pointing at it, on any learner's language, becomes `pending`
+with the description it had (`requeueStockWords` in
+`scripts/db/pictures.ts`; ld-4pu): no file, no stock pointer, no look-alike
+group (its own drawing's comes from the description). That language's
+next picture run (a session's end, a game's start, a grown-up's button;
+never the delete itself) draws it, under its own ledger and caps, like any
+pending word: with no image key it waits, and a refusal or two failures
+make it `failed`, with Draw again. Pending rather than a restyle, because
+a restyle given up keeps the old picture, and that one is gone. Until it
+is drawn the word is out of the game. A shadowed row's delete changes
+nothing: the file's concept keeps the picture.
 
 #### Look-alikes on one screen (ld-44x, migration 0021)
 

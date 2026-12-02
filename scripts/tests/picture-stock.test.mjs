@@ -115,8 +115,7 @@ async function realLedger(t) {
   return {
     h,
     ledger: {
-      used: () => stock.stockCallsSince(h.db, since()),
-      started: (id) => stock.stockCallStarted(h.db, null, id, since()),
+      started: (id, cap) => stock.stockCallStarted(h.db, null, id, since(), cap),
       done: (id, outcome) => stock.stockCallDone(h.db, id, outcome),
     },
   };
@@ -145,7 +144,7 @@ test("the CLI stops at the daily cap the page's draws count too, and a ledger th
   assert.match(lines.join("\n"), /today's 2 shared pictures are drawn/);
   assert.equal((await h.query("select count(*)::int as n from picture_stock_calls"))[0].n, 2);
 
-  const broken = { used: async () => 0, started: async () => { throw new Error("connection lost"); }, done: async () => {} };
+  const broken = { started: async () => { throw new Error("connection lost"); }, done: async () => {} };
   const p2 = stubProvider();
   const lines2 = [];
   const out2 = await runStock({ provider: p2, root, dir, ledger: broken, log: (l) => lines2.push(l) });
@@ -153,6 +152,13 @@ test("the CLI stops at the daily cap the page's draws count too, and a ledger th
   assert.equal(p2.prompts.length, 0, "never drawn without its ledger row");
   assert.match(lines2.join("\n"), /the stock ledger couldn't be written \(connection lost\)/);
   fs.rmSync(top, { recursive: true, force: true });
+});
+
+test("counting and entering a draw is one locked step: draws asked for at once never pass the cap", async (t) => {
+  const { h, ledger } = await realLedger(t);
+  const got = await Promise.all(["a", "b", "c", "d", "e"].map((id) => ledger.started(id, 3)));
+  assert.equal(got.filter((x) => x != null).length, 3);
+  assert.equal((await h.query("select count(*)::int as n from picture_stock_calls"))[0].n, 3);
 });
 
 test("a new theme is a fresh set: the old theme's files aren't counted as drawn", async () => {
