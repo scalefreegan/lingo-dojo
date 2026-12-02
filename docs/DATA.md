@@ -3275,7 +3275,12 @@ Draw pictures, or a game start.
     `deletePhrase` returns the file its picture row named, and the route
     deletes it after the commit);
   - its picture is removed or redrawn;
-  - its word is edited and judged again.
+  - its word is edited and judged again;
+  - its phrase goes by `settleUnseen` (bead `ld-co8`): a dropped reply's
+    undo (`saveTurn`) or a recap re-run (`applyExtraction`) removes a
+    phrase only automatic paths held. `settleUnseen` pushes the file of
+    each removed phrase's own picture onto `goneFiles`, and the caller
+    deletes them once its transaction is over, committed or not.
 
   The rules for every one of those:
   - The file is kept while any `phrase_pictures` row still names its key
@@ -3286,9 +3291,11 @@ Draw pictures, or a game start.
   - Only a file directly inside the images directory is ever deleted: the
     key must be 64 hex and the path made from it is checked again
     (`deletePicture`, `scripts/picture-store.mjs`).
-  - Not covered: phrases that go by other paths (a recap re-run's
-    `settleUnseen`, or a deleted learner or language) still leave their
-    file behind (bead `ld-co8`).
+  - Not covered: rows that cascade with a deleted learner or language
+    profile. The app never deletes either (learners are archived), so
+    only a delete made by hand in SQL leaves their files behind. There is
+    no orphan sweep on purpose: against a scratch `DATABASE_URL` sharing
+    the real `data/images`, it would delete every paid picture.
 - Files are in `data/images/` (or `LINGO_IMAGES_DIR`), named by 64 random
   hex characters, with mode 0600 in a 0700 folder
   (`scripts/picture-store.mjs`). They are checked by their magic bytes and
@@ -3387,6 +3394,12 @@ npm run pictures:stock -- --dry-run     # what it would draw, and the cost
 - It writes `<images dir>/stock/<theme id>/<concept id>.jpg`. Image files
   are never committed.
 - It is not in any learner's ledger: it is the grown-up's explicit one-off.
+  With the database reachable, each draw is entered in the install-wide
+  stock ledger, `picture_stock_calls`, with no user, as it starts (ld-36n). The run stops at
+  the same `PICTURE_DAILY_STOCK` (300 in 24 hours) the picture library
+  page's draws count, so the two together never pass it. A ledger write
+  that fails stops the run. With no database it draws as asked and says
+  that these draws aren't counted.
 - The whole set of 212 is about 170 credits, **about $1.70** at $0.008 a
   picture.
 
@@ -3436,7 +3449,8 @@ personal rows, so not through `owned.ts`; queries only in
   1–40 characters, description 1–80, 1–20 words, a group null or in the
   id's format (§Look-alike groups, set from the page). Never written to
   `content/` (`content/pictures.yaml` is the content agent's file).
-- `picture_stock_calls (id, user_id → users ON DELETE SET NULL,
+- `picture_stock_calls (id, user_id → users ON DELETE SET NULL (null for
+  the CLI's draws),
   concept_id, outcome ok|refused|failed|null, created_at)`, indexed on
   `created_at`: one row per stock draw, written as the call starts (before
   the provider is asked), pruned past a day.
@@ -3497,8 +3511,8 @@ word pictures and cloze writing) with Black Forest Labs (the stub with
 install-wide, counted from `picture_stock_calls` (failures count) before
 the slot is waited for and again inside it. A refusal skips that concept;
 any other failure, the cap or a busy slot stops the run and empties the
-queue, and the page says why. Draws from `npm run pictures:stock` are not
-in this ledger (bead filed).
+queue, and the page says why. Draws from `npm run pictures:stock` are in
+this ledger too (`user_id` null) and count toward the same cap.
 
 **Caching after a redraw.** A stock redraw keeps the file's name but
 changes its version (`stockVersion`: mtime and size), which a word's
@@ -3590,8 +3604,16 @@ already there have none.
   `group` (the file's too) and the tile shows it to an admin; only an
   added concept's can be edited.
 
-**Deleting an added concept** deletes its file; words pointing at it leave
-the game until each is drawn again (nothing re-points them; bead filed).
+**Deleting an added concept** deletes its file. In the same transaction,
+every word pointing at it, on any learner's language, is queued like a
+restyle's `check` (`requeueStockWords` in `scripts/db/pictures.ts`; ready
+rows with nothing waiting; ld-4pu). That language's next picture run (a
+session's end, a game's start, a grown-up's button; never the delete
+itself) asks the check whether another shared picture fits and points
+there, else draws the word its own, under its own ledger and caps. With no
+image key and no fit, the queue is dropped as a restyle's is. Until then
+the word is out of the game. A shadowed row's delete queues nothing: the
+file's concept keeps the picture.
 
 #### Look-alikes on one screen (ld-44x, migration 0021)
 

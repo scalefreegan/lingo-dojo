@@ -431,9 +431,12 @@ export async function handleStockAdmin(req: IncomingMessage, res: ServerResponse
     if (!concept.custom) throw new HttpError(409, "This picture comes from the app's own list (content/pictures.yaml): it can be drawn again, not deleted.");
     if (!(await deleteCustomStockConcept(rawDb(), id, ctx.user.id))) throw new HttpError(404, "no such shared picture");
     queue.delete(id);
-    // Its picture goes with it. Words that pointed at it leave the word
-    // game until each is drawn again (picture-store.mjs: a stock file is
-    // never a word's own).
+    // Its picture goes with it (picture-store.mjs: a stock file is never a
+    // word's own). The words that pointed at it were queued in the delete
+    // for a check against the other shared pictures, else a drawing of
+    // their own (ld-4pu); each language's next picture run (a session's
+    // end, a game's start, a grown-up's button) does it under its caps.
+    // They leave the game until then.
     deleteStockPicture(PICTURE_THEME.id, id);
     return sendJson(res, 200, (await listReply(ctx)) satisfies StockChangeReply);
   }

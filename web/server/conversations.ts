@@ -9,6 +9,7 @@ import { languageProfileRefsOfUser, type LanguageProfile } from "../../scripts/d
 import { hiddenSet } from "../../scripts/db/hidden.ts";
 import { forLanguageProfile, type LanguageProfileRef } from "../../scripts/db/owned.ts";
 import { addScenarioPhrases, forgetUnused, lockTurnWrite, recordGlosses, unrecordGlosses } from "../../scripts/db/phrases.ts";
+import { dropPictureFile } from "./pictures.ts";
 import { recordCheck, type CheckDraft } from "../../scripts/db/pronunciation.ts";
 import { removeConversationClips } from "../../scripts/pronunciation-clips.mjs";
 import { bankLocale as sessionBankLocale, glossCaptures, scenarioEntries } from "../../scripts/phrases.mjs";
@@ -337,6 +338,9 @@ export async function saveTurn(
   // Were that to change, the check's row goes with its turn by cascade and
   // its file with the conversation's folder.
   let clipKept = false;
+  // Picture files of phrases a dropped reply's undo removed (ld-co8),
+  // deleted from disk once the write is over.
+  const goneFiles: string[] = [];
   const saved = await rawDb().transaction(async (tx) => {
     const mine = forLanguageProfile(tx, profile);
     const [conv] = await tx.select().from(conversations).where(mine.where(conversations, eq(conversations.id, conversationId))).for("update");
@@ -361,7 +365,7 @@ export async function saveTurn(
       // were the reply) before they go, while their sightings and examples
       // still name them: only what was recorded, so a turn never captured
       // (a copy from the browser, a failed capture) changes nothing.
-      await unrecordGlosses(tx, profile, { turnIds: dropped });
+      await unrecordGlosses(tx, profile, { turnIds: dropped, goneFiles });
       await mine.remove(turns, and(eq(turns.conversationId, conversationId), gte(turns.idx, keep)) as SQL);
     }
     const written = await mine.insert(
@@ -398,6 +402,9 @@ export async function saveTurn(
       eq(conversations.id, conversationId),
     );
     return true;
+  }).finally(() => {
+    // Committed or not: dropPictureFile keeps a file any row still names.
+    for (const f of new Set(goneFiles)) void dropPictureFile(f);
   });
   out.clipKept = saved && clipKept;
   return saved;

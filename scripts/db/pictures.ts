@@ -266,6 +266,25 @@ export async function pictureFileInUse(db: Db, file: string): Promise<boolean> {
   return !!row;
 }
 
+/**
+ * An added shared concept was deleted, and its picture with it (ld-4pu):
+ * every word pointing at it, whoever's, waits for a restyle `check` (is
+ * another shared picture a fit? else a drawing of its own), done by that
+ * language's next picture run under its own ledger and caps. Only ready
+ * rows with nothing waiting. Across every owner on purpose, the second
+ * query here outside forLanguageProfile: the concept was install-wide, so
+ * its words are too, and nothing of anyone's is read or returned beyond a
+ * count. Run in the delete's own transaction (`tx`).
+ */
+export async function requeueStockWords(tx: Db, stockId: string): Promise<number> {
+  const rows = await tx
+    .update(phrasePictures)
+    .set({ restyle: "check", updatedAt: sql`now()` })
+    .where(and(eq(phrasePictures.stockId, stockId), eq(phrasePictures.status, "ready"), isNull(phrasePictures.restyle)) as SQL)
+    .returning({ id: phrasePictures.id });
+  return rows.length;
+}
+
 /** Nothing left to draw for a pending word (its description held only a
  *  learner's name, or filler: scripts/pictures.mjs cleanDescription): `none`,
  *  out of the game, as if the check had said so. */

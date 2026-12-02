@@ -211,12 +211,14 @@ export async function recapPhrases(db: Db, profile: LanguageProfileRef, ids: str
  * it to another, and the bank is left alone; "" for one with no known
  * locale). The reviews are dated at the conversation's end, in the
  * server's time zone (`utcOffsetMinutes`, for FSRS's day boundary), so the
- * same reply made again gives the same cards.
+ * same reply made again gives the same cards. The picture files of
+ * phrases the run removes are pushed onto `goneFiles`, for the caller to
+ * delete once this has committed (settleUnseen).
  */
 export async function applyExtraction(
   db: Db,
   profile: LanguageProfileRef,
-  opts: { conversationId: string; claim: string; value: Extraction; dropped: number; bankLocale: string | null; turns: StoredTurn[]; vsLast?: RecapVsLast | null; readings?: StoredRecapReading[]; toneLines?: ToneLine[] },
+  opts: { conversationId: string; claim: string; value: Extraction; dropped: number; bankLocale: string | null; turns: StoredTurn[]; vsLast?: RecapVsLast | null; readings?: StoredRecapReading[]; toneLines?: ToneLine[]; goneFiles?: string[] },
 ): Promise<StoredRecap | null> {
   return retrying(() =>
     db.transaction(async (tx) => {
@@ -279,7 +281,7 @@ async function writeBank(
   tx: Db,
   profile: LanguageProfileRef,
   conv: Conversation,
-  opts: { claim: string; value: Extraction; dropped: number; bankLocale: string; turns: StoredTurn[]; toneLines?: ToneLine[] },
+  opts: { claim: string; value: Extraction; dropped: number; bankLocale: string; turns: StoredTurn[]; toneLines?: ToneLine[]; goneFiles?: string[] },
   recap: StoredRecap,
 ): Promise<StoredRecap> {
   const mine = forLanguageProfile(tx, profile);
@@ -508,7 +510,7 @@ async function writeBank(
   // A phrase this run leaves with no sighting goes if only automatic paths
   // held it, as a dropped reply's does (scripts/db/phrases.ts settleUnseen,
   // the one rule for both, whichever undo comes last).
-  await settleUnseen(tx, profile, all);
+  await settleUnseen(tx, profile, all, opts.goneFiles);
 
   return {
     ...recap,

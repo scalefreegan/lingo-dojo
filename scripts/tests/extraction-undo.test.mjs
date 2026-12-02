@@ -90,3 +90,46 @@ test("either order: a phrase the learner starred, or practised, stays, unseen", 
   assert.equal(row.seen_count, 0);
   assert.deepEqual(await q("select skill from cards where phrase_id = $1", [row.id]), [], "without its unreviewed cards");
 });
+
+/* ---------- ld-co8: the picture files of phrases that go, for the caller to delete ---------- */
+
+/** A ready picture row for the phrase: its own file, or a stock picture's pointer. */
+async function picture(profile, text, { stock = null } = {}) {
+  const ph = await phraseOf(profile, text);
+  const file = stock ? `${"b".repeat(60)}${String(++n).padStart(4, "0")}` : crypto.randomBytes(32).toString("hex");
+  await q(
+    `insert into phrase_pictures (phrase_id, learner_id, language_profile_id, phrase_key, status, description, file, content_type, theme, stock_id)
+     values ($1, $2, $3, 'k', 'ready', 'a picture', $4, 'image/png', 'cream-outline-1', $5)`,
+    [ph.id, profile.learnerId, profile.id, file, stock],
+  );
+  return file;
+}
+
+test("a dropped reply and a recap re-run hand back the removed phrases' own picture files, never a stock picture's or a kept phrase's", async () => {
+  const p = await profileOf();
+  const b = await conversation(p, "el pan, el queso, la sal", { open: true });
+  await gloss(p, b, "el pan", "bread");
+  await gloss(p, b, "el queso", "cheese");
+  await gloss(p, b, "la sal", "salt");
+  const own = await picture(p, "el pan");
+  await picture(p, "el queso", { stock: "cheese" });
+  const kept = await picture(p, "la sal");
+  await updatePhrase(db, p, (await phraseOf(p, "la sal")).id, { starred: true });
+  const goneFiles = [];
+  await db.transaction((tx) => unrecordGlosses(tx, p, { turnIds: [b.turnId], goneFiles }));
+  assert.equal(await phraseOf(p, "el pan"), undefined);
+  assert.equal(await phraseOf(p, "el queso"), undefined);
+  assert.ok(await phraseOf(p, "la sal"), "starred: stays");
+  assert.deepEqual(goneFiles, [own], "only the removed phrase's own file; a stock pointer names none");
+  assert.ok(!goneFiles.includes(kept));
+
+  // A recap re-run that leaves its phrase unseen.
+  const a = await conversation(p, "la leche");
+  await recap(p, a, { keep: [{ text: "la leche", meaning: "milk", why: "" }], events: [{ phrase: "la leche", kind: "understood" }] });
+  const milk = await picture(p, "la leche");
+  const { claim } = await claimExtraction(db, p, a.id, { from: ["none", "done"], live: [] });
+  const fromRecap = [];
+  await applyExtraction(db, p, { conversationId: a.id, claim, value: { summary: "", keep: [], events: [], corrections: [] }, dropped: 0, bankLocale: "es-MX", turns: [], goneFiles: fromRecap });
+  assert.equal(await phraseOf(p, "la leche"), undefined);
+  assert.deepEqual(fromRecap, [milk]);
+});

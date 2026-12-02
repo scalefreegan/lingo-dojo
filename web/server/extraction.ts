@@ -18,7 +18,7 @@ import { profileRows, rawDb, schema } from "./db.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson } from "./sse.ts";
 import { getModel } from "./store.ts";
 import { loadContent, modeRoot } from "../../scripts/content.mjs";
-import { picturesAfterSession } from "./pictures.ts";
+import { dropPictureFile, picturesAfterSession } from "./pictures.ts";
 import { offeredReview } from "./recall.ts";
 import { correctionsFor, judgeRecapReadings, logRecapReadings, settleRecapReadings, uncertainInTranscript } from "./readings.ts";
 import { readsHints } from "./hints.ts";
@@ -236,7 +236,12 @@ async function run(profile: LanguageProfileRef, conv: Conversation, claim: strin
         : [];
       // null: the claim was taken over (this run was presumed dead); the
       // run that has it now writes.
-      const stored = await applyExtraction(db, profile, { conversationId: conv.id, claim, value: parsed.value, dropped: parsed.dropped, bankLocale: locale, turns: rows, vsLast, readings: read?.judged, toneLines });
+      // Picture files of phrases a re-run removes (ld-co8): deleted from disk
+      // after the write (dropPictureFile keeps any a row still names).
+      const goneFiles: string[] = [];
+      const stored = await applyExtraction(db, profile, { conversationId: conv.id, claim, value: parsed.value, dropped: parsed.dropped, bankLocale: locale, turns: rows, vsLast, readings: read?.judged, toneLines, goneFiles }).finally(() => {
+        for (const f of new Set(goneFiles)) void dropPictureFile(f);
+      });
       if (stored && zhLocale && read) {
         logRecapReadings(conv.id, read.stats);
         // After the recap is stored (its kept phrases are in the bank): a

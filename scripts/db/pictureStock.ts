@@ -15,6 +15,7 @@ import { and, asc, eq, gt, isNotNull, isNull, lt, sql, type SQL } from "drizzle-
 import type { Db } from "./owned.ts";
 import { loadPictureStock } from "../content.mjs";
 import { forgetPoolWords, refuseSharedFile } from "./picturePool.ts";
+import { requeueStockWords } from "./pictures.ts";
 import { pictureStockAdults, pictureStockCalls, pictureStockConcepts } from "./schema.ts";
 
 /** The ids content/pictures.yaml has (a shadowed added row shares one). */
@@ -66,7 +67,9 @@ export async function addCustomStockConcept(db: Db, c: CustomConcept, createdBy:
 }
 
 /** Delete an added concept; false when there is no such row (a concept of
- *  content/pictures.yaml is never a row, so it can't be deleted here). */
+ *  content/pictures.yaml is never a row, so it can't be deleted here). The
+ *  words pointing at it are queued for another picture (requeueStockWords);
+ *  the caller deletes its file. */
 export async function deleteCustomStockConcept(db: Db, id: string, by: string | null = null): Promise<boolean> {
   return db.transaction(async (tx) => {
     const rows = await tx.delete(pictureStockConcepts).where(eq(pictureStockConcepts.id, id)).returning({ id: pictureStockConcepts.id, sourceFile: pictureStockConcepts.sourceFile });
@@ -75,7 +78,12 @@ export async function deleteCustomStockConcept(db: Db, id: string, by: string | 
     if (rows[0]?.sourceFile) await refuseSharedFile(tx, rows[0].sourceFile, by);
     // Its words in the picture pool go with it (picturePool.ts), unless the
     // file has a concept of that id (a shadowed row): the file's then own them.
-    if (rows.length === 1 && !shadowedIds().has(id)) await forgetPoolWords(tx, id);
+    if (rows.length === 1 && !shadowedIds().has(id)) {
+      await forgetPoolWords(tx, id);
+      // Its picture goes too: the words that pointed at it are checked
+      // again for another shared picture, else drawn (ld-4pu).
+      await requeueStockWords(tx, id);
+    }
     return rows.length === 1;
   });
 }
@@ -166,8 +174,9 @@ export async function stockCallsSince(db: Db, since: Date): Promise<number> {
 }
 
 /** Enter a stock draw in the ledger as it starts (pruning rows past the
- *  window, `since`); its id, for stockCallDone. */
-export async function stockCallStarted(db: Db, userId: string, conceptId: string, since: Date): Promise<string> {
+ *  window, `since`); its id, for stockCallDone. `userId` null: drawn by
+ *  `npm run pictures:stock`, not from the page. */
+export async function stockCallStarted(db: Db, userId: string | null, conceptId: string, since: Date): Promise<string> {
   await db.delete(pictureStockCalls).where(lt(pictureStockCalls.createdAt, since));
   const [row] = await db.insert(pictureStockCalls).values({ userId, conceptId }).returning({ id: pictureStockCalls.id });
   return row.id;
