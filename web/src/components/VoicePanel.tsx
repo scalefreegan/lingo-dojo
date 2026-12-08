@@ -2195,9 +2195,15 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // as Restart does (it is in History), and its opening is asked for on the
   // next pass, once `ended` is false. Where the scene can't start (no voice
   // set up, no locale, an empty random pool, the settings not loading) the
-  // request is dropped: the card says why, beside its own Start.
+  // request is dropped: the card says why, beside its own Start. Dropped too
+  // when Go has been left while the settings were still on their way: a
+  // scene never starts behind another tab.
   useEffect(() => {
     if (!startRequest) return;
+    if (!active) {
+      onStartHandled();
+      return;
+    }
     if (!reply) {
       if (loadError) onStartHandled();
       return;
@@ -2210,10 +2216,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     if (!started && !busy && canStart && !blocked) void runTurn("");
     // restart and runTurn are this render's; the request makes it run once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startRequest, reply, loadError, ended, started, busy, canStart, blocked]);
+  }, [startRequest, active, reply, loadError, ended, started, busy, canStart, blocked]);
   // What the page's buttons say: a scene going is gone back to, not started.
-  // The opening on its way counts as going (nothing is on the transcript yet).
-  const status: SceneStatus = ended ? "ended" : started || phase === "thinking" ? "live" : "idle";
+  // The opening on its way counts as going (nothing is on the transcript
+  // yet), and so does Draw another's swap, whose screen is empty for a moment.
+  const status: SceneStatus = ended ? "ended" : started || phase === "thinking" || redrawing || openAgain ? "live" : "idle";
   useEffect(() => {
     onStatus?.(status);
   }, [status, onStatus]);
@@ -2693,8 +2700,10 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
             {copyStatus === "copied" ? "Copied" : "Copy transcript"}
           </Button>
           {/* One press, like every other start: the ended session makes way
-              and the next one's opening is asked for (the start request). */}
-          <Button variant="primary" className="px-3 py-1" onClick={onStartRequest} disabled={!!blocked} title={blocked ?? undefined} data-testid="voice-new-session">
+              and the next one's opening is asked for (the start request).
+              With an empty pool it still clears the recap, as it always
+              did, and the card's Start then says why it can't go on. */}
+          <Button variant="primary" className="px-3 py-1" onClick={onStartRequest} data-testid="voice-new-session">
             New session
           </Button>
         </div>

@@ -539,9 +539,11 @@ export default function App({
     setTab("scene");
   }
 
-  /** Start the scene: one press from anywhere. */
+  /** Start the scene: one press from anywhere. With nothing to draw from
+   *  (an empty random pool) it only shows Go, whose card says why: a press
+   *  that can't start must not clear an ended session's recap on the way. */
   function startScene() {
-    if (sceneStatus !== "live") setStartSeq((n) => n + 1);
+    if (sceneStatus !== "live" && !randomBlock) setStartSeq((n) => n + 1);
     setTab("go");
   }
 

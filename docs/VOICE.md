@@ -61,8 +61,15 @@ opening as soon as the voice settings are in.
   in Customize starts nothing; the Go tab's card says so, and its own button
   starts a new one here.
 - **Where it can't start** (no voice provider set up, no locale for the
-  language, an empty random pool, the settings failing to load) the request
-  is dropped and the card shows why beside its own Start.
+  language, the settings failing to load) the request is dropped and the
+  card shows why, with its own Start once there is something to start. With
+  an empty random pool the press only shows Go, whose scene card says why;
+  nothing is sent, so an ended session's recap stays. A press is dropped too
+  if Go is left before the voice settings arrive: nothing starts behind
+  another tab.
+- **A press while a reload's session is being picked up** follows the rules
+  above once it is: a session still going is left alone, an ended one makes
+  way.
 - **Looking first.** The Go tab reached by its tab starts nothing. Its card
   has **Voice settings** under the button, which opens the session with the
   settings showing and a Start of its own. History's Practice again and
