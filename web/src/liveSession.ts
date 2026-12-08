@@ -119,6 +119,13 @@ export function parseLive(raw: string | null, languageId: string, now: number): 
   };
 }
 
+/** Whether what storage held is a session still going: one a reload goes
+ *  on with, so the page lands on Go and not on Home (App). An ended one
+ *  (its recap) and one left too long are not. */
+export function goingOn(kept: ReturnType<typeof parseLive>): boolean {
+  return !!kept && kept.fresh && !kept.session.ended;
+}
+
 const words = (s: string) => s.replace(/\s+/g, " ").trim();
 function same(a: VoiceHistoryItem, b: VoiceHistoryItem): boolean {
   if (a.role === "learner") return b.role === "learner" && words(a.text) === words(b.text);
@@ -166,6 +173,11 @@ function read(languageId: string): ReturnType<typeof parseLive> {
   } catch {
     return null;
   }
+}
+
+/** This browser keeps a session of the language that is still going. */
+export function sessionGoingOn(languageId: string): boolean {
+  return goingOn(read(languageId));
 }
 
 function write(languageId: string, s: LiveSession): void {

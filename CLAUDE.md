@@ -123,6 +123,18 @@ settings are in). Never over a session that is going (`SceneStatus`: the
 buttons read Back to the scene), over a reload's session, or from another
 tab's press while one is open elsewhere; an ended one makes way as Restart
 does. Where it can't start, the request is dropped and the card says why.
+Home (ld-h47.3, docs/VOICE.md §Home; no migration): a page load, and a switch
+of learner or language, lands on the welcome screen (`HomeView.tsx`, tab
+`home`; `landingTab` in App.tsx), never a remembered tab. The one exception
+is a session this browser keeps that is still going (`sessionGoingOn`,
+`goingOn` in `web/src/liveSession.ts`): the reload comes back on Go. Two
+cards: the scene up next with Start the scene (`App.startScene`; Back to the
+scene while one is going; Pick a scene when none is picked), and Practice
+(for an adult one sentence from `GET /api/practice`'s counts, `practiceLine`
+in `web/src/home.ts`, a read that starts no generation; a kids learner's
+card is the word game, with no numbers and no call). The app's name in the
+top bar and the menu's Home lead there; the bar under the tabs is not shown
+on it.
 Scene and Practice, the two words (ld-h47.2): the live voice session is a
 **scene** (Start the scene, Back to the scene, History's Play again, "Your
 scene"); one run of it is still a session. **Practice** in the UI means only

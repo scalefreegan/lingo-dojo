@@ -3,7 +3,10 @@
  * contracts between App's pack actions/status and the tabs that use them. */
 import type { Pack } from "../types";
 
-export type Tab = "scene" | "customize" | "go" | "library" | "practice" | "pictures" | "readings" | "progress"
+export type Tab =
+  // Where a page load lands: the welcome screen (ld-h47.3).
+  | "home"
+  | "scene" | "customize" | "go" | "library" | "practice" | "pictures" | "readings" | "progress"
   // A kids learner's sticker book (ld-j09.2).
   | "stickers";
 

@@ -8,8 +8,8 @@ import ProfileControl from "./ProfileControl";
 import type { Tab } from "./shared";
 import { toggled, useTheme, type ThemeChoice } from "../theme";
 
-/* The top bar: the app's name (with a "Kids" tag when that library is
- * open), the three-step flow as tabs, Library off to the side (it's a
+/* The top bar: the app's name, which leads Home (with a "Kids" tag when
+ * that library is open), the three-step flow as tabs, Library off to the side (it's a
  * destination, not a step), and the two actions that touch the whole draft
  * (New pack, Reload content) tucked behind "…" so they don't compete with
  * the tabs for attention. Below `md` Library moves into that "…" menu — the
@@ -88,16 +88,28 @@ export default function TopBar({
           Keep filters off the header and any wrapper of its menus, or the
           trap comes back. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-panel backdrop-blur supports-[backdrop-filter]:bg-panel/90" />
-      <h1 className="flex shrink-0 items-center gap-1 text-lg font-semibold text-fg sm:mr-1 sm:gap-1.5">
-        <Mochi size={30} />
-        {/* Kids mode's tag takes the room the name needs below lg, where
-            the bar would otherwise clip Go. */}
-        <span className={mode === "kids" ? "sr-only lg:not-sr-only" : "sr-only sm:not-sr-only"}>Lingo Dojo</span>
-        {mode === "kids" && (
-          <span className="rounded-full bg-accent-soft px-1 py-0.5 text-[10px] font-medium leading-none text-accent sm:px-1.5 sm:text-[11px]" data-testid="mode-tag">
-            Kids
-          </span>
-        )}
+      {/* The name is the way Home (ld-h47.3): the welcome screen isn't a
+          step of the flow, so it has no pill among the tabs. */}
+      <h1 className="shrink-0 text-lg font-semibold text-fg sm:mr-1">
+        <button
+          type="button"
+          className="flex items-center gap-1 rounded-xl hover:opacity-80 sm:gap-1.5"
+          aria-current={tab === "home" ? "page" : undefined}
+          title="Home"
+          onClick={() => onTab("home")}
+          data-testid="home-link"
+        >
+          <Mochi size={30} />
+          {/* Kids mode's tag takes the room the name needs below lg, where
+              the bar would otherwise clip Go. */}
+          <span className={mode === "kids" ? "sr-only lg:not-sr-only" : "sr-only sm:not-sr-only"}>Lingo Dojo</span>
+          <span className="sr-only">, home</span>
+          {mode === "kids" && (
+            <span className="rounded-full bg-accent-soft px-1 py-0.5 text-[10px] font-medium leading-none text-accent sm:px-1.5 sm:text-[11px]" data-testid="mode-tag">
+              Kids
+            </span>
+          )}
+        </button>
       </h1>
       {/* min-w-0 + overflow-x-auto: on a phone narrower than the three tabs
           the strip scrolls sideways by itself instead of widening the page. */}
@@ -117,7 +129,7 @@ export default function TopBar({
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} className="hidden md:flex" />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} className="hidden md:flex" />
         <ThemeToggle />
-        <OverflowMenu onNewPack={onNewPack} onReload={onReload} reloading={reloading} ready={ready} libraryActive={tab === "library"} onLibrary={() => onTab("library")}
+        <OverflowMenu homeActive={tab === "home"} onHome={() => onTab("home")} onNewPack={onNewPack} onReload={onReload} reloading={reloading} ready={ready} libraryActive={tab === "library"} onLibrary={() => onTab("library")}
           practiceActive={tab === "practice"} onPractice={() => onTab("practice")} picturesActive={mode === "kids" ? null : tab === "pictures"} onPictures={() => onTab("pictures")}
           progressActive={mode === "kids" ? null : tab === "progress"} onProgress={() => onTab("progress")}
           readingsActive={user.isAdmin ? tab === "readings" : null} onReadings={() => onTab("readings")} username={user.username} onManageLearners={onManageLearners} onLogout={onLogout}
@@ -218,6 +230,8 @@ const menuItemClass = "px-3 py-2 text-left text-sm text-fg-2 hover:bg-raised dis
  *  has no room for its tab. The account's two actions (Who's practicing?,
  *  Log out) close the menu, under the username. */
 function OverflowMenu({
+  homeActive,
+  onHome,
   onNewPack,
   onReload,
   reloading,
@@ -238,6 +252,10 @@ function OverflowMenu({
   stickersActive,
   onStickers,
 }: {
+  /** Whether Home is showing. Home is in the menu at every width: the name
+   *  that leads there is only a face on a phone. */
+  homeActive: boolean;
+  onHome: () => void;
   onNewPack: () => void;
   onReload: () => void;
   reloading: boolean;
@@ -275,6 +293,19 @@ function OverflowMenu({
           <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
           <div role="menu" className="absolute right-0 z-50 mt-1 flex w-52 flex-col overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-lg">
             <ThemeChoices />
+            <button
+              type="button"
+              role="menuitem"
+              aria-current={homeActive ? "page" : undefined}
+              className={`${menuItemClass} border-b border-line ${homeActive ? "font-medium text-fg" : ""}`}
+              onClick={() => {
+                onHome();
+                setOpen(false);
+              }}
+              data-testid="menu-home"
+            >
+              Home
+            </button>
             <button
               type="button"
               role="menuitem"
