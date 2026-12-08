@@ -28,7 +28,7 @@ type Digest = typeof recentDigests.$inferSelect;
 
 /**
  * The attempt a new session of scene `key` builds on: `preferred` (the
- * session Practice again was pressed on) when it is this language's, this
+ * session Play again was pressed on) when it is this language's, this
  * scene's, ended and its recap done; else the scene's latest such session.
  * A session whose recap failed, was skipped or is still being written has
  * nothing to carry, so it is passed over.

@@ -2901,11 +2901,11 @@ Access in System Settings, or keep the checkout elsewhere.
 Added 2026-11-17 (bead `ld-qxw`, migration `0008_revisit`). The learner can
 practise a past scene again from History, and any session of a scene played
 before builds on its last attempt. Decisions (interview, 2026-11-17):
-Practice again loads the snapshot as played; the last attempt's kept
+Play again loads the snapshot as played; the last attempt's kept
 phrases, corrections and a briefing all carry over; History groups by
 scene, with a 7-day card and a model-written digest once a day; the recap
 compares with last time; a session links to the last attempt however it
-was started; kids get grouping, Practice again and kept words only.
+was started; kids get grouping, Play again and kept words only.
 
 **Same scene** (`scene_key`, `scripts/revisit.mjs` `sceneKey`): `s:<scenario
 id>` for a library scene, picked or drawn by a random scene (the drawn one),
@@ -2919,7 +2919,7 @@ LC_CTYPE, so under a C locale a non-ASCII capital can split an old group). Reade
 
 **The previous attempt** (`web/server/revisit.ts` `previousAttempt`), chosen
 once when the conversation is made: the session `ConversationCreateRequest.previous`
-names (Practice again's) when it is this language's, this scene's, played
+names (Play again's) when it is this language's, this scene's, played
 in the same target language (`conversations.target_language`: a pack whose
 overrides move it is not a retry), ended, with `extraction_status =
 'done'`; else the scene's latest such session.
@@ -2971,7 +2971,7 @@ most recently first; `GET /api/conversations?scene=<key>` lists one
 scene's (compared on the column itself, so the index serves it). Index `conversations_profile_scene_idx (language_profile_id,
 scene_key, started_at)`. `ConversationSummary` carries `sceneKey` and
 `buildsOn: {id | null, startedAt}`. `GET /api/conversations/:id` carries
-`pack`, the snapshot without the server's keys, which Practice again loads
+`pack`, the snapshot without the server's keys, which Play again loads
 into the Go tab as an unsaved draft (App `practiceAgain`); its id rides
 along as `previous` until a conversation builds on something.
 
@@ -3003,7 +3003,7 @@ Code: pure `scripts/revisit.mjs`; server `web/server/revisit.ts`
 (previous attempt, overview, digest run), `conversations.ts` (create,
 scenes, `?scene=`), `voice.ts` (briefing), `extraction.ts` (comparison),
 `recall.ts` (`sessionReview`'s `first`); client `HistoryView.tsx` (scene
-rows, the week card, Practice again), `SessionRecap.tsx` (Since last time),
+rows, the week card, Play again), `SessionRecap.tsx` (Since last time),
 `GoTab.tsx` (the "Building on your session of …" line). Tests:
 `revisit.test.mjs`, `revisit.http.test.mjs`, `db-migration-0008.test.mjs`,
 `migration-0008.pg.test.mjs`.
@@ -3065,7 +3065,7 @@ server and the Scene tab alike:
   at the bottom lists each with Restore. No confirm: it is that easily
   undone. The selected scene stays listed even when hidden, marked so, so a
   draft never points at something the tab doesn't show.
-- **Nothing else.** A pack, a revisit or Practice again that names a hidden
+- **Nothing else.** A pack, a revisit or Play again that names a hidden
   scene plays it; preview and assemble never draw unless asked (`draw: true`, Copy: the export's draw, no recent avoidance, nothing stored, reply `drawn`). Hides are not part of a
   pack or its snapshot.
 
@@ -4882,7 +4882,7 @@ Tests: `scripts/tests/rewards.test.mjs` (pure rules and PGlite queries),
 | 9 | Backups | 2 |
 | 10 | Tailscale serve: allowed host, origin test (built); verify login and a voice turn from a second device (owner) | 1 |
 | 11 | Session length: picker, Time budget section, per-turn clock, +5 min | none (can ship first) |
-| 12 | Revisit (`ld-qxw`, migration 0008): History by scene, Practice again, building on the last attempt, the recap's comparison, the week card and daily digest. **Built** (see "Revisit") | 5, 6 |
+| 12 | Revisit (`ld-qxw`, migration 0008): History by scene, Play again, building on the last attempt, the recap's comparison, the week card and daily digest. **Built** (see "Revisit") | 5, 6 |
 | 13 | Hidden scenes (`ld-ke1`, migration 0009): hide library scenes and folders per language, left out of the Scene tab and random draws. **Built** (see "Hidden scenes") | 2 |
 
 Phases 5–8 can run in parallel once 4 lands.

@@ -1,6 +1,6 @@
 // Revisit end to end over HTTP (docs/DATA.md §Revisit; web/server/revisit.ts,
 // conversations.ts, voice.ts, extraction.ts): a scene played again builds on
-// its last attempt with a finished recap (Practice again: the one pressed),
+// its last attempt with a finished recap (Play again: the one pressed),
 // carrying its kept phrases into the review, a briefing into the turn's
 // prompt (adults) and a comparison into the new recap; History lists by
 // scene; the overview counts the week and writes the digest once a day.
@@ -218,7 +218,7 @@ test("the same scene: a library scene by id, a quick one by its text; nothing li
   assert.equal((await snapshot(forged.id)).revisit, undefined);
 });
 
-test("Practice again builds on the session it was pressed on, when it is that scene's with a recap; otherwise on the latest", async () => {
+test("Play again builds on the session it was pressed on, when it is that scene's with a recap; otherwise on the latest", async () => {
   const sam = await someone();
   const one = await session(sam);
   const two = await session(sam);
@@ -230,7 +230,7 @@ test("Practice again builds on the session it was pressed on, when it is that sc
   assert.notEqual((await start(sam, { previous: hers.id })).buildsOn.id, hers.id, "never another learner's");
   assert.equal((await start(sam, { previous: "not-a-uuid" })).buildsOn.id, two.id, "a malformed id is ignored: the latest");
 
-  // The pack as played comes back for Practice again, without the server's keys.
+  // The pack as played comes back for Play again, without the server's keys.
   const got = await sam.call("GET", `/api/conversations/${two.id}?limit=1`);
   assert.equal(got.body.pack.scenario, "market");
   for (const k of ["review", "random_draw", "revisit"]) assert.equal(k in got.body.pack, false, k);

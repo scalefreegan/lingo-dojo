@@ -981,7 +981,7 @@ export interface VoiceTurnErrorEvent {
 /** POST /api/conversations: the session's first turn is about to run. */
 export interface ConversationCreateRequest {
   mode: Mode;
-  /** Practice again: the session this one was started from, built on when
+  /** Play again: the session this one was started from, built on when
    *  it is the same scene with a finished recap; otherwise (or absent) the
    *  scene's latest attempt with one is (docs/DATA.md §Revisit). */
   previous?: string;

@@ -481,7 +481,7 @@ export function playedPack(pack: PackInput, conv: Pick<Conversation, "packSnapsh
 async function makeConversation(body: Partial<ConversationCreateRequest>, mode: Mode, ctx: LearnerCtx, opts: { avoid?: string } = {}): Promise<Conversation> {
   if (!isPack(body?.pack)) throw new HttpError(400, "body must carry the pack");
   // `review`, `random_draw` and `revisit` in a snapshot are the server's
-  // (below), never the client's: Practice again sends a snapshot back.
+  // (below), never the client's: Play again sends a snapshot back.
   const { review: _ignored, random_draw: _alsoIgnored, revisit: _andThis, ...sent } = body.pack as PackInput & { review?: unknown; random_draw?: unknown; revisit?: unknown };
   const random = randomSceneOf(sent);
   await endIdle(ctx.user.id);
@@ -509,7 +509,7 @@ async function makeConversation(body: Partial<ConversationCreateRequest>, mode: 
   const scenarioId = typeof pack.scenario === "string" && pack.scenario ? pack.scenario : null;
   const scenario = scenarioId ? library.scenarios.find((s) => s.id === scenarioId) : undefined;
   // Revisit (docs/DATA.md §Revisit): a scene played before builds on its
-  // last attempt with a finished recap (Practice again: the session it was
+  // last attempt with a finished recap (Play again: the session it was
   // pressed on, when that is this scene and has one). What it carries is
   // frozen into the snapshot now, like the review: the briefing, the review
   // and the recap's comparison never change under a later edit or delete.

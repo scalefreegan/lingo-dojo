@@ -9,7 +9,7 @@ import { RANDOM_COPY_HINT, inBankLanguage, type PackStatus, type SaveOutcome, ty
 import { scenesWord } from "../../shared/scenes.ts";
 import VoicePanel from "./VoicePanel";
 
-/* Go tab: the calm, final screen. Practising here in the dojo is the main
+/* Go tab: the calm, final screen. Playing the scene here in the dojo is the main
  * action; copying the prompt to paste into another voice app is the
  * alternative, a small copy icon on the scene card. Then the ways to keep it
  * (save, export), and the literal markdown behind a toggle. */
@@ -80,10 +80,10 @@ export default function GoTab({
   active?: boolean;
   /** Whether the session is going, over or not begun. A state setter: stable. */
   onSceneStatus?: (status: SceneStatus) => void;
-  /** Practice again from History: the session this draft came from (sent
+  /** Play again from History: the session this draft came from (sent
    *  when the next conversation is made). null otherwise. */
   revisit?: { id: string; startedAt: string } | null;
-  /** A conversation was made (or the session restarted): Practice again's
+  /** A conversation was made (or the session restarted): Play again's
    *  request has been used. Stable. */
   onRevisitUsed?: () => void;
 }) {
@@ -191,14 +191,14 @@ export default function GoTab({
             </p>
           ))}
         {(buildsOn || revisit) && (
-          // Practice again, or a scene played before: what this session
+          // Play again, or a scene played before: what this session
           // takes from last time, so the learner knows why it comes up.
           <p className="text-sm text-accent" data-testid="builds-on" aria-live="polite">
             {buildsOn
               ? kids
                 ? `Bringing back words from your last time here (${day(buildsOn.startedAt)}).`
                 : `Building on your session of ${day(buildsOn.startedAt)}: its corrections and phrases are in the dojo master's notes.`
-              : `Practising again: builds on your session of ${day(revisit!.startedAt)} when you start.`}
+              : `Playing again: builds on your session of ${day(revisit!.startedAt)} when you start.`}
           </p>
         )}
         <p className="text-sm text-fg-2">{learnerLine || "Learner not set"}</p>

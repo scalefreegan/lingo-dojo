@@ -72,7 +72,7 @@ opening as soon as the voice settings are in.
   way.
 - **Looking first.** The Go tab reached by its tab starts nothing. Its card
   has **Voice settings** under the button, which opens the session with the
-  settings showing and a Start of its own. History's Practice again and
+  settings showing and a Start of its own. History's Play again and
   Clone still land on Go without starting.
 
 ## How a turn works
@@ -1421,7 +1421,7 @@ A scene played before builds on its last attempt (docs/DATA.md §Revisit):
 for adults, every turn's system prompt ends with a **Building on last time**
 section (the earlier recap's summary, corrections and kept phrases, between
 `[LAST TIME IN THIS SCENE]` and `[END OF LAST TIME]`), and the Go tab says
-which session it builds on. History's **Practice again** loads a session's
+which session it builds on. History's **Play again** loads a session's
 pack, as played, into the Go tab.
 
 - **Start.** The session's first turn makes a conversation

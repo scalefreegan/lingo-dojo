@@ -480,7 +480,7 @@ export default function App({
     return null;
   }
 
-  // Practice again (docs/DATA.md §Revisit): the History session the draft
+  // Play again (docs/DATA.md §Revisit): the History session the draft
   // was loaded from, sent with the next conversation so it builds on that
   // attempt; cleared once one has, or when another pack is loaded.
   // `scene`: the draft's scene when it was loaded; picking another scene
@@ -489,7 +489,7 @@ export default function App({
   const [revisit, setRevisit] = useState<{ id: string; startedAt: string; scene: string } | null>(null);
   const revisitUsed = useCallback(() => setRevisit(null), []);
 
-  /** Practice again: the pack exactly as that session played it (a random
+  /** Play again: the pack exactly as that session played it (a random
    *  scene: the scene it drew) into the Go tab, unsaved, ready to Start or
    *  tweak. Its own saved pack, if any, is left alone. */
   async function practiceAgain(c: ConversationSummary): Promise<void> {
@@ -707,7 +707,7 @@ export default function App({
       )}
 
       {/* The content agent writes units and packs; on the Go tab it would only
-          sit over the practice session, so it shows on the building tabs. */}
+          sit over the scene being played, so it shows on the building tabs. */}
       {/* Hidden, not unmounted: a turn in progress keeps streaming. Admins
           only: it edits the library everyone shares (the server says 403 to
           anyone else, so this is the courtesy, not the guard). */}
@@ -774,7 +774,7 @@ function editable(file: string, root: string): { kind: ContentFileKind; id: stri
   return { kind: m[1] === "units" ? "unit" : "scenario", id: m[2] };
 }
 
-/** Which scene a draft plays, as Practice again remembers it. */
+/** Which scene a draft plays, as Play again remembers it. */
 function draftScene(d: Draft): string {
   return d.scenarioMode === "quick" ? `q:${d.quickScenario.trim()}` : d.scenarioMode === "random" ? "random" : `s:${d.scenario}`;
 }
