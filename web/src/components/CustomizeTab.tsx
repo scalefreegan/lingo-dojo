@@ -15,12 +15,16 @@ export default function CustomizeTab({
   content,
   draft,
   onChange,
-  onNext,
+  onStart,
+  live = false,
 }: {
   content: ContentReply;
   draft: Draft;
   onChange: (d: Draft) => void;
-  onNext: () => void;
+  /** The last step: the Go tab with the scene started (App startScene). */
+  onStart: () => void;
+  /** A session is going on the Go tab: the button leads back to it. */
+  live?: boolean;
 }) {
   const [openSlot, setOpenSlot] = useState<string | null>(null);
   const changed = useMemo(() => changedSlots(content, draft), [content, draft]);
@@ -90,8 +94,10 @@ export default function CustomizeTab({
         <button type="button" className="text-sm text-fg-3 hover:text-fg-2 hover:underline" onClick={() => onChange(resetUnitsToDefaults(content, draft))}>
           Reset to defaults
         </button>
-        <Button variant="primary" onClick={onNext}>
-          Next: Go →
+        {/* The choices are made: this starts the scene, it doesn't stop at
+            Go for another button. (Go's own tab is the way to look first.) */}
+        <Button variant="primary" onClick={onStart} data-testid="customize-start">
+          {live ? "Back to the scene →" : "Start the scene →"}
         </Button>
       </div>
     </div>

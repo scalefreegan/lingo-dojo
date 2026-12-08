@@ -21,7 +21,9 @@ export default function SummaryBar({
   result,
   pending,
   onTab,
-  onPractice,
+  onStart,
+  live = false,
+  onGo = false,
 }: {
   content: ContentReply;
   draft: Draft;
@@ -34,8 +36,13 @@ export default function SummaryBar({
   result: AssembleResult | null;
   pending: boolean;
   onTab: (t: Tab) => void;
-  /** Open the voice session on the Go tab. */
-  onPractice: () => void;
+  /** Start the scene: the Go tab, with the session started (or, while one
+   *  is going, just the Go tab). */
+  onStart: () => void;
+  /** A session is going on the Go tab. */
+  live?: boolean;
+  /** The Go tab is the one showing. */
+  onGo?: boolean;
 }) {
   const changedCount = useMemo(() => changedSlots(content, draft).size, [content, draft]);
   const warningsCount = result?.warnings.length ?? 0;
@@ -72,7 +79,7 @@ export default function SummaryBar({
           </button>
         )}
       </div>
-      {/* Practising in the dojo is the main action; copying the prompt for
+      {/* Starting the scene is the main action; copying the prompt for
           another voice app is the alternative, an icon. */}
       <button
         type="button"
@@ -86,9 +93,21 @@ export default function SummaryBar({
       >
         {copyStatus === "copied" ? "✓" : copyStatus === "failed" ? "!" : "⧉"}
       </button>
-      <Button variant="primary" className="shrink-0" onClick={onPractice} disabled={!markdown || !!blocked} title={blocked ?? undefined}>
-        <Mochi size={20} /> Practice
-      </Button>
+      {/* One press starts it. While a scene is going the button leads back
+          to it instead, and on the Go tab itself there is nothing to press. */}
+      {live ? (
+        !onGo && (
+          <Button variant="primary" className="shrink-0" onClick={onStart} data-testid="summary-start">
+            <Mochi size={20} /> <span className="sm:hidden">Back</span>
+            <span className="max-sm:hidden">Back to the scene</span>
+          </Button>
+        )
+      ) : (
+        <Button variant="primary" className="shrink-0" onClick={onStart} disabled={!markdown || !!blocked} title={blocked ?? undefined} data-testid="summary-start">
+          <Mochi size={20} /> <span className="sm:hidden">Start</span>
+          <span className="max-sm:hidden">Start the scene</span>
+        </Button>
+      )}
     </div>
   );
 }

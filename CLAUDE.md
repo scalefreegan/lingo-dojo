@@ -115,6 +115,14 @@ most one Azure call per clip and record version (an O_EXCL ledger,
 record holds Azure's spans: the clip is read again on them, `spansFrom`);
 the tips are pure rules in `web/shared/compare.ts`, never touching the
 scorer.
+Start the scene (ld-h47.1, docs/VOICE.md §Starting the scene; no migration):
+one press starts a session, from the bar under the tabs, the end of Customize
+and the Go tab's card (`App.startScene` bumps `startSeq`; `VoicePanel` takes
+each bump up once and `VoiceSession` asks for the opening when the voice
+settings are in). Never over a session that is going (`SceneStatus`: the
+buttons read Back to the scene), over a reload's session, or from another
+tab's press while one is open elsewhere; an ended one makes way as Restart
+does. Where it can't start, the request is dropped and the card says why.
 Talk dock and practice parts (ld-415, docs/VOICE.md §The talk dock, §Practice
 parts and the veil; no migration): the session's controls are one dock, fixed
 to the screen's bottom below 64rem (`--dock` on `<html>` is its height). A

@@ -25,7 +25,7 @@ import SharedReadingsView from "./components/SharedReadingsView";
 import StickerBookView from "./components/StickerBookView";
 import AgentDrawer from "./components/AgentDrawer";
 import ScriptProvider from "./components/ScriptProvider";
-import type { PackStatus, SaveOutcome, Tab } from "./components/shared";
+import type { PackStatus, SaveOutcome, SceneStatus, Tab } from "./components/shared";
 import { EditFile, IsAdmin } from "./viewer";
 import FileEditor from "./components/FileEditor";
 
@@ -110,9 +110,13 @@ export default function App({
   // only ever sets state from its async callbacks.
   const [settled, setSettled] = useState<{ pack: PackInput; version: number } | null>(null);
   const [saveRequest, setSaveRequest] = useState<{ title: string; folder: string; seq: number } | null>(null);
-  // The sticky bar's Practice: go to the Go tab with the voice session open.
-  // Cleared once the panel has opened, so a later visit to Go doesn't reopen it.
-  const [practiceRequest, setPracticeRequest] = useState(false);
+  // Start the scene (the sticky bar, Customize's last button): the Go tab,
+  // with the session started. One press is one bump; the session takes each
+  // up once (VoicePanel), so a later visit to Go starts nothing.
+  const [startSeq, setStartSeq] = useState(0);
+  // Whether the Go tab's session is going, over or not begun: a scene that
+  // is going is gone back to, never started over from another tab.
+  const [sceneStatus, setSceneStatus] = useState<SceneStatus>("idle");
   const [tab, setTabState] = useState<Tab>(() => loadRememberedTab(language.id));
 
   const setTab = useCallback(
@@ -535,6 +539,12 @@ export default function App({
     setTab("scene");
   }
 
+  /** Start the scene: one press from anywhere. */
+  function startScene() {
+    if (sceneStatus !== "live") setStartSeq((n) => n + 1);
+    setTab("go");
+  }
+
   // The loaded library must be this mode's before anything is drawn from it:
   // between a switch and its reply, `content` is still the old mode's.
   const ready = content?.mode === mode ? content : null;
@@ -579,10 +589,7 @@ export default function App({
       )}
       {ready && draft && pack && (
         <SummaryBar content={ready} draft={draft} pack={pack} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock} result={shownResult} pending={assembling} onTab={setTab}
-          onPractice={() => {
-            setPracticeRequest(true);
-            setTab("go");
-          }}
+          onStart={startScene} live={sceneStatus === "live"} onGo={tab === "go"}
         />
       )}
 
@@ -596,7 +603,7 @@ export default function App({
               <SceneTab key={mode} languageId={language.id} content={ready} draft={draft} hidden={hiddenScenes} hiddenRows={hiddenRows} onHide={setSceneHidden}
                 onChange={setDraft} onNext={() => setTab("customize")} />
             )}
-            {tab === "customize" && <CustomizeTab key={mode} content={ready} draft={draft} onChange={setDraft} onNext={() => setTab("go")} />}
+            {tab === "customize" && <CustomizeTab key={mode} content={ready} draft={draft} onChange={setDraft} onStart={startScene} live={sceneStatus === "live"} />}
             {/* Go stays mounted while another tab is open, so a practice
                 session survives a look at Scene or a word with the content
                 agent; leaving Go stops its audio and mic (`active`). */}
@@ -627,8 +634,8 @@ export default function App({
                 saveRequest={saveRequest}
                 onSave={save}
                 langs={voiceLangs}
-                practiceRequest={practiceRequest}
-                onPracticeOpened={() => setPracticeRequest(false)}
+                startSeq={startSeq}
+                onSceneStatus={setSceneStatus}
                 revisit={revisit && revisit.scene === draftScene(draft) ? revisit : null}
                 onRevisitUsed={revisitUsed}
               />
