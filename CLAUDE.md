@@ -65,7 +65,7 @@ records it in `pack_snapshot.random_draw`, and every turn plays that one
 Revisit (migration 0008, docs/DATA.md §Revisit; pure rules in
 `scripts/revisit.mjs`, server `web/server/revisit.ts`): `conversations.scene_key`
 groups History by scene; a new session of a scene played before links to its
-last attempt with a done recap (`previous_conversation_id`, SET NULL; Practice
+last attempt with a done recap (`previous_conversation_id`, SET NULL; Play
 again's `previous` preferred) and freezes what it carries in
 `pack_snapshot.revisit` (kept phrases first in the review; for adults a
 briefing in every turn's system prompt and a `vsLast` comparison in the
@@ -123,6 +123,11 @@ settings are in). Never over a session that is going (`SceneStatus`: the
 buttons read Back to the scene), over a reload's session, or from another
 tab's press while one is open elsewhere; an ended one makes way as Restart
 does. Where it can't start, the request is dropped and the card says why.
+Scene and Practice, the two words (ld-h47.2): the live voice session is a
+**scene** (Start the scene, Back to the scene, History's Play again, "Your
+scene"); one run of it is still a session. **Practice** in the UI means only
+the Practice tab (flashcards, drills, the picture game). A warm-up's practice
+part (kind `practice`) and the prompts the model reads keep their words.
 Talk dock and practice parts (ld-415, docs/VOICE.md §The talk dock, §Practice
 parts and the veil; no migration): the session's controls are one dock, fixed
 to the screen's bottom below 64rem (`--dock` on `<html>` is its height). A

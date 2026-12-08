@@ -131,12 +131,14 @@ export function planTurnWrite({ stored, screen, message, master }) {
 }
 
 /** A conversation's title: what the browser showed as the scene, else the
- *  pack's title, the scenario's, or the first line of a quick scenario. */
+ *  pack's title, the scenario's, or the first line of a quick scenario.
+ *  With none of them it is an untitled scene (never "Practice": that word is
+ *  the Practice tab's; titles stored before keep theirs). */
 export function conversationTitle({ title, pack, scenarioTitle }) {
   const first = [title, pack?.title, scenarioTitle, String(pack?.quick_scenario ?? "").split("\n")[0]]
     .map(space)
     .find(Boolean);
-  return (first || "Practice session").slice(0, 200);
+  return (first || "Untitled scene").slice(0, 200);
 }
 
 /** The largest start a page may name: Postgres's integer, which `turns.idx`

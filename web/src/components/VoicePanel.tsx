@@ -120,7 +120,7 @@ export default function VoicePanel({
    *  session's conversation was made, null again at Restart and Close. A
    *  state setter: stable. */
   onDrawn?: (scenarioId: string | null) => void;
-  /** Practice again: the History session this draft was loaded from, sent
+  /** Play again: the History session this draft was loaded from, sent
    *  when the conversation is made (docs/DATA.md §Revisit). */
   previous?: string | null;
   /** The earlier attempt a new conversation builds on (null when it builds
@@ -2275,7 +2275,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       <div className="flex flex-wrap items-start gap-3">
         <Mochi size={56} className="shrink-0" mood={mochiMood(findingVoice ? "idle" : phase, started)} title={`Sensei Mochi, ${MOOD_LABEL[mochiMood(findingVoice ? "idle" : phase, started)]}`} />
         <div className="flex min-w-40 flex-1 flex-col gap-0.5 pt-1">
-        <h2 className="text-xl font-semibold text-fg">Practice by voice</h2>
+        <h2 className="text-xl font-semibold text-fg">Your scene</h2>
         {reply && (
           <span className="text-sm text-fg-3 sm:text-xs">
             {PROVIDER_LABEL[provider]}
@@ -2490,7 +2490,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       )}
       {saving && !saving.on && (
         <p className="rounded-md bg-warn-soft p-3 text-sm text-warn" data-testid="voice-unsaved">
-          This session isn't being saved ({saving.why}). Practice goes on; the next turn tries again. Copy transcript keeps it.
+          This session isn't being saved ({saving.why}). The scene goes on; the next turn tries again. Copy transcript keeps it.
         </p>
       )}
 
@@ -2533,7 +2533,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
             </div>
           )}
           {/* A message for the dojo master waiting in the box is tagged, not
-              a mode: ▶ sends it to the dojo master; × makes it a practice answer. */}
+              a mode: ▶ sends it to the dojo master; × makes it an answer in the scene. */}
           {direct && (
             <span className="flex items-center gap-1 self-start rounded-full bg-accent-soft py-0.5 pr-1 pl-2.5 text-sm text-fg sm:text-xs" data-testid="voice-direct-tag">
               💬 To the dojo master · {langs.native || "your language"}
@@ -2541,8 +2541,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                 type="button"
                 className="rounded-full px-1.5 text-fg-3 hover:bg-raised hover:text-fg"
                 onClick={() => setDirect(false)}
-                aria-label="Send it as a practice answer instead"
-                title="Send it as a practice answer instead"
+                aria-label="Send it as your answer in the scene instead"
+                title="Send it as your answer in the scene instead"
               >
                 ×
               </button>

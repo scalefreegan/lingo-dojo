@@ -13,7 +13,7 @@ import { Flag } from "./Flag";
 /* History, in the Library tab: the active learner's saved voice sessions
  * (docs/DATA.md §Conversations), grouped by scene (§Revisit): each scene
  * once, the one played most recently first, a page at a time, with how many
- * times it was played; expanding a scene lists its sessions. Practice again
+ * times it was played; expanding a scene lists its sessions. Play again
  * loads a session's pack, exactly as played, into the Go tab, and the next
  * session builds on that attempt. Above the list (adults), a card for the
  * last 7 days and the digest written once a day. Opening a session shows its
@@ -58,7 +58,7 @@ type Props = {
   bankLanguage?: unknown;
   /** A kids learner: no week card, no digest. */
   kids?: boolean;
-  /** Practice again: the session's pack into the Go tab (App). */
+  /** Play again: the session's pack into the Go tab (App). */
   onPracticeAgain?: (c: ConversationSummary) => Promise<void>;
 };
 
@@ -178,7 +178,7 @@ export default function HistoryView({ bankLanguage, kids = false, onPracticeAgai
       <h2 className="text-sm font-medium text-fg">Past sessions</h2>
       {error && <p className="rounded-md bg-err-soft p-3 text-sm text-err">{error}</p>}
       {!loading && !error && groups.length === 0 ? (
-        <p className="text-sm text-fg-3">None yet. A voice session on the Go tab is saved here as you practise.</p>
+        <p className="text-sm text-fg-3">None yet. Each scene you play on the Go tab is saved here.</p>
       ) : (
         <ul className="overflow-hidden rounded-lg border border-line" aria-label="Past sessions">
           {groups.map((g) => (
@@ -199,7 +199,7 @@ export default function HistoryView({ bankLanguage, kids = false, onPracticeAgai
   );
 }
 
-/** Practice again, with its own busy and error state (the pack is fetched
+/** Play again, with its own busy and error state (the pack is fetched
  *  first). */
 function PracticeAgainButton({ c, onPracticeAgain }: { c: ConversationSummary; onPracticeAgain?: (c: ConversationSummary) => Promise<void> }) {
   const [busy, setBusy] = useState(false);
@@ -225,7 +225,7 @@ function PracticeAgainButton({ c, onPracticeAgain }: { c: ConversationSummary; o
           }
         }}
       >
-        {busy ? "Loading…" : "Practice again"}
+        {busy ? "Loading…" : "Play again"}
       </Button>
       {error && <span className={`${fine} text-err`}>Couldn't load it: {error}</span>}
     </>

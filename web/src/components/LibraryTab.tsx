@@ -23,7 +23,7 @@ type LibraryProps = PackActions & {
   onRestored: (p: Pack) => Promise<void>;
   /** A restore was refused as stale (409): re-list the packs. */
   onStale: () => Promise<void>;
-  /** History's Practice again: that session's pack into the Go tab. */
+  /** History's Play again: that session's pack into the Go tab. */
   onPracticeAgain: (c: ConversationSummary) => Promise<void>;
 };
 

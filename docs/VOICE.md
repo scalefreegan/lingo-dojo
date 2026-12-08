@@ -72,7 +72,7 @@ opening as soon as the voice settings are in.
   way.
 - **Looking first.** The Go tab reached by its tab starts nothing. Its card
   has **Voice settings** under the button, which opens the session with the
-  settings showing and a Start of its own. History's Practice again and
+  settings showing and a Start of its own. History's Play again and
   Clone still land on Go without starting.
 
 ## How a turn works
@@ -297,7 +297,7 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   and the message goes as `[direct] …`, which the adapter says is a request
   to act on, not an answer to grade. With "check what it heard" on, the
   words wait in the text box under a small **💬 To the dojo master** tag;
-  Send sends them, and the tag's × turns them into a practice answer.
+  Send sends them, and the tag's × turns them into an answer in the scene.
 - **Definitions.** Each turn ends with a `GLOSS:` line the app shows but
   never speaks: `term = meaning` entries split by ` | `, a translation of
   each whole target-language sentence plus up to six key words or set
@@ -1421,7 +1421,7 @@ A scene played before builds on its last attempt (docs/DATA.md §Revisit):
 for adults, every turn's system prompt ends with a **Building on last time**
 section (the earlier recap's summary, corrections and kept phrases, between
 `[LAST TIME IN THIS SCENE]` and `[END OF LAST TIME]`), and the Go tab says
-which session it builds on. History's **Practice again** loads a session's
+which session it builds on. History's **Play again** loads a session's
 pack, as played, into the Go tab.
 
 - **Start.** The session's first turn makes a conversation
