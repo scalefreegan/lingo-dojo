@@ -103,12 +103,12 @@ export default function TopBar({
           {/* Kids mode's tag takes the room the name needs below lg, where
               the bar would otherwise clip Go. */}
           <span className={mode === "kids" ? "sr-only lg:not-sr-only" : "sr-only sm:not-sr-only"}>Lingo Dojo</span>
-          <span className="sr-only">, home</span>
           {mode === "kids" && (
             <span className="rounded-full bg-accent-soft px-1 py-0.5 text-[10px] font-medium leading-none text-accent sm:px-1.5 sm:text-[11px]" data-testid="mode-tag">
               Kids
             </span>
           )}
+          <span className="sr-only">, home</span>
         </button>
       </h1>
       {/* min-w-0 + overflow-x-auto: on a phone narrower than the three tabs

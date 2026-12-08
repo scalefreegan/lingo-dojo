@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import type { LanguageInfo, LearnerInfo, PracticeStats } from "../types";
+import type { LanguageInfo, LearnerInfo } from "../types";
 import { practiceStats } from "../practiceApi";
-import { practiceLine } from "../home";
+import { practiceAsk, practiceLine } from "../home";
+import { readPref } from "../prefs";
 import { scenesWord } from "../../shared/scenes.ts";
 import { Flag } from "./Flag";
 import { Mochi, Tako } from "./Mascots";
@@ -14,8 +15,9 @@ import type { SceneStatus, Tab } from "./shared";
  * already in the phrase bank (the Practice tab). Everything else is reached
  * from the bar; this page only points.
  *
- * It asks the server for one thing, an adult's practice counts: the same
- * read the Practice tab opens with, which never starts a generation call.
+ * It asks the server for one thing, an adult's practice counts for the
+ * drill the Practice tab will open on: the same read that tab opens with,
+ * which never starts a generation call.
  * A kids learner gets no numbers (and the route is not theirs). */
 export default function HomeView({
   learner,
@@ -79,7 +81,7 @@ export default function HomeView({
             <span className="font-medium text-fg" data-testid="home-scene-title">
               {sceneTitle || "No scene picked yet"}
             </span>
-            {poolSize != null && !blocked && <span className="text-sm text-fg-2">Drawn from {scenesWord(poolSize)} when you start.</span>}
+            {poolSize != null && !blocked && !live && <span className="text-sm text-fg-2">Drawn from {scenesWord(poolSize)} when you start.</span>}
             {blocked && !live && (
               <span className="text-sm text-err" role="alert">
                 {blocked}
@@ -106,6 +108,13 @@ export default function HomeView({
                 Pick another scene
               </button>
             )}
+            {/* A finished scene's recap is still on the Go tab until the next
+                one starts (it is in History either way): a way to it. */}
+            {status === "ended" && (
+              <button type="button" className={QUIET} onClick={() => onTab("go")} data-testid="home-recap">
+                See your last recap
+              </button>
+            )}
           </div>
         </section>
 
@@ -118,7 +127,7 @@ export default function HomeView({
           <p className="text-sm text-fg-2">
             {kids ? "Hear a word, tap its picture." : "Flashcards, listening, speaking and fill the gap, on the phrases from your scenes."}
           </p>
-          <div className="flex flex-1 flex-col justify-center">{!kids && <PracticeLine key={language.id} />}</div>
+          <div className="flex flex-1 flex-col justify-center">{!kids && <PracticeLine languageId={language.id} />}</div>
           <div>
             <Button variant="primary" className={BIG} onClick={() => onTab("practice")} data-testid="home-practice-go">
               {kids ? "Play" : "Practice"}
@@ -148,25 +157,28 @@ export default function HomeView({
 const BIG = "justify-center px-5 py-2.5 text-base";
 const QUIET = "rounded-md text-sm text-fg-2 underline decoration-dotted underline-offset-4 hover:text-fg";
 
-/** What is waiting in Practice, in words. Nothing while it loads or when
- *  the read fails: the card stands without it. */
-function PracticeLine() {
-  const [stats, setStats] = useState<PracticeStats | null>(null);
+/** What is waiting in Practice, in words: for the drill the tab will open
+ *  on, so the two never disagree. Nothing while it loads, when the read
+ *  fails, or when that drill is the picture game (no card counts): the card
+ *  stands without it. */
+function PracticeLine({ languageId }: { languageId: string }) {
+  const [line, setLine] = useState<string | null>(null);
   useEffect(() => {
+    const ask = practiceAsk(readPref(languageId, "practice"));
+    if (!ask) return;
     const ctrl = new AbortController();
-    // The Practice tab's default drill; due and new count phrases, whatever the drill.
-    practiceStats("flashcards", "mixed", ctrl.signal).then(
-      (r) => setStats(r.stats),
+    practiceStats(ask.mode, ask.direction, ctrl.signal).then(
+      (r) => setLine(practiceLine(r.stats, ask.mode === "cloze" ? (r.cloze?.waiting ?? 0) : 0)),
       (e) => {
         if (!ctrl.signal.aborted) console.warn("[lingo-dojo] home practice counts:", (e as Error).message);
       },
     );
     return () => ctrl.abort();
-  }, []);
-  if (!stats) return null;
+  }, [languageId]);
+  if (!line) return null;
   return (
     <p className="rounded-xl bg-raised px-3 py-2 text-sm text-fg-2" data-testid="home-practice-line">
-      {practiceLine(stats)}
+      {line}
     </p>
   );
 }

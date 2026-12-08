@@ -5,16 +5,35 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { practiceLine } from "../../web/src/home.ts";
+import { practiceAsk, practiceLine } from "../../web/src/home.ts";
 import { LIVE_MAX_AGE_MS, goingOn, parseLive } from "../../web/src/liveSession.ts";
 
-test("the Practice card says what is due first, else what is new, else where phrases come from", () => {
-  assert.equal(practiceLine({ due: 12, new: 3 }), "12 phrases due for review, and new ones to learn.");
-  assert.equal(practiceLine({ due: 1, new: 0 }), "1 phrase due for review.");
-  assert.equal(practiceLine({ due: 1200, new: 0 }), "1,200 phrases due for review.");
-  assert.equal(practiceLine({ due: 0, new: 1 }), "1 new phrase to learn.");
-  assert.equal(practiceLine({ due: 0, new: 40 }), "40 new phrases to learn.");
-  assert.equal(practiceLine({ due: 0, new: 0 }), "Nothing is due right now. Phrases come from the scenes you play.");
+const stats = (due, fresh, left = { new: 20, reviews: 100 }) => ({ due, new: fresh, left });
+
+test("the Practice card says what a session started now would ask, within the day's limits", () => {
+  assert.equal(practiceLine(stats(12, 3)), "15 cards ready: 12 to review, 3 new.");
+  assert.equal(practiceLine(stats(1, 0)), "1 card ready to review.");
+  assert.equal(practiceLine(stats(0, 1)), "1 new card ready to learn.");
+  assert.equal(practiceLine(stats(0, 40)), "20 new cards ready to learn.", "never more new cards than today has left");
+  assert.equal(practiceLine(stats(1500, 0, { new: 20, reviews: 1200 })), "1,200 cards ready to review.");
+});
+
+test("with nothing to ask it says why, as the Practice tab does", () => {
+  assert.equal(practiceLine(stats(0, 0)), "Nothing to practice yet. Phrases come from the scenes you play.");
+  // The bank has new cards, but today's are done: Home must not promise them.
+  assert.equal(practiceLine(stats(0, 40, { new: 0, reviews: 100 })), "Nothing is due right now, and today's new cards are done.");
+  assert.equal(practiceLine(stats(5, 40, { new: 0, reviews: 0 })), "Today's limit is reached. More after 4 a.m.");
+  assert.equal(practiceLine(stats(0, 3), 3), "3 new cards ready to learn.", "a sentence waiting doesn't hide cards that are ready");
+  assert.equal(practiceLine(stats(0, 0), 4), "No sentence is ready yet.");
+});
+
+test("Home counts the drill the Practice tab will open on", () => {
+  assert.deepEqual(practiceAsk(null), { mode: "flashcards", direction: "mixed" });
+  assert.deepEqual(practiceAsk(JSON.stringify({ length: 10, mode: "listening", direction: "produce" })), { mode: "listening", direction: "produce" });
+  assert.deepEqual(practiceAsk(JSON.stringify({ mode: "nonsense", direction: 7 })), { mode: "flashcards", direction: "mixed" });
+  assert.deepEqual(practiceAsk("{"), { mode: "flashcards", direction: "mixed" });
+  // The picture game has no card counts: no sentence, no read.
+  assert.equal(practiceAsk(JSON.stringify({ mode: "pictures" })), null);
 });
 
 const NOW = 1_800_000_000_000;

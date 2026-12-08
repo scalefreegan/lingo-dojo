@@ -130,9 +130,10 @@ is a session this browser keeps that is still going (`sessionGoingOn`,
 `goingOn` in `web/src/liveSession.ts`): the reload comes back on Go. Two
 cards: the scene up next with Start the scene (`App.startScene`; Back to the
 scene while one is going; Pick a scene when none is picked), and Practice
-(for an adult one sentence from `GET /api/practice`'s counts, `practiceLine`
-in `web/src/home.ts`, a read that starts no generation; a kids learner's
-card is the word game, with no numbers and no call). The app's name in the
+(for an adult one sentence from `GET /api/practice`'s counts for the drill
+the tab will open on, within the day's limits: `practiceAsk` and
+`practiceLine` in `web/src/home.ts`, a read that starts no generation; a
+kids learner's card is the word game, with no numbers and no call). The app's name in the
 top bar and the menu's Home lead there; the bar under the tabs is not shown
 on it.
 Scene and Practice, the two words (ld-h47.2): the live voice session is a
