@@ -2533,7 +2533,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
             </div>
           )}
           {/* A message for the dojo master waiting in the box is tagged, not
-              a mode: ▶ sends it to the dojo master; × makes it a practice answer. */}
+              a mode: ▶ sends it to the dojo master; × makes it an answer in the scene. */}
           {direct && (
             <span className="flex items-center gap-1 self-start rounded-full bg-accent-soft py-0.5 pr-1 pl-2.5 text-sm text-fg sm:text-xs" data-testid="voice-direct-tag">
               💬 To the dojo master · {langs.native || "your language"}

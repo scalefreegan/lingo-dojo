@@ -135,7 +135,7 @@ test("conversationTitle: the scene shown, else the pack's title, the scenario's,
   assert.equal(conversationTitle({ title: "", pack: { title: "My pack" }, scenarioTitle: "s" }), "My pack");
   assert.equal(conversationTitle({ pack: { title: "" }, scenarioTitle: "Taco stand" }), "Taco stand");
   assert.equal(conversationTitle({ pack: { title: "", quick_scenario: "Buying bread\nmore" } }), "Buying bread");
-  assert.equal(conversationTitle({ pack: {} }), "Practice session");
+  assert.equal(conversationTitle({ pack: {} }), "Untitled scene");
   assert.equal(conversationTitle({ title: "x".repeat(300) }).length, 200);
 });
 
