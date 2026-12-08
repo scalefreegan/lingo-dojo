@@ -1,0 +1,184 @@
+import { useEffect, useState } from "react";
+import type { LanguageInfo, LearnerInfo } from "../types";
+import { practiceStats } from "../practiceApi";
+import { practiceAsk, practiceLine } from "../home";
+import { readPref } from "../prefs";
+import { scenesWord } from "../../shared/scenes.ts";
+import { Flag } from "./Flag";
+import { Mochi, Tako } from "./Mascots";
+import { Button } from "./ui";
+import type { SceneStatus, Tab } from "./shared";
+
+/* Home (ld-h47.3): where a page load lands. Who is here and in which
+ * language, then the two things there are to do, each one press away: play
+ * a scene out loud (the live session on the Go tab) or practice what is
+ * already in the phrase bank (the Practice tab). Everything else is reached
+ * from the bar; this page only points.
+ *
+ * It asks the server for one thing, an adult's practice counts for the
+ * drill the Practice tab will open on: the same read that tab opens with,
+ * which never starts a generation call.
+ * A kids learner gets no numbers (and the route is not theirs). */
+export default function HomeView({
+  learner,
+  language,
+  sceneTitle,
+  poolSize = null,
+  blocked = null,
+  ready,
+  status,
+  onStart,
+  onTab,
+}: {
+  learner: LearnerInfo;
+  language: LanguageInfo;
+  /** The scene the draft holds ("" when none is picked). */
+  sceneTitle: string;
+  /** A random scene's pool size; null when the scene isn't random. */
+  poolSize?: number | null;
+  /** Why the scene can't start (an empty random pool), or null. */
+  blocked?: string | null;
+  /** The pack has been assembled: there is something to start. */
+  ready: boolean;
+  /** The Go tab's session: one that is going is gone back to. */
+  status: SceneStatus;
+  /** Start the scene (App startScene): the Go tab, started. */
+  onStart: () => void;
+  onTab: (t: Tab) => void;
+}) {
+  const kids = learner.mode === "kids";
+  const live = status === "live";
+  const where = [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");
+
+  return (
+    <div className="flex flex-col gap-6 py-2 sm:py-6" data-testid="home">
+      <header className="flex flex-col items-center gap-2 text-center">
+        <Mochi size={kids ? 104 : 84} mood="happy" />
+        <h2 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-3xl" : "text-2xl"}`} data-testid="home-greeting">
+          {kids ? `Hi, ${learner.name}!` : `Hi, ${learner.name}.`}
+        </h2>
+        <p className={kids ? "text-lg text-fg-2" : "text-base text-fg-2"}>{kids ? "What shall we do today?" : "What would you like to do today?"}</p>
+        {where && (
+          <p className="text-sm text-fg-3" data-testid="home-where">
+            <Flag locale={language.locale} className="mr-1.5" />
+            {where}
+          </p>
+        )}
+      </header>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        {/* The live session. The mat, as on the Go tab's own card. */}
+        <section className="tatami flex flex-col gap-3 rounded-2xl border border-line-strong/60 p-5" data-testid="home-scene">
+          <div className="flex items-center gap-3">
+            <Mochi size={44} mood={live ? "talking" : "idle"} className="shrink-0" />
+            <h3 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-2xl" : "text-xl"}`}>{kids ? "Play a scene" : "Jump into a scene"}</h3>
+          </div>
+          <p className="text-sm text-fg-2">
+            {kids ? "Talk with Sensei Mochi, out loud." : "Sensei Mochi runs it out loud with native voices. Answer by talking, or type if you'd rather."}
+          </p>
+          <div className="flex flex-1 flex-col gap-0.5 rounded-xl bg-panel/70 px-3 py-2">
+            <span className="text-xs tracking-wide text-fg-3 uppercase">{live ? "Going now" : "Up next"}</span>
+            <span className="font-medium text-fg" data-testid="home-scene-title">
+              {sceneTitle || "No scene picked yet"}
+            </span>
+            {poolSize != null && !blocked && !live && <span className="text-sm text-fg-2">Drawn from {scenesWord(poolSize)} when you start.</span>}
+            {blocked && !live && (
+              <span className="text-sm text-err" role="alert">
+                {blocked}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {live ? (
+              <Button variant="primary" className={BIG} onClick={onStart} data-testid="home-start">
+                Back to the scene
+              </Button>
+            ) : sceneTitle ? (
+              <Button variant="primary" className={BIG} onClick={onStart} disabled={!ready || !!blocked} title={blocked ?? undefined} data-testid="home-start">
+                Start the scene
+              </Button>
+            ) : (
+              // Nothing picked: the one useful press is the picker.
+              <Button variant="primary" className={BIG} onClick={() => onTab("scene")} data-testid="home-pick">
+                Pick a scene
+              </Button>
+            )}
+            {sceneTitle && !live && (
+              <button type="button" className={QUIET} onClick={() => onTab("scene")} data-testid="home-pick">
+                Pick another scene
+              </button>
+            )}
+            {/* A finished scene's recap is still on the Go tab until the next
+                one starts (it is in History either way): a way to it. */}
+            {status === "ended" && (
+              <button type="button" className={QUIET} onClick={() => onTab("go")} data-testid="home-recap">
+                See your last recap
+              </button>
+            )}
+          </div>
+        </section>
+
+        {/* What is already learned: the Practice tab (a kids learner's is the word game). */}
+        <section className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-5" data-testid="home-practice">
+          <div className="flex items-center gap-3">
+            <Tako size={44} className="shrink-0" />
+            <h3 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-2xl" : "text-xl"}`}>{kids ? "Play the word game" : "Practice what you know"}</h3>
+          </div>
+          <p className="text-sm text-fg-2">
+            {kids ? "Hear a word, tap its picture." : "Flashcards, listening, speaking and fill the gap, on the phrases from your scenes."}
+          </p>
+          <div className="flex flex-1 flex-col justify-center">{!kids && <PracticeLine languageId={language.id} />}</div>
+          <div>
+            <Button variant="primary" className={BIG} onClick={() => onTab("practice")} data-testid="home-practice-go">
+              {kids ? "Play" : "Practice"}
+            </Button>
+          </div>
+        </section>
+      </div>
+
+      <nav className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm" aria-label="More">
+        <button type="button" className={QUIET} onClick={() => onTab("library")}>
+          {kids ? "Library" : "History and phrase bank"}
+        </button>
+        {kids ? (
+          <button type="button" className={QUIET} onClick={() => onTab("stickers")}>
+            Sticker book
+          </button>
+        ) : (
+          <button type="button" className={QUIET} onClick={() => onTab("progress")}>
+            Progress
+          </button>
+        )}
+      </nav>
+    </div>
+  );
+}
+
+const BIG = "justify-center px-5 py-2.5 text-base";
+const QUIET = "rounded-md text-sm text-fg-2 underline decoration-dotted underline-offset-4 hover:text-fg";
+
+/** What is waiting in Practice, in words: for the drill the tab will open
+ *  on, so the two never disagree. Nothing while it loads, when the read
+ *  fails, or when that drill is the picture game (no card counts): the card
+ *  stands without it. */
+function PracticeLine({ languageId }: { languageId: string }) {
+  const [line, setLine] = useState<string | null>(null);
+  useEffect(() => {
+    const ask = practiceAsk(readPref(languageId, "practice"));
+    if (!ask) return;
+    const ctrl = new AbortController();
+    practiceStats(ask.mode, ask.direction, ctrl.signal).then(
+      (r) => setLine(practiceLine(r.stats, ask.mode === "cloze" ? (r.cloze?.waiting ?? 0) : 0)),
+      (e) => {
+        if (!ctrl.signal.aborted) console.warn("[lingo-dojo] home practice counts:", (e as Error).message);
+      },
+    );
+    return () => ctrl.abort();
+  }, [languageId]);
+  if (!line) return null;
+  return (
+    <p className="rounded-xl bg-raised px-3 py-2 text-sm text-fg-2" data-testid="home-practice-line">
+      {line}
+    </p>
+  );
+}

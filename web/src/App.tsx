@@ -5,7 +5,7 @@ import {
 } from "./api";
 import type { AssembleResult, AuthUser, ContentFileKind, ContentReply, ConversationSummary, HiddenScene, LanguageInfo, LearnerInfo, Mode, Pack, PackInput, PacksReply, Problem, ProfileRequest } from "./types";
 import {
-  draftPool, draftPoolMessage, draftToPack, effectiveMinutes, emptyOverrides, minutesWarning, validMinutes, formatSessionLine, joinPackId, languageKey, localTimestamp, newDraft, packId, packToDraft, readDraft, withBackfill,
+  draftPool, draftPoolMessage, draftToPack, effectiveMinutes, emptyOverrides, minutesWarning, validMinutes, formatSessionLine, joinPackId, localTimestamp, newDraft, packId, packToDraft, readDraft, withBackfill,
   sessionValues, splitPackId, type Draft,
 } from "./draft";
 import { keepPref, readPref } from "./prefs";
@@ -15,6 +15,8 @@ import SummaryBar from "./components/SummaryBar";
 import SceneTab from "./components/SceneTab";
 import CustomizeTab from "./components/CustomizeTab";
 import GoTab from "./components/GoTab";
+import HomeView from "./components/HomeView";
+import { sessionGoingOn } from "./liveSession";
 import LibraryTab from "./components/LibraryTab";
 import { onOpenBank } from "./bankLink";
 import KidsGameView from "./components/KidsGameView";
@@ -33,22 +35,13 @@ import FileEditor from "./components/FileEditor";
  *  notes box, short enough that a checkbox feels immediate. */
 const ASSEMBLE_DELAY_MS = 200;
 
-const TAB_KEY = "lingo-dojo.tab.v1";
-
-function isTab(v: string | null): v is Tab {
-  return v === "scene" || v === "customize" || v === "go" || v === "library" || v === "practice" || v === "pictures" || v === "readings" || v === "progress" || v === "stickers";
-}
-
-/** The last tab this language profile was on in this browser — "Scene" the
- *  first time, or if storage is blocked or holds something unrecognized.
- *  A kids learner's Practice is the word game (docs/DATA.md §Kids word game). */
-function loadRememberedTab(languageId: string): Tab {
-  try {
-    const raw = localStorage.getItem(languageKey(TAB_KEY, languageId));
-    return isTab(raw) ? raw : "scene";
-  } catch {
-    return "scene";
-  }
+/** Where a page load lands (and a switch of learner or language, which
+ *  remounts App): Home, the welcome screen, every time. The one exception
+ *  is a session this browser keeps that is still going: a reload goes on
+ *  with it (docs/VOICE.md §Reload), so the page comes back on Go. The tab is
+ *  no longer remembered between loads: Home is where you find your way. */
+function landingTab(languageId: string): Tab {
+  return sessionGoingOn(languageId) ? "go" : "home";
 }
 
 export default function App({
@@ -82,7 +75,7 @@ export default function App({
   onLearnerSaved: () => Promise<void> | void;
 }) {
   // Which library is open: the active learner's. Content is this mode's;
-  // packs, the remembered draft, tab and Scene filters are this language
+  // packs, the remembered draft and Scene filters are this language
   // profile's (draft.ts languageKey). Switching learner or language remounts
   // App (AuthGate keys it by both), which reloads the lot and swaps in that
   // profile's own remembered draft, so two languages, two learners — or two
@@ -117,19 +110,7 @@ export default function App({
   // Whether the Go tab's session is going, over or not begun: a scene that
   // is going is gone back to, never started over from another tab.
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("idle");
-  const [tab, setTabState] = useState<Tab>(() => loadRememberedTab(language.id));
-
-  const setTab = useCallback(
-    (t: Tab) => {
-      setTabState(t);
-      try {
-        localStorage.setItem(languageKey(TAB_KEY, language.id), t);
-      } catch {
-        /* private window or blocked storage: the next visit just starts on Scene */
-      }
-    },
-    [language.id],
-  );
+  const [tab, setTab] = useState<Tab>(() => landingTab(language.id));
 
   // "In the bank" from a session recap on the Go tab (bankLink.ts): the
   // Library tab, whose Phrase bank view takes the search.
@@ -589,7 +570,8 @@ export default function App({
           </button>
         </p>
       )}
-      {ready && draft && pack && (
+      {/* Not on Home: its scene card says the same, and has the same button. */}
+      {ready && draft && pack && tab !== "home" && (
         <SummaryBar content={ready} draft={draft} pack={pack} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock} result={shownResult} pending={assembling} onTab={setTab}
           onStart={startScene} live={sceneStatus === "live"} onGo={tab === "go"}
         />
@@ -601,6 +583,10 @@ export default function App({
       {ready && draft && pack ? (
         <main className="flex-1 p-4 pb-[calc(1rem+var(--dock))]">
           <div className={`mx-auto flex w-full flex-col ${tab === "scene" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
+            {tab === "home" && (
+              <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
+                ready={!!shownResult?.markdown} status={sceneStatus} onStart={startScene} onTab={setTab} />
+            )}
             {tab === "scene" && (
               <SceneTab key={mode} languageId={language.id} content={ready} draft={draft} hidden={hiddenScenes} hiddenRows={hiddenRows} onHide={setSceneHidden}
                 onChange={setDraft} onNext={() => setTab("customize")} />
@@ -706,13 +692,14 @@ export default function App({
         !loadError && <p className="p-6 text-sm text-fg-3">Loading content…</p>
       )}
 
+      {/* Not on Home either, which only points the way. */}
       {/* The content agent writes units and packs; on the Go tab it would only
           sit over the scene being played, so it shows on the building tabs. */}
       {/* Hidden, not unmounted: a turn in progress keeps streaming. Admins
           only: it edits the library everyone shares (the server says 403 to
           anyone else, so this is the courtesy, not the guard). */}
       {user.isAdmin && (
-        <div hidden={tab === "go"}>
+        <div hidden={tab === "go" || tab === "home"}>
           <AgentDrawer mode={mode} onContentChanged={reloadContent} />
         </div>
       )}

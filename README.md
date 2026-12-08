@@ -129,6 +129,10 @@ apps you trust with it there. Details: [`docs/DATA.md`](docs/DATA.md#hosting-on-
 
 ## Usage
 
+- **Home** is where the app opens: who is practising and in which language, then
+  two cards. **Jump into a scene** shows the scene that is up next and starts it in
+  one press (or picks another); **Practice what you know** opens the Practice tab
+  and says what is ready. The app's name in the top bar leads back to it.
 - **Scene** tab: pick a scenario (search, category filters, collapsible collections)
   or write a quick one. The top bar's profile pill sets the target language, variant,
   and level.

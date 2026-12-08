@@ -75,6 +75,39 @@ opening as soon as the voice settings are in.
   settings showing and a Start of its own. History's Play again and
   Clone still land on Go without starting.
 
+## Home
+
+Where a page load lands (ld-h47.3, `web/src/components/HomeView.tsx`), and a
+switch of learner or language: a greeting with the learner's name and the
+active language, then two cards.
+
+- **Jump into a scene** (kids: Play a scene): the scene the draft holds, and
+  **Start the scene**, the same one press as everywhere else (above). While a
+  session is going the card says so and its button is **Back to the scene**.
+  With no scene picked the button is **Pick a scene**; with an empty random
+  pool it is off and the card says why. **Pick another scene** leads to the
+  Scene tab, and after a scene has ended **See your last recap** leads to
+  Go, where its recap stays until the next one starts.
+- **Practice what you know** (kids: Play the word game): the Practice tab.
+  For an adult the card says what is waiting, in one sentence from the counts
+  of `GET /api/practice` (`practiceLine` in `web/src/home.ts`), asked for the
+  drill the tab will open on (the language's kept `practice` choice,
+  `practiceAsk`): what a session started now would ask, with the day's
+  limits taken off as the tab's own "N cards ready" does, else why there is
+  nothing (today's limit, today's new cards done, nothing in the bank). With
+  the picture game as the kept drill there is no sentence and no read. That
+  read is the one the Practice tab opens with and starts no generation call.
+  A kids learner's card has no numbers and makes no call.
+- **Getting there.** The app's name in the top bar, and Home in the "…" menu.
+  The bar under the tabs is not shown on Home (the scene card says the same).
+- **Landing.** The last tab is no longer remembered between loads. The one
+  exception is a session this browser keeps that is still going
+  (`sessionGoingOn`, `web/src/liveSession.ts`): a reload goes on with it, so
+  the page comes back on Go (§Reload). An ended one's recap is in History,
+  so the page lands on Home. The check reads what is kept without taking
+  the session's lock, so a second tab of the same language also lands on Go,
+  whose card says the session is open in another tab.
+
 ## How a turn works
 
 ```
