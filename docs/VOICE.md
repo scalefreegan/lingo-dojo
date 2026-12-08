@@ -38,6 +38,43 @@ voice to your ElevenLabs account (`POST /v1/voices/add`, a library add, not a
 clone) and puts it in that slot. Remove voices you no longer want on
 elevenlabs.io.
 
+## Starting the scene
+
+One press starts a session (ld-h47.1): **Start the scene**, on the bar under
+the tabs, at the end of Customize, and on the Go tab's card. There is no
+second button: the press opens the session and asks for the dojo master's
+opening as soon as the voice settings are in.
+
+- **Who sends it.** `App.startScene` bumps `startSeq` and shows Go.
+  `VoicePanel` takes each bump up once (`starting`), and `VoiceSession` acts
+  on it in one effect. The Go tab's card sets the same flag itself.
+- **Never over a session that is going.** While one is (the opening on its
+  way counts), the page's buttons read **Back to the scene** and only show
+  Go; on Go itself the bar has no button. The session reports which it is
+  (`SceneStatus`: `idle`, `live`, `ended`).
+- **After one has ended** the press makes way for the next as Restart does
+  (the ended one is in History) and starts it. The recap card's **New
+  session** is the same press.
+- **A reload's session** is gone on with, not started over: a press waits
+  until it is known whether one was kept.
+- **A session open in another tab** of this browser: a press on the bar or
+  in Customize starts nothing; the Go tab's card says so, and its own button
+  starts a new one here.
+- **Where it can't start** (no voice provider set up, no locale for the
+  language, the settings failing to load) the request is dropped and the
+  card shows why, with its own Start once there is something to start. With
+  an empty random pool the press only shows Go, whose scene card says why;
+  nothing is sent, so an ended session's recap stays. A press is dropped too
+  if Go is left before the voice settings arrive: nothing starts behind
+  another tab.
+- **A press while a reload's session is being picked up** follows the rules
+  above once it is: a session still going is left alone, an ended one makes
+  way.
+- **Looking first.** The Go tab reached by its tab starts nothing. Its card
+  has **Voice settings** under the button, which opens the session with the
+  settings showing and a Start of its own. History's Practice again and
+  Clone still land on Go without starting.
+
 ## How a turn works
 
 ```

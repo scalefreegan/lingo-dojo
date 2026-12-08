@@ -5,7 +5,7 @@ import type { AssembleResult, ContentReply, ConversationSummary, ExportResult, P
 import { useCopyPrompt } from "../useCopyPrompt";
 import { RubyText } from "./Ruby";
 import { Button, Card, FolderSelect, inputClass } from "./ui";
-import { RANDOM_COPY_HINT, inBankLanguage, type PackStatus, type SaveOutcome } from "./shared";
+import { RANDOM_COPY_HINT, inBankLanguage, type PackStatus, type SaveOutcome, type SceneStatus } from "./shared";
 import { scenesWord } from "../../shared/scenes.ts";
 import VoicePanel from "./VoicePanel";
 
@@ -37,9 +37,9 @@ export default function GoTab({
   saveRequest,
   onSave,
   langs,
-  practiceRequest = false,
+  startSeq = 0,
   active = true,
-  onPracticeOpened,
+  onSceneStatus,
   revisit = null,
   onRevisitUsed,
 }: {
@@ -73,11 +73,13 @@ export default function GoTab({
   onSave: (title: string, folder: string, overwrite: boolean) => Promise<SaveOutcome>;
   /** The session languages, for the voice panel's locale. */
   langs: VoiceLanguages;
-  /** Open the voice session straight away (the sticky bar's Practice). */
-  practiceRequest?: boolean;
+  /** Bumped by each press of the page's Start the scene: the session opens
+   *  and starts, with no button of its own to press (VoicePanel). */
+  startSeq?: number;
   /** False while another tab is showing (Go stays mounted, hidden). */
   active?: boolean;
-  onPracticeOpened?: () => void;
+  /** Whether the session is going, over or not begun. A state setter: stable. */
+  onSceneStatus?: (status: SceneStatus) => void;
   /** Practice again from History: the session this draft came from (sent
    *  when the next conversation is made). null otherwise. */
   revisit?: { id: string; startedAt: string } | null;
@@ -231,7 +233,7 @@ export default function GoTab({
       {/* The main event: the session here, with native voices. */}
       {/* A random scene's conversation is named after the scene drawn
           (the server's), not "Random scene". */}
-      <VoicePanel mode={content.mode} pack={pack} langs={langs} active={active} openRequest={practiceRequest} onOpened={onPracticeOpened} minutesPick={minutesPick} title={title || (random ? "" : sceneTitle)} canStar={inBankLanguage(content.profile?.target_language, langs.target)} onReview={onReview} blocked={blocked} onDrawn={setDrawnId} previous={revisit?.id ?? null} onBuildsOn={onBuildsOn} drill={drill} minutesReady={minutesReady} />
+      <VoicePanel mode={content.mode} pack={pack} langs={langs} active={active} startSeq={startSeq} onStatus={onSceneStatus} minutesPick={minutesPick} title={title || (random ? "" : sceneTitle)} canStar={inBankLanguage(content.profile?.target_language, langs.target)} onReview={onReview} blocked={blocked} onDrawn={setDrawnId} previous={revisit?.id ?? null} onBuildsOn={onBuildsOn} drill={drill} minutesReady={minutesReady} />
 
       <div className={narrow}>
 

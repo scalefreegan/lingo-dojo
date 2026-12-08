@@ -32,6 +32,7 @@ import { drawQueue, type DrawBatch, type DrawQueue } from "../drawQueue";
 import { keepDrawn, unsavedTurnPack } from "../../shared/scenes.ts";
 import { deferredVoiceTaken } from "../../shared/voice-cast.ts";
 import { Button, Card, Chevron, inputClass } from "./ui";
+import type { SceneStatus } from "./shared";
 
 /* Voice practice on the Go tab: run the pack as a spoken session right here.
  * Each turn is record → transcribe → one dojo-master reply → speak each line
@@ -92,8 +93,8 @@ export default function VoicePanel({
   mode,
   pack,
   langs,
-  openRequest = false,
-  onOpened,
+  startSeq = 0,
+  onStatus,
   active = true,
   minutesPick = 0,
   title = "",
@@ -135,9 +136,13 @@ export default function VoicePanel({
   minutesReady?: boolean;
   /** False while the Go tab is hidden: nothing plays or listens then. */
   active?: boolean;
-  /** Open now (the sticky bar's Practice); onOpened acknowledges it. */
-  openRequest?: boolean;
-  onOpened?: () => void;
+  /** Start the scene now: bumped by every press of the page's Start the
+   *  scene (the sticky bar, Customize's last button). One press opens the
+   *  session and asks for its opening; there is no second button. */
+  startSeq?: number;
+  /** Whether a session is going, over, or not begun, for those buttons. A
+   *  state setter: stable. */
+  onStatus?: (status: SceneStatus) => void;
   /** ☆ Star in the transcript's definitions (the session is in the active
    *  language, so its words belong in that language's phrase bank). */
   canStar?: boolean;
@@ -145,7 +150,13 @@ export default function VoicePanel({
    *  for the Go tab's line. A state setter: stable. */
   onReview?: (review: RecallReview) => void;
 }) {
-  const [open, setOpen] = useState(openRequest);
+  const [open, setOpen] = useState(false);
+  // A start asked for and not yet acted on by the session (which waits for
+  // the voice settings, then starts or says why it can't).
+  const [starting, setStarting] = useState(false);
+  // Opened by "Voice settings" rather than a start: they show at once.
+  const [settingsFirst, setSettingsFirst] = useState(false);
+  const [seenSeq, setSeenSeq] = useState(startSeq);
   // This language's session as it was kept before a reload. App remounts on
   // a switch, so the language is this panel's for good.
   const [keeper] = useState(() => liveKeeper(getPageLearner()?.languageId ?? ""));
@@ -182,12 +193,22 @@ export default function VoicePanel({
       keeper.close();
     };
   }, [keeper]);
-  // A request while closed opens it during render (React's pattern for state
-  // that follows a prop); the effect then tells the parent it's handled.
-  if (openRequest && !open) setOpen(true);
-  useEffect(() => {
-    if (openRequest) onOpened?.();
-  }, [openRequest, onOpened]);
+  // A press is taken up during render (React's pattern for state that
+  // follows a prop), once it is known whether a reload left a session: that
+  // one is gone on with, never started over.
+  // With a session open in another tab of this browser, a press made
+  // elsewhere on the page starts nothing: the card below says so, and its own
+  // button is the informed press.
+  if (startSeq !== seenSeq && kept !== "found") {
+    setSeenSeq(startSeq);
+    if (open || kept !== "elsewhere") {
+      setSettingsFirst(false);
+      setOpen(true);
+      setStarting(true);
+    }
+  }
+  const startHandled = useCallback(() => setStarting(false), []);
+  const startAgain = useCallback(() => setStarting(true), []);
   if (kept === "found") {
     return (
       <p className="mx-auto w-full max-w-3xl text-sm text-fg-3" role="status" data-testid="voice-restoring">
@@ -204,13 +225,39 @@ export default function VoicePanel({
           <p className="text-sm text-fg-2">Sensei Mochi runs the scene out loud with native voices. Answer by talking, or type if you'd rather.</p>
           {kept === "elsewhere" && (
             <p className="text-sm text-fg-2" data-testid="voice-elsewhere">
-              A session is open in another tab of this browser.
+              A session is open in another tab of this browser. Starting here begins a new one.
             </p>
           )}
         </div>
-        <Button variant="primary" className="shrink-0 justify-center px-5 py-2.5 text-lg" onClick={() => setOpen(true)} data-testid="voice-open">
-          Practice in the dojo
-        </Button>
+        {/* One button: it opens the session and starts it. The voices are
+            behind the smaller one, for a look before the scene begins. */}
+        <div className="flex shrink-0 flex-col items-center gap-1.5">
+          <Button
+            variant="primary"
+            className="justify-center px-5 py-2.5 text-lg"
+            onClick={() => {
+              setSettingsFirst(false);
+              setOpen(true);
+              setStarting(true);
+            }}
+            disabled={!!blocked}
+            title={blocked ?? undefined}
+            data-testid="voice-open"
+          >
+            Start the scene
+          </Button>
+          <button
+            type="button"
+            className="rounded-lg px-2 py-1 text-sm text-fg-2 hover:bg-panel/70 hover:text-fg"
+            onClick={() => {
+              setSettingsFirst(true);
+              setOpen(true);
+            }}
+            data-testid="voice-settings-first"
+          >
+            Voice settings
+          </button>
+        </div>
       </section>
     );
   }
@@ -231,9 +278,15 @@ export default function VoicePanel({
       previous={previous}
       onBuildsOn={onBuildsOn}
       drill={drill}
+      startRequest={starting}
+      onStartRequest={startAgain}
+      onStartHandled={startHandled}
+      settingsFirst={settingsFirst}
+      onStatus={onStatus}
       onClose={() => {
         onDrawn?.(null);
         onBuildsOn?.(null);
+        setStarting(false);
         setOpen(false);
       }}
     />
@@ -245,7 +298,7 @@ export default function VoicePanel({
  *  Go, two idle hours), and the learner and language it was started for. */
 type SavedConversation = LiveConversation;
 
-function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutesPick, title, canStar, onReview, blocked, onDrawn, previous, onBuildsOn: showBuildsOn, drill, onClose }: { keeper: LiveKeeper; minutesReady: boolean; mode: Mode; drill: boolean; pack: PackInput; langs: VoiceLanguages; active: boolean; minutesPick: number; title: string; canStar: boolean; onReview?: (review: RecallReview) => void; blocked: string | null; onDrawn?: (scenarioId: string | null) => void; previous: string | null; onBuildsOn?: (b: ConversationSummary["buildsOn"], made?: boolean) => void; onClose: () => void }) {
+function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutesPick, title, canStar, onReview, blocked, onDrawn, previous, onBuildsOn: showBuildsOn, drill, startRequest, onStartRequest, onStartHandled, settingsFirst, onStatus, onClose }: { startRequest: boolean; onStartRequest: () => void; onStartHandled: () => void; settingsFirst: boolean; onStatus?: (status: SceneStatus) => void; keeper: LiveKeeper; minutesReady: boolean; mode: Mode; drill: boolean; pack: PackInput; langs: VoiceLanguages; active: boolean; minutesPick: number; title: string; canStar: boolean; onReview?: (review: RecallReview) => void; blocked: string | null; onDrawn?: (scenarioId: string | null) => void; previous: string | null; onBuildsOn?: (b: ConversationSummary["buildsOn"], made?: boolean) => void; onClose: () => void }) {
   const [reply, setReply] = useState<VoiceSettingsReply | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The session a reload left, if this tab has it: where everything below
@@ -405,7 +458,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const [cast, setCast] = useState<VoiceCastReply | null>(restored?.cast ?? null);
   const castRef = useRef<VoiceCastReply | null>(restored?.cast ?? null);
   const [thinkingSecs, setThinkingSecs] = useState(0);
-  const [showSettings, setShowSettings] = useState(false);
+  const [showSettings, setShowSettings] = useState(settingsFirst);
   const [copyStatus, copy] = useCopyStatus();
   // The time budget: the pack's minutes (the Go tab's picker, live) plus
   // what +5 min added to this session, which never touches the pack.
@@ -2136,6 +2189,43 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     // runTurn is this render's; the flag makes it run once, after the reset.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openAgain, entries.length, busy]);
+  // Start the scene (the page's one button; VoicePanel's `starting`): the
+  // opening turn as soon as the voice settings are in, with no second click.
+  // Never over a session that is going. One that has ended makes way first,
+  // as Restart does (it is in History), and its opening is asked for on the
+  // next pass, once `ended` is false. Where the scene can't start (no voice
+  // set up, no locale, an empty random pool, the settings not loading) the
+  // request is dropped: the card says why, beside its own Start. Dropped too
+  // when Go has been left while the settings were still on their way: a
+  // scene never starts behind another tab.
+  useEffect(() => {
+    if (!startRequest) return;
+    if (!active) {
+      onStartHandled();
+      return;
+    }
+    if (!reply) {
+      if (loadError) onStartHandled();
+      return;
+    }
+    if (ended && !busy) {
+      restart();
+      return;
+    }
+    onStartHandled();
+    if (!started && !busy && canStart && !blocked) void runTurn("");
+    // restart and runTurn are this render's; the request makes it run once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startRequest, active, reply, loadError, ended, started, busy, canStart, blocked]);
+  // What the page's buttons say: a scene going is gone back to, not started.
+  // The opening on its way counts as going (nothing is on the transcript
+  // yet), and so does Draw another's swap, whose screen is empty for a moment.
+  const status: SceneStatus = ended ? "ended" : started || phase === "thinking" || redrawing || openAgain ? "live" : "idle";
+  useEffect(() => {
+    onStatus?.(status);
+  }, [status, onStatus]);
+  // Close (and a switch away) leaves no session at all.
+  useEffect(() => () => onStatus?.("idle"), [onStatus]);
   // Quick requests may cut off speech or a recording, like Talk does, but
   // not a turn already on its way.
   // Not while Draw another is swapping the conversation: a line spoken then
@@ -2251,10 +2341,17 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         <SettingsBlock reply={reply} settings={settings} locale={locale} slots={slots} onChange={update} />
       )}
 
+      {/* A start on its way while the voice settings load: the button below
+          isn't there yet, and the card shouldn't sit blank. */}
+      {startRequest && !reply && !loadError && (
+        <p className="text-sm text-fg-2" role="status" data-testid="voice-starting">
+          Starting…
+        </p>
+      )}
       {canStart && !started && (
         <div className="flex flex-col gap-2">
-          <Button variant="primary" className="justify-center self-stretch px-5 py-2.5 text-base sm:self-start" onClick={() => void runTurn("")} disabled={busy || !!blocked} data-testid="voice-start">
-            {phase === "thinking" ? "Starting…" : "Start session"}
+          <Button variant="primary" className="justify-center self-stretch px-5 py-2.5 text-base sm:self-start" onClick={() => void runTurn("")} disabled={busy || !!blocked || startRequest} data-testid="voice-start">
+            {phase === "thinking" || startRequest ? "Starting…" : "Start the scene"}
           </Button>
           {blocked && (
             <p role="alert" className="text-sm text-err" data-testid="voice-start-blocked">
@@ -2602,7 +2699,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           <Button variant="ghost" className="px-2 py-1" onClick={() => copy(transcriptText(entries))}>
             {copyStatus === "copied" ? "Copied" : "Copy transcript"}
           </Button>
-          <Button variant="primary" className="px-3 py-1" onClick={restart} data-testid="voice-new-session">
+          {/* One press, like every other start: the ended session makes way
+              and the next one's opening is asked for (the start request).
+              With an empty pool it still clears the recap, as it always
+              did, and the card's Start then says why it can't go on. */}
+          <Button variant="primary" className="px-3 py-1" onClick={onStartRequest} data-testid="voice-new-session">
             New session
           </Button>
         </div>

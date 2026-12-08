@@ -7,6 +7,10 @@ export type Tab = "scene" | "customize" | "go" | "library" | "practice" | "pictu
   // A kids learner's sticker book (ld-j09.2).
   | "stickers";
 
+/** The Go tab's session as the page's buttons need it: not begun (or
+ *  closed), going, or over with its recap showing. */
+export type SceneStatus = "idle" | "live" | "ended";
+
 /** What Copy does for a random scene: the preview has no scene, so the
  *  server draws one for the copied prompt (ld-mdz). */
 export const RANDOM_COPY_HINT = "Copy draws a scene for this prompt (not the one Start will draw) and says which";

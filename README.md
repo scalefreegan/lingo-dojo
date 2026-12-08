@@ -134,10 +134,11 @@ apps you trust with it there. Details: [`docs/DATA.md`](docs/DATA.md#hosting-on-
   and level.
 - **Customize** tab: one expandable card per slot. Radios for pick-one slots,
   checkboxes for pick-any. Units marked `default: true` start selected.
-- **Go** tab: **Practice** runs the pack as a spoken session in the app. The dojo
+- **Start the scene** (on the bar under the tabs, at the end of Customize, and on
+  the **Go** tab) runs the pack as a spoken session in the app, in one press. The dojo
   master and each character speak in their own native voice, you answer with
   push-to-talk or by typing, and a session timeline tracks the parts (setup and keys:
-  [`docs/VOICE.md`](docs/VOICE.md)). The same tab shows the assembled prompt with a
+  [`docs/VOICE.md`](docs/VOICE.md)). The Go tab also shows the assembled prompt with a
   word/token readout and a note box for the dojo master. **Copy** puts it on the
   clipboard for any other voice agent. **Export file** writes `exports/<id>.md`.
   **Save pack** stores it in the Library of the active learner's current language (the database), named
