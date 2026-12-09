@@ -11,6 +11,8 @@ import { reloadMyReadings } from "../script/ruby.tsx";
 import { SessionRecap } from "./SessionRecap";
 import { SessionStickers } from "./Stickers";
 import { Transcript, type LineTones } from "./Transcript";
+import { PhraseHints } from "./PhraseHints";
+import { hintsOn, sessionHints } from "../hints.ts";
 import { scoresTonesHere } from "../pronunciationApi";
 import { wordCheckLocale } from "../../shared/word-check.ts";
 import {
@@ -387,6 +389,13 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       return true;
     }
   });
+  // Phrase hints (ld-uvj): the taught phrases kept in view, on or off per
+  // language (a learner is further along in one than another).
+  const [showHints, setShowHints] = useState(() => hintsOn(readPref(languageId, "phrase-hints"), mode));
+  const toggleHints = () => {
+    keepPref(languageId, "phrase-hints", showHints ? "off" : "on");
+    setShowHints(!showHints);
+  };
   const toggleHide = () => {
     const on = !hideOn;
     keepPref(languageId, "practice-veil", on ? "on" : "off");
@@ -681,6 +690,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const trLabel = nativeLocale?.split(/[-_]/)[0]?.toUpperCase() || "Tr";
   // Each master line's translation (what its translate button shows).
   const translations = useLineTranslations(entries, glosses, locale);
+  const hints = useMemo(() => sessionHints(entries, plan, locale), [entries, plan, locale]);
   const anyTranslation = translations.some((ls) => ls.some(Boolean));
   // Who each voice tag is now, from the dojo master's CAST lines (the latest
   // note for a slot wins), for the header.
@@ -2381,6 +2391,18 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
               🙈 Hide while recalling: {hideOn ? "on" : "off"}
             </button>
           )}
+          {live && (
+            <button
+              type="button"
+              className="rounded-full border border-line bg-panel px-3 py-1 text-sm text-fg-2 hover:bg-raised hover:text-fg"
+              aria-pressed={showHints}
+              title="Keep the phrases you learn in this scene in view while you talk"
+              onClick={toggleHints}
+              data-testid="voice-hints-toggle"
+            >
+              💡 Phrase hints: {showHints ? "on" : "off"}
+            </button>
+          )}
           {started && <RubyToggle locale={locale} />}
         </div>
       )}
@@ -2417,6 +2439,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       // screen, with the conversation scrolling above it. Before Start and
       // after End it is only whatever there is to say, in place.
       <div ref={dockRef} className={`flex flex-col gap-2 ${live ? "talk-dock" : ""}`} data-testid={live ? "voice-dock" : undefined}>
+      {live && showHints && <PhraseHints dock hints={hints} locale={locale} veiled={veiled > 0} onShow={() => setLiftedIn(stage)} />}
       {lastChoices.length > 0 && canAct && !ended && (
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Quick answers" data-testid="voice-choices">
           {lastChoices.map((c, k) => (
@@ -2712,6 +2735,13 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       {started && ended && recapId && mode === "kids" && <SessionStickers conversationId={recapId} />}
       {started && ended && recapId && <SessionRecap id={recapId} justEnded locale={locale} />}
     </Card>
+    {live && showHints && (
+      // Its own column, as the timeline's, only where a screen has the room
+      // for three (below that it is a row of the talk dock).
+      <aside className="shrink-0 max-xl:hidden xl:sticky xl:top-(--below-bars) xl:flex xl:max-h-[calc(100dvh-var(--below-bars)-var(--below-session))] xl:w-60 xl:flex-col">
+        <PhraseHints hints={hints} locale={locale} veiled={veiled > 0} onShow={() => setLiftedIn(stage)} />
+      </aside>
+    )}
     </div>
   );
 }

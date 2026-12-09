@@ -148,6 +148,14 @@ warm-up unit with `practice:` is two plan parts; in the second (kind
 `practice`) the Go tab blurs what came before the question (reversible,
 remembered per language), and a CHOICES entry wholly in `<t>` is an answer: a tap sends
 `[pick] …` (`scripts/choices.mjs`), which the recap never counts as recalled.
+Phrase hints (ld-uvj, docs/VOICE.md §How a turn works, "Phrase hints"; no
+migration): while a scene is going, its taught phrases stay in view (a
+column beside the session card from 80rem up, a row of the talk dock below
+that; `PhraseHints.tsx`), built in the browser from the turns' GLOSS entries
+by the pure `sessionHints` (`web/src/hints.ts`: a teaching part's glosses up
+to 8 words, elsewhere up to 3): no prompt change, no call, nothing stored.
+Veiled with the lines in a practice part. On/off is the kept choice
+`phrase-hints` (adults on by default, kids off).
 Reload and kept choices (ld-ch4, migration 0023, docs/VOICE.md §Reload,
 docs/DATA.md §Kept choices): a reload goes on with the Go tab's session,
 kept in the browser per language profile (`web/src/liveSession.ts`, one tab

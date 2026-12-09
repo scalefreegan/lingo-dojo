@@ -19,6 +19,7 @@ export const PREFS = {
   "practice-speed": { base: "lingo.practice.speed", rule: "latest", max: 64 },
   "practice-veil": { base: "lingo.practice-veil", rule: "latest", max: 64 },
   "picture-level": { base: "lingo-dojo.picture-level.v1", rule: "latest", max: 64 },
+  "phrase-hints": { base: "lingo-dojo.phrase-hints.v1", rule: "latest", max: 64 },
   coaching: { base: "lingo-dojo.coaching.v1", rule: "latest", max: 64 },
 } as const satisfies Record<string, { base: string; rule: "latest" | "fallback"; max: number }>;
 
