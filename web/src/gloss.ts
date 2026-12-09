@@ -36,7 +36,8 @@ function segmenter(locale?: string): Intl.Segmenter | null {
   }
   return segmenters.get(k) ?? null;
 }
-function wordCount(s: string, locale?: string): number {
+/** Words in `s` by the language's own rules. */
+export function wordCount(s: string, locale?: string): number {
   const seg = segmenter(locale);
   if (seg) {
     let n = 0;

@@ -241,6 +241,26 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   or screen reader) until the part ends. **Show** lifts it for that part;
   **Hide while recalling** turns it off, remembered for the language
   (docs/DATA.md §Kept choices).
+- **Phrase hints** (ld-uvj). While a scene is going, the phrases it has
+  taught stay in view: a **Phrases** column beside the session card from
+  80rem up, a **Phrases (N)** row in the talk dock that opens below that
+  (`PhraseHints.tsx`). The list is built in the browser from the turns' own
+  GLOSS entries (`sessionHints` in `web/src/hints.ts`): no prompt change, no
+  model call, nothing stored. A turn belongs to the part its STAGE line
+  names. In a teaching part (a warm-up, its practice part, a kids game)
+  every gloss of at most 8 words is a hint, so a taught sentence like "To
+  this address, please" is kept; anywhere else only a word or set phrase of
+  at most 3 words is (a longer gloss there is that line's translation). The
+  first wording of a term wins; past 40 the scene's oldest words go first,
+  and what a warm-up taught only when the taught phrases alone are more
+  than 40 (their oldest). The list has no controls of its own: the
+  transcript's words stay the place to tap for a definition or a star (a
+  Chinese character still opens its card, as anywhere). In a practice part with the
+  veil on, the list is blurred and inert with the lines, and either
+  **Show** lifts both. **Phrase hints: on/off** above the transcript is the
+  learner's choice per language (`phrase-hints`, docs/DATA.md §Kept
+  choices): on for an adult until turned off, off for a kids learner until
+  turned on (the same button; there is no grown-up gate).
 - **The session timeline** beside the transcript lists the session's parts
   (`sessionPlan` in `scripts/voice.mjs`): the introduction, each warm-up, the
   scene and its scenario beats, then the debrief (kids: a game tagged
