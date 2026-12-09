@@ -1,65 +1,48 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ApiError, createLanguage } from "../api";
-import type { ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
+import type { ContentReply, LanguageInfo, LearnerInfo, ProfileRequest } from "../types";
 import {
   OVERRIDE_FIELDS, choosePickerValue, emptyOverrides, formatSessionLine, profileDefault, profileValue, sessionValues, type Draft, type OverrideKey,
 } from "../draft";
 import { Button, inputClass } from "./ui";
 
-/** Two-letter badge for the pill ("English" → "EN"). The pill is a glance, not
- *  a record: the full line is its tooltip and sits in the popover's selects. */
-const CODES: Record<string, string> = {
-  English: "EN", Spanish: "ES", French: "FR", German: "DE", Italian: "IT", Portuguese: "PT", Japanese: "JA", "Mandarin Chinese": "ZH",
-  Korean: "KO", Dutch: "NL", Russian: "RU", Arabic: "AR", Hindi: "HI", Greek: "EL", Swedish: "SV",
-};
-const abbr = (name: string) => CODES[name] ?? name.slice(0, 2).toUpperCase();
-
-const MODE_LABELS: Record<Mode, string> = { adult: "Adult", kids: "Kids" };
-
-/* The learner profile as a top-bar control: a compact pill showing the
- * current line, and a popover holding the learner switch, the Name field and
- * the four pickers. Same rules as the old Scene-tab Learner card — picking
- * the profile's own value clears the override (see draft.ts), so a saved
- * pack carries only what differs from the active learner's profile.
- * Switching learner switches mode too: a learner is adult or kids. "Save as
- * my defaults" writes the name and native language to the learner and the
- * variant and level to the active language (the switcher beside this pill
- * picks which). The target language is the language profile's identity
- * (its packs and History are in it), so picking another one here is this
- * pack's override only; to make it the default the popover offers to
- * switch to the learner's profile in that language, or to add one, and
- * never rewrites the current profile. Goals and notes of the active
- * language are edited at the bottom. */
-export default function ProfileControl({
+/* The account menu's profile section: the Name field and the four
+ * pickers, collapsed until opened (open at once when this pack overrides
+ * something). Picking the profile's own value clears the override (see
+ * draft.ts), so a saved pack carries only what differs from the active
+ * learner's profile. "Save as my defaults" writes the name and native
+ * language to the learner and the variant and level to the active language
+ * (the languages section above picks which). The target language is the
+ * language profile's identity (its packs and History are in it), so picking
+ * another one here is this pack's override only; to make it the default the
+ * section offers to switch to the learner's profile in that language, or to
+ * add one, and never rewrites the current profile. Goals and notes of the
+ * active language are edited at the bottom. */
+export function ProfilePanel({
   content,
   draft,
-  mode,
   learner,
   language,
-  learners,
-  onSwitchLearner,
   onSwitchLanguage,
-  onManageLearners,
   onChange,
   onSaveDefaults,
   onSaveLanguageNotes,
+  onClose,
 }: {
   content: ContentReply;
   draft: Draft;
-  mode: Mode;
   learner: LearnerInfo;
   /** The active language profile, whose defaults the pickers save to. */
   language: LanguageInfo;
-  learners: LearnerInfo[];
-  onSwitchLearner: (id: string) => void;
   onSwitchLanguage: (id: string) => void;
-  onManageLearners: () => void;
   onChange: (d: Draft) => void;
   /** Writes the shown values to the active learner and language; resolves to an error
    *  sentence, or null when the profile (and the draft) now reflect them. */
   onSaveDefaults: (values: ProfileRequest) => Promise<string | null>;
   /** Writes the active language's goals and notes; resolves to an error sentence, or null. */
   onSaveLanguageNotes: (values: { goals: string; notes: string }) => Promise<string | null>;
+  /** Close the account menu (a language switch reloads the app behind it). */
+  onClose: () => void;
 }) {
   const { profile, languages, levels } = content;
   const session = sessionValues(draft, profile);
@@ -69,10 +52,8 @@ export default function ProfileControl({
   const fallback = (key: OverrideKey) =>
     key === "native_language" ? profileValue(profile, key) || "English" : profileDefault(profile, key, session.target_language);
 
-  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const pillRef = useRef<HTMLButtonElement>(null);
   const dirty = OVERRIDE_FIELDS.some(({ key }) => session[key] !== profileValue(profile, key));
   const hasOverrides = OVERRIDE_FIELDS.some(({ key }) => draft.overrides[key] !== "");
   // This pack is in another language than the profile's: its defaults can't
@@ -83,33 +64,17 @@ export default function ProfileControl({
   const otherTarget = !!profileTarget.trim() && !!session.target_language.trim() && !same(session.target_language, profileTarget);
   const otherProfile = otherTarget ? learner.languages.find((l) => same(l.target_language, session.target_language)) : undefined;
   const [adding, setAdding] = useState(false);
-
-  const close = () => {
-    setOpen(false);
-    setSaveMessage(null);
-  };
-
-  // Escape closes and hands focus back to the pill. Listening on document
-  // (not the panel) so it works wherever focus is, including the selects.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
-      // Handled: nothing else (an open definition on Go) takes this Escape.
-      e.preventDefault();
-      setOpen(false);
-      setSaveMessage(null);
-      pillRef.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  // Open at once when this pack has something of its own, and from then on
+  // only the learner opens or shuts it. Following `hasOverrides` live would
+  // shut it under them: Save as my defaults clears the overrides (and its
+  // "Saved" line is in here), and so does picking the profile's own value.
+  const [startOpen] = useState(hasOverrides);
 
   /** Leave this pack's language override behind in this profile's draft
    *  (it was only ever a try-out here), then switch to `id`. */
   function switchTo(id: string) {
     onChange({ ...draft, overrides: { ...draft.overrides, target_language: "", target_variant: "", level: "" } });
-    close();
+    onClose();
     onSwitchLanguage(id);
   }
 
@@ -146,76 +111,16 @@ export default function ProfileControl({
   const noneReachable = profileDefault(profile, "target_variant", session.target_language) === "";
   const variantOptions = noneReachable ? ["", ...variants] : variants;
 
-  const fullLine = [session.learner_name, formatSessionLine(session)].filter(Boolean).join(" · ") || "Not set";
-  const shortLine = [mode === "kids" ? "Kids" : "", `${abbr(session.native_language)} → ${abbr(session.target_language)}`, session.level]
-    .filter(Boolean)
-    .join(" · ");
-
   return (
-    <div className="relative">
-      <button
-        ref={pillRef}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={`Profile: ${MODE_LABELS[mode]} mode, ${fullLine}`}
-        title={`${MODE_LABELS[mode]} mode · ${fullLine}`}
-        onClick={() => (open ? close() : setOpen(true))}
-        data-testid="profile-pill"
-        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-sm font-medium transition-colors max-sm:size-10 max-sm:justify-center max-sm:px-0 sm:py-1 sm:text-xs ${
-          open || hasOverrides || mode === "kids" ? "border-accent bg-accent-soft text-accent" : "border-line bg-panel text-fg-2 hover:border-line-strong hover:text-fg"
-        }`}
-      >
-        <PersonGlyph />
-        <span className="hidden whitespace-nowrap tabular-nums sm:inline">{shortLine}</span>
-      </button>
-      {open && (
-        <>
-          {/* Outside click closes — a full-screen catcher, like the ⋯ menu's; dimmed on a phone where the panel is a sheet. */}
-          <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default max-sm:bg-black/40" onClick={close} />
-          <div
-            role="dialog"
-            aria-label="Who you are"
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col gap-3 overflow-y-auto rounded-t-xl border border-line bg-panel p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-1 sm:max-h-[calc(100vh-4rem)] sm:w-80 sm:rounded-lg sm:shadow-md"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-medium text-fg">Who you are</h2>
-              <Button variant="ghost" className="sm:text-xs" aria-label="Close" onClick={close}>
-                Close
-              </Button>
-            </div>
-            {/* The learner switch: each learner is adult or kids, and its
-                mode's library (profile, scenes, units, packs) comes with it.
-                Switching reloads everything. */}
-            <div role="radiogroup" aria-label="Who's practicing" className="flex flex-wrap gap-1 rounded-md border border-line p-0.5 text-sm sm:text-xs">
-              {learners.map((l) => (
-                <button
-                  key={l.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={l.id === learner.id}
-                  data-testid={`learner-${l.name}`}
-                  onClick={() => {
-                    if (l.id !== learner.id) {
-                      setSaveMessage(null);
-                      onSwitchLearner(l.id);
-                    }
-                  }}
-                  className={`flex min-w-0 flex-1 items-center justify-center gap-1 rounded px-2 py-1 font-medium transition-colors ${
-                    l.id === learner.id ? "bg-accent text-accent-ink" : "text-fg-2 hover:bg-raised hover:text-fg"
-                  }`}
-                >
-                  <span className="truncate">{l.name}</span>
-                  {l.mode === "kids" && <span className="shrink-0 text-[10px] uppercase opacity-80">Kids</span>}
-                </button>
-              ))}
-            </div>
-            <p className="-mt-1 flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-fg-3 sm:text-xs">
-              <span>{mode === "kids" ? "Kids mode: story, play and short sessions for a child who doesn't read yet." : "Adult mode: conversation practice at a CEFR level."}</span>
-              <button type="button" className="hover:text-fg-2 hover:underline" onClick={() => { close(); onManageLearners(); }}>
-                Add or manage learners
-              </button>
-            </p>
+    <details className="border-t border-line pt-3" open={startOpen || undefined} data-testid="profile-panel">
+      <summary className="cursor-pointer text-sm font-medium text-fg select-none">
+        Profile and this pack
+        <span className="block text-sm font-normal text-fg-3 sm:text-xs" data-testid="profile-line">
+          {formatSessionLine(session)}
+          {hasOverrides ? " · this pack's own" : ""}
+        </span>
+      </summary>
+      <div className="mt-3 flex flex-col gap-3">
             <div className="flex flex-col gap-2.5">
               <label className="flex flex-col gap-1 text-sm text-fg-2 sm:text-xs">
                 Name
@@ -296,10 +201,8 @@ export default function ProfileControl({
               </p>
             )}
             <LanguageNotes key={language.id} language={language} onSave={onSaveLanguageNotes} />
-          </div>
-        </>
-      )}
-    </div>
+      </div>
+    </details>
   );
 }
 
@@ -343,15 +246,6 @@ function LanguageNotes({ language, onSave }: { language: LanguageInfo; onSave: (
         </div>
       </div>
     </details>
-  );
-}
-
-function PersonGlyph() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-4 shrink-0">
-      <circle cx="10" cy="7" r="3.2" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M3.8 16.5c.6-3 3.1-4.7 6.2-4.7s5.6 1.7 6.2 4.7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
   );
 }
 

@@ -290,9 +290,9 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   language) reads the destination under the learner's lock, so a language
   or learner archived meanwhile is the usual 404, never a session left on
   it; an archived profile doesn't count, so a language
-  archived and added again is a fresh profile. In the Profile popover,
+  archived and added again is a fresh profile. In the account menu's profile,
   picking another target language is this pack's override, as before; to
-  make it the default the popover offers **Switch to German** (when the
+  make it the default the menu offers **Switch to German** (when the
   learner has a German profile) or **Add German**, never a rewrite of the
   current profile. Goals and notes of the active language are edited at the
   bottom of the popover (`PATCH …/languages/:languageId`).
@@ -343,7 +343,9 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   to the learner and the rest to the active language, in one transaction:
   a language archived meanwhile throws inside it (409 `stale_learner`), so
   the learner's half rolls back too.
-- **The UI.** The top bar's language pill ("German · B1") switches between
+- **The UI.** The top bar's account bubble (the learner's face and name,
+  with "German · B1" under it; `AccountMenu.tsx`) lists the account's
+  learners and, for the active one, switches between
   the learner's languages, adds one ("Add and switch") and archives the
   active one. The learner picker lists each learner's languages, and its Add
   form asks for the first (a free-text field when the library has no
@@ -930,8 +932,8 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   learners (with Add). The choice is stored on the auth session (`learner_id`).
   The top bar shows the learner and switches between them. Switching to a kids
   learner switches to kids mode, so the mode now comes from the learner. As
-  built: the Profile popover lists the learners as the switch (and links to
-  the picker); its pickers and "Save as my defaults" write the active
+  built: the account bubble's menu (`AccountMenu.tsx`) lists the learners as the switch (and links to
+  the picker); its profile pickers and "Save as my defaults" write the active
   learner's row. Routes: `GET/POST /api/learners`, `GET/PATCH
   /api/learners/:id` (the mode can't change), `POST /api/learners/:id/archive`
   (kept, out of the picker; sessions that had it go back to the picker) and
@@ -4575,7 +4577,7 @@ minutes within ±14 h, absent is UTC).
   (`localeFor`, "" when unknown), and a conversation summary `targetLocale`
   from its frozen language; `flagFor` (`web/shared/flags.ts`) makes the
   region's emoji flag, "" for no region, a numeric one (es-419) or a private
-  code. Shown, `aria-hidden` beside the name, in the language pill and list,
+  code. Shown, `aria-hidden` beside the name, in the account bubble and its language list,
   the learner picker, History and the Progress page.
 - Tests: `scripts/tests/progress.test.mjs`,
   `scripts/tests/progress.http.test.mjs`.

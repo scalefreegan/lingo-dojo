@@ -422,7 +422,7 @@ export default function App({
     }
     await reloadContent();
     setDraft((d) => (d ? { ...d, overrides: emptyOverrides() } : d));
-    // The learner and language switchers show the name and level: let the gate re-read them.
+    // The account bubble shows the name and level: let the gate re-read them.
     await onLearnerSaved();
     return null;
   }
@@ -430,7 +430,7 @@ export default function App({
   /** The language menu's level: straight to the active language's profile
    *  (like its goals and notes), then the library reloads so content.profile
    *  has it, the draft drops a level override that would hide it, and the
-   *  gate re-reads the language for the pills. Resolves to an error
+   *  gate re-reads the language for the account bubble. Resolves to an error
    *  sentence, or null. */
   async function saveLanguageLevel(level: string): Promise<string | null> {
     try {

@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ApiError, archiveLanguage, createLanguage } from "../api";
 import { languageLine } from "../draft";
 import { Flag } from "./Flag";
 import type { Language, LanguageInfo, LearnerInfo } from "../types";
 import { Button, inputClass } from "./ui";
 
-/* The top bar's language switcher: which of the learner's languages this
- * session practises. Each language is its own profile (level, variant,
+/* The account menu's languages section: which of the learner's languages
+ * this session practises. Each language is its own profile (level, variant,
  * goals) with its own packs, drafts and History, so switching reloads the
  * app like a learner switch does (AuthGate keys App by the language). The
- * menu also sets the current language's level (the same row the profile
- * pill's Save writes), adds a language, and stops learning the current one
- * (an archive: its History, packs and phrase bank are kept but hidden). A
- * learner keeps at least one, so the last can't be stopped; the button
- * stays, disabled, and says why. */
-export default function LanguageSwitcher({
+ * section also sets the current language's level (the same row the
+ * profile section's Save writes), adds a language, and stops learning the
+ * current one (an archive: its History, packs and phrase bank are kept but
+ * hidden). A learner keeps at least one, so the last can't be stopped; the
+ * button stays, disabled, and says why. It lives only while the menu is
+ * open, so its asks (adding, stopping) start over each time. */
+export function LanguagePanel({
   learner,
   language,
   languages,
@@ -24,6 +25,7 @@ export default function LanguageSwitcher({
   onChanged,
   onSaveLevel,
   packLevel = null,
+  onClose,
 }: {
   learner: LearnerInfo;
   /** The session's active language: one of learner.languages. */
@@ -38,50 +40,27 @@ export default function LanguageSwitcher({
    *  this session to another of the learner's languages). */
   onChanged: () => Promise<void> | void;
   /** Save the current language's level (App reloads the library and the
-   *  gate, as the profile pill's Save does); an error sentence, or null. */
+   *  gate, as the profile section's Save does); an error sentence, or null. */
   onSaveLevel: (level: string) => Promise<string | null>;
   /** The loaded pack's own level override, which it keeps whatever the
    *  language's level is: said under the select. */
   packLevel?: string | null;
+  /** Close the account menu (a switch reloads the app behind it). */
+  onClose: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   // Stop learning asks in place, so the menu says exactly what is kept.
   const [stopping, setStopping] = useState(false);
   const [busy, setBusy] = useState(false);
   const [levelNote, setLevelNote] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-  const pillRef = useRef<HTMLButtonElement>(null);
   const name = language.target_language || "this language";
   const last = learner.languages.length <= 1;
   // A level outside the mode's list (typed before, or an older library) is
   // still shown, first, never silently replaced.
   const levelOptions = language.level && !levels.includes(language.level) ? [language.level, ...levels] : levels;
 
-  const close = () => {
-    setOpen(false);
-    setAdding(false);
-    setMessage(null);
-    setStopping(false);
-    setLevelNote(null);
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
-      // Handled: nothing else (an open definition on Go) takes this Escape.
-      e.preventDefault();
-      setOpen(false);
-      setAdding(false);
-      setMessage(null);
-      setStopping(false);
-      setLevelNote(null);
-      pillRef.current?.focus();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
+  const close = onClose;
 
   async function archive() {
     setBusy(true);
@@ -106,40 +85,7 @@ export default function LanguageSwitcher({
   }
 
   return (
-    <div className="relative">
-      <button
-        ref={pillRef}
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-label={`Language: ${languageLine(language)}`}
-        title={`${learner.name} is practising ${[language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ")}`}
-        onClick={() => (open ? close() : setOpen(true))}
-        data-testid="language-pill"
-        className={`inline-flex max-w-44 items-center gap-1 rounded-full border px-2.5 py-1 text-sm font-medium transition-colors sm:text-xs ${
-          open ? "border-accent bg-accent-soft text-accent" : "border-line bg-panel text-fg-2 hover:border-line-strong hover:text-fg"
-        }`}
-      >
-        <Flag locale={language.locale} />
-        <span className="truncate whitespace-nowrap">{languageLine(language)}</span>
-        <span aria-hidden="true" className="text-[10px] opacity-70">
-          ▾
-        </span>
-      </button>
-      {open && (
-        <>
-          <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default max-sm:bg-black/40" onClick={close} />
-          <div
-            role="dialog"
-            aria-label={`${learner.name}'s languages`}
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col gap-3 overflow-y-auto rounded-t-xl border border-line bg-panel p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-1 sm:max-h-[calc(100vh-4rem)] sm:w-72 sm:rounded-lg sm:shadow-md"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-medium text-fg">{learner.name}'s languages</h2>
-              <Button variant="ghost" className="sm:text-xs" aria-label="Close" onClick={close}>
-                Close
-              </Button>
-            </div>
+    <div className="flex flex-col gap-3" data-testid="language-panel">
             <div role="radiogroup" aria-label="Practising" className="flex flex-col gap-1">
               {learner.languages.map((l) => (
                 <button
@@ -249,10 +195,7 @@ export default function LanguageSwitcher({
               </div>
             )}
             {message && <p className="text-sm text-err sm:text-xs">{message}</p>}
-            <p className="text-sm text-fg-3 sm:text-xs">Each language keeps its own level, packs, History and phrase bank. Its variant, goals and notes are under the profile pill.</p>
-          </div>
-        </>
-      )}
+            <p className="text-sm text-fg-3 sm:text-xs">Each language keeps its own level, packs, History and phrase bank.</p>
     </div>
   );
 }
@@ -260,7 +203,7 @@ export default function LanguageSwitcher({
 /** Target language, variant and level, for a new learner's first language
  *  and for a language added later: picked from languages.yaml, or typed when
  *  the library has none (the loader's documented fallback: the profile
- *  popover shows free-text fields then too), so the forms still submit. */
+ *  section shows free-text fields then too), so the forms still submit. */
 export function LanguageFields({
   languages,
   levels,
