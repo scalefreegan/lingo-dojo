@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from "react";
+import type { AuthUser, ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
+import { languageLine, type Draft } from "../draft";
+import { LearnerAvatar } from "./Avatar";
+import { Flag } from "./Flag";
+import { LanguagePanel } from "./LanguageSwitcher";
+import { ProfilePanel } from "./ProfileControl";
+import { Badge, Button } from "./ui";
+
+/* Who is using the app, in one place at the top right: the active learner's
+ * face and name, with the language and level they practise. Its menu reads
+ * top to bottom the way the choice does: who's practicing (each learner of
+ * the account, adult or kids: a learner's mode and library come with them,
+ * so a switch reloads everything), then that learner's languages and level,
+ * then the profile and this pack's own settings, then the login itself
+ * (the account's username and Log out). It replaced two pills, one for the
+ * language and one for the profile, that never said who was practising.
+ * A sheet from the bottom on a phone, a popover from `sm` up. */
+export default function AccountMenu({
+  mode,
+  user,
+  learner,
+  language,
+  learners,
+  content,
+  draft,
+  onSwitchLearner,
+  onSwitchLanguage,
+  onLanguagesChanged,
+  onManageLearners,
+  onLogout,
+  onChange,
+  onSaveDefaults,
+  onSaveLanguageNotes,
+  onSaveLevel,
+  packLevel,
+}: {
+  mode: Mode;
+  user: AuthUser;
+  learner: LearnerInfo;
+  language: LanguageInfo;
+  learners: LearnerInfo[];
+  /** Null until the first load: the languages and profile sections come with them. */
+  content: ContentReply | null;
+  draft: Draft | null;
+  onSwitchLearner: (id: string) => void;
+  onSwitchLanguage: (id: string) => void;
+  onLanguagesChanged: () => Promise<void> | void;
+  onManageLearners: () => void;
+  onLogout: () => void;
+  onChange: (d: Draft) => void;
+  onSaveDefaults: (values: ProfileRequest) => Promise<string | null>;
+  onSaveLanguageNotes: (values: { goals: string; notes: string }) => Promise<string | null>;
+  onSaveLevel: (level: string) => Promise<string | null>;
+  packLevel: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const bubbleRef = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(false);
+
+  // Escape closes and hands focus back to the bubble. Listening on document
+  // (not the panel) so it works wherever focus is, including the selects.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      // Handled: nothing else (an open definition on Go) takes this Escape.
+      e.preventDefault();
+      setOpen(false);
+      bubbleRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const practising = [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");
+  const kind = mode === "kids" ? "Kids learner" : "Adult learner";
+
+  return (
+    <div className="relative">
+      <button
+        ref={bubbleRef}
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={`${learner.name}, ${kind.toLowerCase()}, practising ${practising || "no language yet"}. Switch learner or language`}
+        title={`${learner.name} is practising ${practising || "no language yet"}`}
+        onClick={() => setOpen((o) => !o)}
+        data-testid="account-bubble"
+        className={`inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-1 text-left transition-colors sm:pr-2.5 ${
+          open ? "border-accent bg-accent-soft" : "border-line bg-panel hover:border-line-strong"
+        }`}
+      >
+        <LearnerAvatar learner={learner} learners={learners} size={30} />
+        <span className="hidden min-w-0 flex-col leading-tight sm:flex">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
+            <span className="max-w-28 truncate" data-testid="account-bubble-name">
+              {learner.name}
+            </span>
+            {/* Below lg the second line has no room: the flag alone says which language. */}
+            <span className="lg:hidden">
+              <Flag locale={language.locale} />
+            </span>
+          </span>
+          <span className="hidden max-w-44 items-center gap-1 truncate text-[11px] text-fg-3 lg:flex" data-testid="account-bubble-language">
+            <Flag locale={language.locale} />
+            <span className="truncate">{languageLine(language)}</span>
+          </span>
+        </span>
+        <span aria-hidden="true" className="hidden text-xs text-fg-3 sm:inline">
+          ▾
+        </span>
+      </button>
+      {open && (
+        <>
+          {/* Outside click closes: a full-screen catcher, like the ⋯ menu's; dimmed on a phone where the panel is a sheet. */}
+          <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default max-sm:bg-black/40" onClick={close} />
+          <div
+            role="dialog"
+            aria-label="Who's practicing, and in which language"
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col gap-4 overflow-y-auto rounded-t-xl border border-line bg-panel p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-1 sm:max-h-[calc(100vh-4rem)] sm:w-[22rem] sm:rounded-xl sm:shadow-md"
+            data-testid="account-menu"
+          >
+            <div className="flex items-center gap-3">
+              <LearnerAvatar learner={learner} learners={learners} size={44} />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-[family-name:var(--font-display)] text-lg leading-tight font-semibold text-fg">{learner.name}</span>
+                <span className="truncate text-sm text-fg-3 sm:text-xs">{kind}</span>
+              </div>
+              <Button variant="ghost" className="self-start sm:text-xs" aria-label="Close" onClick={close}>
+                Close
+              </Button>
+            </div>
+
+            <section className="flex flex-col gap-1.5">
+              <SectionTitle>Who's practicing</SectionTitle>
+              {/* Each learner is adult or kids, and its mode's library
+                  (profile, scenes, units, packs) comes with it. Switching
+                  reloads everything. */}
+              <div role="radiogroup" aria-label="Who's practicing" className="flex flex-col gap-1">
+                {learners.map((l) => {
+                  const active = l.id === learner.id;
+                  return (
+                    <button
+                      key={l.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`learner-${l.name}`}
+                      onClick={() => {
+                        if (active) return;
+                        close();
+                        onSwitchLearner(l.id);
+                      }}
+                      className={`flex items-center gap-2.5 rounded-xl border px-2 py-1.5 text-left transition-colors ${
+                        active ? "border-accent bg-accent-soft" : "border-transparent hover:bg-raised"
+                      }`}
+                    >
+                      <LearnerAvatar learner={l} learners={learners} size={28} />
+                      <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? "text-accent" : "text-fg"}`}>{l.name}</span>
+                      {l.mode === "kids" && <Badge tone="accent">Kids</Badge>}
+                      <span className="flex shrink-0 items-center gap-0.5">
+                        {l.languages.map((g) => (
+                          <Flag key={g.id} locale={g.locale} />
+                        ))}
+                      </span>
+                      <span aria-hidden="true" className={`w-3 shrink-0 text-sm text-accent ${active ? "" : "invisible"}`}>
+                        ✓
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                className="self-start px-2 text-sm text-fg-3 hover:text-fg-2 hover:underline sm:text-xs"
+                onClick={() => {
+                  close();
+                  onManageLearners();
+                }}
+                data-testid="manage-learners"
+              >
+                Add or manage learners
+              </button>
+            </section>
+
+            {content && (
+              <section className="flex flex-col gap-1.5 border-t border-line pt-3">
+                <SectionTitle>{learner.name}'s languages</SectionTitle>
+                <LanguagePanel learner={learner} language={language} languages={content.languages} levels={content.levels} defaultLevel={content.defaultLevel}
+                  onSwitch={onSwitchLanguage} onChanged={onLanguagesChanged} onSaveLevel={onSaveLevel} packLevel={packLevel} onClose={close} />
+              </section>
+            )}
+
+            {content && draft && (
+              <ProfilePanel content={content} draft={draft} learner={learner} language={language} onSwitchLanguage={onSwitchLanguage} onChange={onChange}
+                onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onClose={close} />
+            )}
+
+            <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+              <p className="min-w-0 truncate text-sm text-fg-3 sm:text-xs" data-testid="account-name">
+                Logged in as <span className="font-medium text-fg-2">{user.username}</span>
+              </p>
+              <Button
+                className="shrink-0 sm:text-xs"
+                onClick={() => {
+                  close();
+                  onLogout();
+                }}
+                data-testid="log-out"
+              >
+                Log out
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="px-0.5 text-sm font-medium text-fg-3 sm:text-xs">{children}</h2>;
+}

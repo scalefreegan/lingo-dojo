@@ -190,7 +190,7 @@ apps you trust with it there. Details: [`docs/DATA.md`](docs/DATA.md#hosting-on-
   you have, and starts it in one press (or picks another); **Practice what you know** opens the Practice tab
   and says what is ready. The app's name in the top bar leads back to it.
 - **Scene** tab: pick a scenario (search, category filters, collapsible collections)
-  or write a quick one. The top bar's profile pill sets the target language, variant,
+  or write a quick one. The top bar's account bubble (your face and name, top right) sets the target language, variant,
   and level.
 - **Customize** tab: one expandable card per slot. Radios for pick-one slots,
   checkboxes for pick-any. Units marked `default: true` start selected.
@@ -249,7 +249,7 @@ npm run export -- content/kids/packs/2026-10-20-first-german-adventure.yaml
 
 ## Adult and kids libraries
 
-There are two libraries, switched from the Profile pill in the top bar. **Adult**
+There are two libraries, switched by picking a learner in the top bar's account bubble. **Adult**
 is `content/`: conversation practice at a CEFR level. **Kids** is `content/kids/`:
 story, play and short sessions for a child who does not read yet, with its own
 slots (opening, helper character, story shape, repetition games, energy and
@@ -266,7 +266,7 @@ bodies are written as second-person instructions to the dojo master and must be
 self-contained. The seed library is Mexican Spanish with Oaxaca scenarios; add a
 scenario file for any other setting or language, and pick a different target
 language in the app's Profile popover (it saves to the active learner's current
-language), or add a language with the top bar's language pill: a learner can
+language), or add a language from the top bar's account bubble: a learner can
 practise several, each with its own level, packs and History.
 `content/profile.yaml` only seeds the first account's learner and serves the
 offline export CLI, and the pack files under `content/packs/` seed its packs

@@ -343,7 +343,9 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   to the learner and the rest to the active language, in one transaction:
   a language archived meanwhile throws inside it (409 `stale_learner`), so
   the learner's half rolls back too.
-- **The UI.** The top bar's language pill ("German · B1") switches between
+- **The UI.** The top bar's account bubble (the learner's face and name,
+  with "German · B1" under it; `AccountMenu.tsx`) lists the account's
+  learners and, for the active one, switches between
   the learner's languages, adds one ("Add and switch") and archives the
   active one. The learner picker lists each learner's languages, and its Add
   form asks for the first (a free-text field when the library has no
@@ -4575,7 +4577,7 @@ minutes within ±14 h, absent is UTC).
   (`localeFor`, "" when unknown), and a conversation summary `targetLocale`
   from its frozen language; `flagFor` (`web/shared/flags.ts`) makes the
   region's emoji flag, "" for no region, a numeric one (es-419) or a private
-  code. Shown, `aria-hidden` beside the name, in the language pill and list,
+  code. Shown, `aria-hidden` beside the name, in the account bubble and its language list,
   the learner picker, History and the Progress page.
 - Tests: `scripts/tests/progress.test.mjs`,
   `scripts/tests/progress.http.test.mjs`.

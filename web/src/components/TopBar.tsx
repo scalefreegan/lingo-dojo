@@ -3,8 +3,7 @@ import { Mochi } from "./Mascots";
 import type { AuthUser, ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
 import type { Draft } from "../draft";
 import { Button } from "./ui";
-import LanguageSwitcher from "./LanguageSwitcher";
-import ProfileControl from "./ProfileControl";
+import AccountMenu from "./AccountMenu";
 import type { Tab } from "./shared";
 import { toggled, useTheme, type ThemeChoice } from "../theme";
 
@@ -13,10 +12,12 @@ import { toggled, useTheme, type ThemeChoice } from "../theme";
  * destination, not a step), and the two actions that touch the whole draft
  * (New pack, Reload content) tucked behind "…" so they don't compete with
  * the tabs for attention. Below `md` Library moves into that "…" menu — the
- * bar can't hold four tabs and the menu on a phone, nor beside the Profile
- * pill on a small tablet — and the three flow tabs scroll in their own strip
- * rather than widening the page. The language switcher sits beside the
- * Profile pill: which of the learner's languages this session practises.
+ * bar can't hold four tabs and the menu on a phone, nor beside the account
+ * bubble on a small tablet — and the three flow tabs scroll in their own
+ * strip rather than widening the page. Who is practising, in which language
+ * and at what level, is the account bubble at the far right (AccountMenu):
+ * the learner's face and name, and behind it the learner switch, their
+ * languages, the profile and the login.
  * Practice (flashcards over the phrase bank) is a destination too, beside
  * Library and in the menu with it below `md`; for a kids learner it is the
  * word game only (docs/DATA.md §Kids word game). The sun/moon button flips light and dark
@@ -63,7 +64,7 @@ export default function TopBar({
   onLanguagesChanged: () => Promise<void> | void;
   onManageLearners: () => void;
   onLogout: () => void;
-  /** Null until the first load; the Profile pill appears with them. */
+  /** Null until the first load; the account menu's languages and profile come with them. */
   content: ContentReply | null;
   draft: Draft | null;
   onChange: (d: Draft) => void;
@@ -119,21 +120,17 @@ export default function TopBar({
         <TabButton label="Go" active={tab === "go"} onClick={() => onTab("go")} />
       </nav>
       <div className="ml-auto flex h-full shrink-0 items-center gap-1">
-        {content && (
-          <LanguageSwitcher learner={learner} language={language} languages={content.languages} levels={content.levels} defaultLevel={content.defaultLevel} onSwitch={onSwitchLanguage} onChanged={onLanguagesChanged} onSaveLevel={onSaveLevel} packLevel={packLevel} />
-        )}
-        {content && draft && (
-          <ProfileControl content={content} draft={draft} mode={mode} learner={learner} language={language} learners={learners} onSwitchLearner={onSwitchLearner}
-            onSwitchLanguage={onSwitchLanguage} onManageLearners={onManageLearners} onChange={onChange} onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} />
-        )}
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} className="hidden md:flex" />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} className="hidden md:flex" />
         <ThemeToggle />
         <OverflowMenu homeActive={tab === "home"} onHome={() => onTab("home")} onNewPack={onNewPack} onReload={onReload} reloading={reloading} ready={ready} libraryActive={tab === "library"} onLibrary={() => onTab("library")}
           practiceActive={tab === "practice"} onPractice={() => onTab("practice")} picturesActive={mode === "kids" ? null : tab === "pictures"} onPictures={() => onTab("pictures")}
           progressActive={mode === "kids" ? null : tab === "progress"} onProgress={() => onTab("progress")}
-          readingsActive={user.isAdmin ? tab === "readings" : null} onReadings={() => onTab("readings")} username={user.username} onManageLearners={onManageLearners} onLogout={onLogout}
+          readingsActive={user.isAdmin ? tab === "readings" : null} onReadings={() => onTab("readings")}
           stickersActive={mode === "kids" ? tab === "stickers" : null} onStickers={() => onTab("stickers")} />
+        <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft} onSwitchLearner={onSwitchLearner}
+          onSwitchLanguage={onSwitchLanguage} onLanguagesChanged={onLanguagesChanged} onManageLearners={onManageLearners} onLogout={onLogout} onChange={onChange}
+          onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} />
       </div>
     </header>
   );
@@ -227,8 +224,8 @@ const menuItemClass = "px-3 py-2 text-left text-sm text-fg-2 hover:bg-raised dis
 /** New pack and Reload content: whole-draft actions, not part of the Scene →
  *  Customize → Go flow, so they live behind an overflow toggle instead of
  *  sitting next to the tabs. Library joins them below `md`, where the bar
- *  has no room for its tab. The account's two actions (Who's practicing?,
- *  Log out) close the menu, under the username. */
+ *  has no room for its tab. The login and the learners are not here: they
+ *  are the account bubble's (AccountMenu). */
 function OverflowMenu({
   homeActive,
   onHome,
@@ -246,9 +243,6 @@ function OverflowMenu({
   readingsActive,
   onReadings,
   onPractice,
-  username,
-  onManageLearners,
-  onLogout,
   stickersActive,
   onStickers,
 }: {
@@ -274,9 +268,6 @@ function OverflowMenu({
   readingsActive: boolean | null;
   onReadings: () => void;
   onPractice: () => void;
-  username: string;
-  onManageLearners: () => void;
-  onLogout: () => void;
   /** Whether the sticker book is open; null for anyone but a kids learner (ld-j09.2). */
   stickersActive: boolean | null;
   onStickers: () => void;
@@ -415,31 +406,6 @@ function OverflowMenu({
               }}
             >
               {reloading ? "Reloading…" : "Reload content"}
-            </button>
-            <p className="mt-1 truncate border-t border-line px-3 pt-2 pb-1 text-sm text-fg-3 sm:text-xs" data-testid="account-name">
-              Logged in as {username}
-            </p>
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
-                onManageLearners();
-                setOpen(false);
-              }}
-            >
-              Who's practicing?
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              className={menuItemClass}
-              onClick={() => {
-                onLogout();
-                setOpen(false);
-              }}
-            >
-              Log out
             </button>
           </div>
         </>
