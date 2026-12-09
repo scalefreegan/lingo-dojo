@@ -3,14 +3,14 @@ import { ApiError, archiveLearner, createLearner, getContent } from "../api";
 import type { ContentReply, LearnerInfo, MeReply, Mode } from "../types";
 import { languageLine } from "../draft";
 import { Flag } from "./Flag";
-import { LanguageFields } from "./LanguageSwitcher";
+import { LanguageFields } from "./LanguagePanel";
 import { Mochi } from "./Mascots";
 import { Badge, Button, Card, inputClass } from "./ui";
 
 /* "Who's practicing?" — after login, whenever the session has no learner,
  * and from the app's menu to add or archive one. A learner is adult or kids;
  * picking one opens the app in that mode, on the language it practised last
- * (each card lists its languages; the app's language switcher adds more). A
+ * (each card lists its languages; the app's account menu adds more). A
  * user the CLI made starts with none, so this opens straight on Add. */
 export default function LearnerPicker({
   me,

@@ -265,7 +265,7 @@ agent is told which library you are looking at. Each learner's language remember
 bodies are written as second-person instructions to the dojo master and must be
 self-contained. The seed library is Mexican Spanish with Oaxaca scenarios; add a
 scenario file for any other setting or language, and pick a different target
-language in the app's Profile popover (it saves to the active learner's current
+language under Profile and this pack in the account bubble (it saves to the active learner's current
 language), or add a language from the top bar's account bubble: a learner can
 practise several, each with its own level, packs and History.
 `content/profile.yaml` only seeds the first account's learner and serves the

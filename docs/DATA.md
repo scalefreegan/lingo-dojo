@@ -290,9 +290,9 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   language) reads the destination under the learner's lock, so a language
   or learner archived meanwhile is the usual 404, never a session left on
   it; an archived profile doesn't count, so a language
-  archived and added again is a fresh profile. In the Profile popover,
+  archived and added again is a fresh profile. In the account menu's profile,
   picking another target language is this pack's override, as before; to
-  make it the default the popover offers **Switch to German** (when the
+  make it the default the menu offers **Switch to German** (when the
   learner has a German profile) or **Add German**, never a rewrite of the
   current profile. Goals and notes of the active language are edited at the
   bottom of the popover (`PATCH …/languages/:languageId`).
@@ -932,8 +932,8 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   learners (with Add). The choice is stored on the auth session (`learner_id`).
   The top bar shows the learner and switches between them. Switching to a kids
   learner switches to kids mode, so the mode now comes from the learner. As
-  built: the Profile popover lists the learners as the switch (and links to
-  the picker); its pickers and "Save as my defaults" write the active
+  built: the account bubble's menu (`AccountMenu.tsx`) lists the learners as the switch (and links to
+  the picker); its profile pickers and "Save as my defaults" write the active
   learner's row. Routes: `GET/POST /api/learners`, `GET/PATCH
   /api/learners/:id` (the mode can't change), `POST /api/learners/:id/archive`
   (kept, out of the picker; sessions that had it go back to the picker) and

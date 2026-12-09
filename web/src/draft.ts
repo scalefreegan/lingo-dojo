@@ -12,7 +12,7 @@ import { NOTHING_HIDDEN, emptiedByHides, emptyPoolMessage, foreignLanguage, rand
 export { foreignLanguage };
 
 export type OverrideKey = PickerKey;
-/** The Profile popover's fields, in display order. The level picker's
+/** The account menu's profile fields, in display order. The level picker's
  *  options come from `content.levels` (per mode); a profile level outside
  *  that list is still shown (prepended), never silently replaced. */
 export const OVERRIDE_FIELDS: { key: OverrideKey; label: string }[] = [
@@ -48,7 +48,7 @@ export interface Draft {
   /** The Scene tab's Location: where a scenario that uses {{location}} is
    *  set. "" = the dojo master picks a city. Saved as `overrides.location`;
    *  kept apart from `overrides` because it describes the scene, not the
-   *  learner, so the Profile popover never shows it. */
+   *  learner, so the account menu's profile never shows it. */
   location: string;
   /** The pack's own session length, in minutes: one it was loaded with, or
    *  one picked in the Go tab's "How long do you have?" for this draft
@@ -86,7 +86,7 @@ export function profileDefault(profile: Profile, key: OverrideKey, target: strin
   return profileValue(profile, key);
 }
 
-/** "German · B1": a language profile in one line (the language switcher,
+/** "German · B1": a language profile in one line (the account bubble,
  *  the learner picker). */
 export function languageLine(l: LanguageInfo): string {
   return [l.target_language || "No language set", l.level].filter(Boolean).join(" · ");
@@ -99,7 +99,7 @@ export function formatSessionLine(session: Record<OverrideKey, string>): string 
   return [`${session.native_language} → ${session.target_language}`, session.target_variant, session.level].filter(Boolean).join(" · ");
 }
 
-/** The values the Profile popover shows and the prompt uses: override if
+/** The values the account menu's profile shows and the prompt uses: override if
  *  set, else the profile's. Native language falls back to English when
  *  neither says. */
 export function sessionValues(draft: Draft, profile: Profile): Record<OverrideKey, string> {

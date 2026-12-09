@@ -64,6 +64,11 @@ export function ProfilePanel({
   const otherTarget = !!profileTarget.trim() && !!session.target_language.trim() && !same(session.target_language, profileTarget);
   const otherProfile = otherTarget ? learner.languages.find((l) => same(l.target_language, session.target_language)) : undefined;
   const [adding, setAdding] = useState(false);
+  // Open at once when this pack has something of its own, and from then on
+  // only the learner opens or shuts it. Following `hasOverrides` live would
+  // shut it under them: Save as my defaults clears the overrides (and its
+  // "Saved" line is in here), and so does picking the profile's own value.
+  const [startOpen] = useState(hasOverrides);
 
   /** Leave this pack's language override behind in this profile's draft
    *  (it was only ever a try-out here), then switch to `id`. */
@@ -107,7 +112,7 @@ export function ProfilePanel({
   const variantOptions = noneReachable ? ["", ...variants] : variants;
 
   return (
-    <details className="border-t border-line pt-3" open={hasOverrides || undefined} data-testid="profile-panel">
+    <details className="border-t border-line pt-3" open={startOpen || undefined} data-testid="profile-panel">
       <summary className="cursor-pointer text-sm font-medium text-fg select-none">
         Profile and this pack
         <span className="block text-sm font-normal text-fg-3 sm:text-xs" data-testid="profile-line">

@@ -203,7 +203,7 @@ export function LanguagePanel({
 /** Target language, variant and level, for a new learner's first language
  *  and for a language added later: picked from languages.yaml, or typed when
  *  the library has none (the loader's documented fallback: the profile
- *  popover shows free-text fields then too), so the forms still submit. */
+ *  section shows free-text fields then too), so the forms still submit. */
 export function LanguageFields({
   languages,
   levels,

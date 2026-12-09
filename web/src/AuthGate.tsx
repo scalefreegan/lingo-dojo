@@ -15,7 +15,7 @@ import LearnerPicker from "./components/LearnerPicker";
  *   no learner picked   → "Who's practicing?"
  *   otherwise           → the app, as that learner, in that learner's mode,
  *                         practising its active language (the top bar's
- *                         language switcher changes it)
+ *                         account menu changes it)
  *
  * The server holds all of it (an httpOnly cookie and the session row); this
  * only asks /api/auth/me and redraws. Any 401 from any call (the session

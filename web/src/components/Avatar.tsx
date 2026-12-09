@@ -3,7 +3,8 @@ import type { LearnerInfo } from "../types";
 /* A learner's face in the top bar and the account menu: their initial on
  * their own colour. The colour is the learner's place in the account's
  * list (oldest first), so the first six never share one and it stays put
- * as learners are added; nothing is stored. Fixed colours, the same in
+ * as learners are added; nothing is stored, so archiving an earlier learner
+ * moves the later ones up a colour (a chosen icon is ld-9sp). Fixed colours, the same in
  * light and dark: white bold text reads on each. */
 const COLORS = ["#4653c9", "#b84e15", "#0d7f82", "#b83a66", "#3c8548", "#7647c2"];
 

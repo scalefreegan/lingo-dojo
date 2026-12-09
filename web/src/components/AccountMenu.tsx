@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { AuthUser, ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
-import { languageLine, type Draft } from "../draft";
+import { OVERRIDE_FIELDS, formatSessionLine, languageLine, sessionValues, type Draft } from "../draft";
 import { LearnerAvatar } from "./Avatar";
 import { Flag } from "./Flag";
-import { LanguagePanel } from "./LanguageSwitcher";
-import { ProfilePanel } from "./ProfileControl";
+import { LanguagePanel } from "./LanguagePanel";
+import { ProfilePanel } from "./ProfilePanel";
 import { Badge, Button } from "./ui";
 
 /* Who is using the app, in one place at the top right: the active learner's
@@ -15,6 +15,9 @@ import { Badge, Button } from "./ui";
  * then the profile and this pack's own settings, then the login itself
  * (the account's username and Log out). It replaced two pills, one for the
  * language and one for the profile, that never said who was practising.
+ * The bubble says what the next session plays: when the loaded pack has its
+ * own language or level (a French pack on a German profile) it shows those,
+ * in the accent colour, not the profile's.
  * A sheet from the bottom on a phone, a popover from `sm` up. */
 export default function AccountMenu({
   mode,
@@ -73,7 +76,15 @@ export default function AccountMenu({
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
 
-  const practising = [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");
+  // What this pack plays, when it differs from the learner's own profile.
+  const session = content && draft ? sessionValues(draft, content.profile) : null;
+  const packOwn = !!draft && OVERRIDE_FIELDS.some(({ key }) => draft.overrides[key] !== "");
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  // The flag is the profile's locale: not shown beside another language.
+  const otherLanguage = !!session && !!session.target_language.trim() && !same(session.target_language, language.target_language);
+  const line = session && packOwn ? [session.target_language || "No language set", session.level].filter(Boolean).join(" · ") : languageLine(language);
+  const practising =
+    session && packOwn ? formatSessionLine(session) : [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");
   const kind = mode === "kids" ? "Kids learner" : "Adult learner";
 
   return (
@@ -83,28 +94,39 @@ export default function AccountMenu({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${learner.name}, ${kind.toLowerCase()}, practising ${practising || "no language yet"}. Switch learner or language`}
-        title={`${learner.name} is practising ${practising || "no language yet"}`}
+        aria-label={`${learner.name}, ${kind.toLowerCase()}, practising ${practising || "no language yet"}${packOwn ? " (this pack's own settings)" : ""}. Switch learner or language`}
+        title={`${learner.name} is practising ${practising || "no language yet"}${packOwn ? " · this pack's own settings" : ""}`}
         onClick={() => setOpen((o) => !o)}
         data-testid="account-bubble"
         className={`inline-flex items-center gap-2 rounded-full border py-1 pr-1 pl-1 text-left transition-colors sm:pr-2.5 ${
-          open ? "border-accent bg-accent-soft" : "border-line bg-panel hover:border-line-strong"
+          open || packOwn ? "border-accent bg-accent-soft" : "border-line bg-panel hover:border-line-strong"
         }`}
       >
-        <LearnerAvatar learner={learner} learners={learners} size={30} />
+        <span className="relative inline-flex">
+          <LearnerAvatar learner={learner} learners={learners} size={30} />
+          {/* A phone's bubble is the face alone: the flag rides on it, so
+              the language is still in the bar. */}
+          {!otherLanguage && (
+            <span className="absolute -right-1 -bottom-1 text-[11px] sm:hidden">
+              <Flag locale={language.locale} />
+            </span>
+          )}
+        </span>
         <span className="hidden min-w-0 flex-col leading-tight sm:flex">
           <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
             <span className="max-w-28 truncate" data-testid="account-bubble-name">
               {learner.name}
             </span>
             {/* Below lg the second line has no room: the flag alone says which language. */}
-            <span className="lg:hidden">
-              <Flag locale={language.locale} />
-            </span>
+            {!otherLanguage && (
+              <span className="lg:hidden">
+                <Flag locale={language.locale} />
+              </span>
+            )}
           </span>
-          <span className="hidden max-w-44 items-center gap-1 truncate text-[11px] text-fg-3 lg:flex" data-testid="account-bubble-language">
-            <Flag locale={language.locale} />
-            <span className="truncate">{languageLine(language)}</span>
+          <span className={`hidden max-w-44 items-center gap-1 truncate text-[11px] lg:flex ${packOwn ? "text-accent" : "text-fg-3"}`} data-testid="account-bubble-language">
+            {!otherLanguage && <Flag locale={language.locale} />}
+            <span className="truncate">{line}</span>
           </span>
         </span>
         <span aria-hidden="true" className="hidden text-xs text-fg-3 sm:inline">
@@ -125,7 +147,7 @@ export default function AccountMenu({
               <LearnerAvatar learner={learner} learners={learners} size={44} />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate font-[family-name:var(--font-display)] text-lg leading-tight font-semibold text-fg">{learner.name}</span>
-                <span className="truncate text-sm text-fg-3 sm:text-xs">{kind}</span>
+                <span className="text-sm text-fg-3 sm:text-xs">{mode === "kids" ? "Kids learner: story, play and short sessions." : "Adult learner: conversation practice at a CEFR level."}</span>
               </div>
               <Button variant="ghost" className="self-start sm:text-xs" aria-label="Close" onClick={close}>
                 Close

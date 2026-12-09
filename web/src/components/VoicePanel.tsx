@@ -333,7 +333,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // card) or with nothing focused, never from the answer box or another
   // field, where it would pull focus away mid-typing. Not while an input
   // method is composing (Escape cancels the composition), and not when
-  // something else (the profile popover) already handled it.
+  // something else (the account menu) already handled it.
   useEffect(() => {
     if (!picked || !active) return;
     const onKey = (e: KeyboardEvent) => {
