@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/hero.png" alt="Lingo Dojo: a scenario, lesson-unit cards, and an assembled practice prompt" width="800">
+  <img src="docs/hero.png" alt="Lingo Dojo: a spoken scene, a tone check, a traced Mandarin character, the picture word game, and the dojo master" width="800">
 </p>
-<p align="center"><sub><i>Scenario in, lesson units stacked, one prompt out.</i></sub></p>
+<p align="center"><sub><i>Speak a scene, check your tones, trace the characters, play the pictures.</i></sub></p>
 
 ## Features
 
