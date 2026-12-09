@@ -29,7 +29,7 @@
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/dojo-session.png" alt="Spoken practice in the app" width="100%">
-      <br><sub><i>A live scene: the narrator speaking, the timeline on the left.</i></sub>
+      <br><sub><i>A live scene: the warm-up under way, the session plan on the left.</i></sub>
       <h3>Spoken scenes with native voices</h3>
       The dojo master and each character speak in their own native voice. You answer with push-to-talk or by typing; tap any word for its meaning. Voices and speech-to-text use ElevenLabs or Azure keys (<a href="docs/VOICE.md">setup</a>).
     </td>
@@ -99,7 +99,7 @@
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/agent-drawer.png" alt="An agent that edits the library" width="100%">
-      <br><sub><i>Agent drawer: asking which units suit a scenario.</i></sub>
+      <br><sub><i>Agent drawer: a new warm-up unit added and committed.</i></sub>
       <h3>An agent that edits the library</h3>
       The chat drawer runs a headless Claude that can read the repo but only write under <code>content/</code>. Every edit is a git commit, so you can revert. It uses your Claude Code login, no API key. It can also read, never change, the active learner's phrase bank and past sessions, so "write a scenario that drills what I keep missing" works.
     </td>
