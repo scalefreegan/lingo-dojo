@@ -585,7 +585,8 @@ export default function App({
           <div className={`mx-auto flex w-full flex-col ${tab === "scene" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
             {tab === "home" && (
               <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
-                ready={!!shownResult?.markdown} status={sceneStatus} onStart={startScene} onTab={setTab} />
+                ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
+                onStart={startScene} onTab={setTab} />
             )}
             {tab === "scene" && (
               <SceneTab key={mode} languageId={language.id} content={ready} draft={draft} hidden={hiddenScenes} hiddenRows={hiddenRows} onHide={setSceneHidden}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { exportPack, type VoiceLanguages } from "../api";
 import { splitPackId, unitCount } from "../draft";
 import type { AssembleResult, ContentReply, ConversationSummary, ExportResult, PackInput, RecallReview } from "../types";
@@ -293,16 +293,30 @@ export default function GoTab({
 /** "How long do you have?": before the session, so the prompt (here, in
  *  Copy and in an export) is paced for it. A length the pack carries that
  *  isn't one of the choices (written by hand) is shown too, picked. The
- *  lengths come from the server; until they arrive only No limit shows. */
-function MinutesPicker({ value, choices, onChange }: { value: number | null; choices: number[]; onChange: (minutes: number | null) => void }) {
+ *  lengths come from the server; until they arrive only No limit shows.
+ *  Shown on Home too (before Start) as well as here, so `useId` keeps the
+ *  two instances from sharing a DOM id, and `testId` from sharing one
+ *  `data-testid`, when both are mounted at once (Go stays mounted hidden). */
+export function MinutesPicker({
+  value,
+  choices,
+  onChange,
+  testId = "minutes-picker",
+}: {
+  value: number | null;
+  choices: number[];
+  onChange: (minutes: number | null) => void;
+  testId?: string;
+}) {
   const lengths = value != null && !choices.includes(value) ? [...choices, value].sort((a, b) => a - b) : choices;
   const options: (number | null)[] = [...lengths, null];
+  const labelId = useId();
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-      <span id="minutes-label" className="text-sm text-fg-2">
+      <span id={labelId} className="text-sm text-fg-2">
         How long do you have?
       </span>
-      <div role="radiogroup" aria-labelledby="minutes-label" className="flex flex-wrap gap-1.5" data-testid="minutes-picker">
+      <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-1.5" data-testid={testId}>
         {options.map((m) => {
           const on = m === value;
           return (

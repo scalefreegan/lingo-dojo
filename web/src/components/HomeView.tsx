@@ -5,6 +5,7 @@ import { practiceAsk, practiceLine } from "../home";
 import { readPref } from "../prefs";
 import { scenesWord } from "../../shared/scenes.ts";
 import { Flag } from "./Flag";
+import { MinutesPicker } from "./GoTab";
 import { Mochi, Tako } from "./Mascots";
 import { Button } from "./ui";
 import type { SceneStatus, Tab } from "./shared";
@@ -27,6 +28,9 @@ export default function HomeView({
   blocked = null,
   ready,
   status,
+  minutes,
+  minuteChoices,
+  onMinutes,
   onStart,
   onTab,
 }: {
@@ -42,6 +46,11 @@ export default function HomeView({
   ready: boolean;
   /** The Go tab's session: one that is going is gone back to. */
   status: SceneStatus;
+  /** The session length: the draft's own choice, else the remembered one
+   *  for this mode (App's `minutes`), so a pick here sticks for Start. */
+  minutes: number | null;
+  minuteChoices: number[];
+  onMinutes: (minutes: number | null) => void;
   /** Start the scene (App startScene): the Go tab, started. */
   onStart: () => void;
   onTab: (t: Tab) => void;
@@ -88,6 +97,10 @@ export default function HomeView({
               </span>
             )}
           </div>
+          {/* Picked here, before Start, so the scene opens already paced for
+              it; adjusting it once a scene is going stays on the Go tab,
+              which this same choice feeds (App's chooseMinutes). */}
+          {!live && <MinutesPicker value={minutes} choices={minuteChoices} onChange={onMinutes} testId="home-minutes-picker" />}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {live ? (
               <Button variant="primary" className={BIG} onClick={onStart} data-testid="home-start">

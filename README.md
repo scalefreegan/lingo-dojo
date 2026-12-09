@@ -1,8 +1,8 @@
 <h1 align="center">Lingo Dojo</h1>
 
-<p align="center"><b>Composable prompt packs for spoken language practice, with an in-app voice dojo master.</b></p>
+<p align="center"><b>Spoken language practice with a voice dojo master.</b></p>
 
-<p align="center">Pick a scenario, stack lesson units, and get one markdown prompt, or practise right in the app.</p>
+<p align="center">Play a scene out loud with native voices, get your tones and pronunciation checked, then drill what you met: flashcards, listening, a picture word game, and Mandarin characters you can trace.</p>
 
 <p align="center">
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?style=flat-square">
@@ -22,30 +22,72 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/pack-assembly.png" alt="Composable prompt packs" width="100%">
-      <br><sub><i>Customize: one card per slot, units picked per slot.</i></sub>
-      <h3>Composable prompt packs</h3>
-      Choose lesson units per slot (opening, narrator, character, warm-up, style, corrections, closing) and get one markdown prompt. <code>content/schema.yaml</code> sets the slot order and whether each is pick-one or pick-any.
+      <img src="docs/screenshots/home.png" alt="Home screen" width="100%">
+      <br><sub><i>Home: the scene up next, its length, and Practice.</i></sub>
+      <h3>One press into a scene</h3>
+      The app opens on Home: who is practising, in which language, and two cards. Pick how long you have, press <b>Start the scene</b>, and the dojo master paces the session for it. The length can be changed while the scene is going.
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/dojo-session.png" alt="Spoken practice in the app" width="100%">
-      <br><sub><i>Practice: a live session, narrator speaking, typed answer.</i></sub>
-      <h3>Spoken practice in the app</h3>
-      The dojo master and each character speak in their own native voice. You answer with push-to-talk or by typing. Voices and speech-to-text use ElevenLabs or Azure keys (<a href="docs/VOICE.md">setup</a>).
+      <br><sub><i>A live scene: the narrator speaking, the timeline on the left.</i></sub>
+      <h3>Spoken scenes with native voices</h3>
+      The dojo master and each character speak in their own native voice. You answer with push-to-talk or by typing; tap any word for its meaning. Voices and speech-to-text use ElevenLabs or Azure keys (<a href="docs/VOICE.md">setup</a>).
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
+      <img src="docs/screenshots/tone-check.png" alt="Tone check on a Mandarin character" width="100%">
+      <br><sub><i>Tone check: what was heard against the textbook shape.</i></sub>
+      <h3>Tone and pronunciation checks</h3>
+      Say a Mandarin word and see each syllable's tone drawn against the textbook shape, or compare your whole take with the model voice on one time axis. Checks run on the character card, in Practice's speak-it drill, and quietly on your lines during a scene, where the dojo master coaches one miss at a time. Other languages get word-level checks through Azure (<a href="docs/VOICE.md">details</a>).
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/character-tracing.png" alt="Tracing a Mandarin character stroke by stroke" width="100%">
+      <br><sub><i>Character card: tracing 好, two strokes in.</i></sub>
+      <h3>Draw Mandarin characters</h3>
+      Tap any character for its card: stroke order you can replay or trace yourself stroke by stroke, with a hint after a few misses. Also its readings in pinyin and zhuyin (tap a sound to hear it), meaning, radical, and your phrases that use it. Stroke data is bundled, so it works offline.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/practice-modes.png" alt="Practice modes" width="100%">
+      <br><sub><i>Practice: six drills over your own phrases.</i></sub>
+      <h3>Practice what you know</h3>
+      Flashcards, listening, speak it, fill the gap, pictures, or a mix: spaced-repetition drills (FSRS) built from the phrases your scenes left in your bank. Fill-the-gap sentences come from your own session lines.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/picture-game.png" alt="Picture word game" width="100%">
+      <br><sub><i>Pictures: hear a word, pick its picture.</i></sub>
+      <h3>A picture word game</h3>
+      Hear a word and tap its picture, with no reading needed. It is the whole Practice tab for a kids learner and a mode for adults. Pictures are drawn ahead of play in one consistent style, from a shared stock set and from each learner's own words.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/phrase-bank.png" alt="Phrase bank with pinyin" width="100%">
+      <br><sub><i>Phrase bank: every word met, with pinyin and mastery.</i></sub>
+      <h3>A phrase bank that fills itself</h3>
+      Every word the dojo master explains lands in that language's bank, with the line it came from. After a scene, a recap adds what you kept and what was corrected. The next scene brings due phrases back.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/progress.png" alt="Progress and belts" width="100%">
+      <br><sub><i>Progress: streak, words known, a belt per language.</i></sub>
+      <h3>Progress and belts</h3>
+      Words known, sessions, minutes talking and a streak, counted from what you actually did, with a belt per language from white to black. Kids earn stickers instead, placed on a build or saved for a prize a grown-up hands over.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/pack-assembly.png" alt="Composable prompt packs" width="100%">
+      <br><sub><i>Customize: one card per slot, units picked per slot.</i></sub>
+      <h3>Composable prompt packs</h3>
+      A scene is a pack: lesson units chosen per slot (opening, narrator, character, warm-up, style, corrections, closing) and assembled into one markdown prompt. <code>content/schema.yaml</code> sets the slot order and whether each is pick-one or pick-any.
+    </td>
+    <td width="50%" valign="top">
       <img src="docs/screenshots/scenario-picker.png" alt="Scenario-driven" width="100%">
       <br><sub><i>Scene: collections, category filters, search.</i></sub>
       <h3>Scenario-driven</h3>
-      Pick a scenario ("tasting mezcal at a palenque outside Santiago Matatlán") or write a quick one. Search, category filters and collections help you find one. The seed library is Mexican Spanish with Oaxaca settings.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/assembled-prompt.png" alt="Bring your own voice agent" width="100%">
-      <br><sub><i>Go: the assembled prompt, ready to copy or export.</i></sub>
-      <h3>Bring your own voice agent</h3>
-      Copy the assembled prompt, export it to <code>exports/&lt;id&gt;.md</code>, or save the pack to your Library to reopen it later.
+      Pick a scenario ("tasting mezcal at a palenque outside Santiago Matatlán"), write a quick one, or let a random scene be drawn from a pool. Play a scene again and it builds on your last attempt. The seed library is Mexican Spanish with Oaxaca settings, plus First steps drills for absolute beginners.
     </td>
   </tr>
   <tr>
@@ -53,13 +95,27 @@
       <img src="docs/screenshots/kids-library.png" alt="Adult and kids libraries" width="100%">
       <br><sub><i>Kids mode: its own scenes, slots and level scale.</i></sub>
       <h3>Adult and kids libraries</h3>
-      Adult mode is CEFR-level conversation practice. Kids mode is story, play and short sessions for a child who does not read yet, with its own slots, frame, profile and packs.
+      Adult mode is CEFR-level conversation practice. Kids mode is story, play and short sessions for a child who does not read yet, with its own slots, frame, profile and packs. One login can hold several learners, each with several languages.
     </td>
     <td width="50%" valign="top">
       <img src="docs/screenshots/agent-drawer.png" alt="An agent that edits the library" width="100%">
       <br><sub><i>Agent drawer: asking which units suit a scenario.</i></sub>
       <h3>An agent that edits the library</h3>
       The chat drawer runs a headless Claude that can read the repo but only write under <code>content/</code>. Every edit is a git commit, so you can revert. It uses your Claude Code login, no API key. It can also read, never change, the active learner's phrase bank and past sessions, so "write a scenario that drills what I keep missing" works.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/picture-library.png" alt="Picture library" width="100%">
+      <br><sub><i>Picture library: your words' pictures and the shared set.</i></sub>
+      <h3>A shared picture library</h3>
+      Browse the pictures behind the word game: your own words' drawings and the shared set every learner's words can use. Redraw one with a note, or report a shared picture that is wrong.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/assembled-prompt.png" alt="Bring your own voice agent" width="100%">
+      <br><sub><i>Go: the assembled prompt, ready to copy or export.</i></sub>
+      <h3>Bring your own voice agent</h3>
+      Prefer another voice app? Copy the assembled prompt, export it to <code>exports/&lt;id&gt;.md</code>, or save the pack to your Library to reopen it later.
     </td>
   </tr>
 </table>
@@ -78,9 +134,9 @@ npm run dev                               # http://localhost:38400
 
 `db:setup` needs a local Postgres (`brew install postgresql@17 && brew services
 start postgresql@17`). It creates the `lingo_dojo` database (or the one
-`DATABASE_URL` in `.env.local` names) and applies the migrations. Nothing uses
-the database yet; it is the foundation for logins, saved conversations and the
-phrase bank (docs/DATA.md). The dev server won't start until it is set up.
+`DATABASE_URL` in `.env.local` names) and applies the migrations. Logins, learners,
+saved packs, session history, the phrase bank and practice all live there
+(docs/DATA.md). The dev server won't start until it is set up.
 
 Or build the Dock app once and launch it by icon (see `macos/README.md`; the first
 launch asks for Documents access for "Lingo Dojo Server"):
@@ -130,8 +186,8 @@ apps you trust with it there. Details: [`docs/DATA.md`](docs/DATA.md#hosting-on-
 ## Usage
 
 - **Home** is where the app opens: who is practising and in which language, then
-  two cards. **Jump into a scene** shows the scene that is up next and starts it in
-  one press (or picks another); **Practice what you know** opens the Practice tab
+  two cards. **Jump into a scene** shows the scene that is up next, asks how long
+  you have, and starts it in one press (or picks another); **Practice what you know** opens the Practice tab
   and says what is ready. The app's name in the top bar leads back to it.
 - **Scene** tab: pick a scenario (search, category filters, collapsible collections)
   or write a quick one. The top bar's profile pill sets the target language, variant,
@@ -148,6 +204,21 @@ apps you trust with it there. Details: [`docs/DATA.md`](docs/DATA.md#hosting-on-
   **Save pack** stores it in the Library of the active learner's current language (the database), named
   `<date>-<slug>`; saved packs can be loaded, cloned, moved into folders, renamed
   and deleted there, and **Recently deleted** brings a deleted one back.
+- **Practice** tab: drills over the current language's phrase bank, scheduled by
+  spaced repetition. Pick a mode (flashcards, listening, speak it, fill the gap,
+  pictures, or mixed) and how many cards. Speak it checks what you said, and for
+  Mandarin its tones too. A kids learner's Practice tab is the picture game alone.
+- **Tone and pronunciation checks**: on the character card and in speak it, say
+  the word and see each syllable marked right, off or not sure, with its tone
+  drawn against the textbook shape; **Compare with the model** lays your take over
+  the native clip. During a Mandarin scene your spoken lines are checked in the
+  background and the **Tone coaching** dial (off, light, strict) sets how much the
+  dojo master says about it; the recap and History show your tones over time.
+  Mandarin works with Azure Speech keys or, without them, a local scorer; word
+  checks for other languages need Azure. See docs/VOICE.md.
+- **Progress** (in the menu): streak, words known and a belt per language. For a
+  kids learner the menu has a **Sticker book** instead, with a grown-up PIN for
+  handing over prizes.
 - **Phrase bank** (in the Library): every word the dojo master explains in a
   session lands in the current language's bank, with the line it came from, as
   do the scene's vocabulary lists and anything you star (☆ under a tapped word)
