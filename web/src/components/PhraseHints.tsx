@@ -6,8 +6,9 @@ import { CharTerm } from "./Ruby";
  * phrases kept in view while the scene goes on, for a learner who has met
  * them but can't yet call them up. A column beside the session card on a
  * wide screen (`side`), a row in the talk dock that opens on a phone
- * (`dock`): VoicePanel renders both and CSS shows one. Read-only: the
- * transcript's own words stay the place to tap for a definition or a star. */
+ * (`dock`): VoicePanel renders both and CSS shows one. No controls of its
+ * own: the transcript's words stay the place to tap for a definition or a
+ * star. (A Chinese character still opens its card, as it does anywhere.) */
 
 /** As the transcript's veil (Transcript.tsx VEIL): in a practice part the
  *  learner is answering from memory, and the answers must not sit beside
@@ -52,7 +53,7 @@ export function PhraseHints({
 }) {
   const [open, setOpen] = useState(false);
   const show = veiled && (
-    <button type="button" className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs text-fg-2 hover:bg-raised hover:text-fg" onClick={onShow} data-testid="hints-show">
+    <button type="button" className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs text-fg-2 hover:bg-raised hover:text-fg" onClick={onShow} data-testid={dock ? "hints-dock-show" : "hints-show"}>
       Show
     </button>
   );

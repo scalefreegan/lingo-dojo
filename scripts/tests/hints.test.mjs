@@ -63,6 +63,15 @@ test("a long list drops the scene's oldest words first, never what the warm-up t
   assert.equal(terms(hints).at(-1), `palabra${MAX_HINTS + 4}`);
 });
 
+test("past the cap in taught phrases alone, the oldest of those go; odd entries don't throw", () => {
+  const entries = Array.from({ length: MAX_HINTS + 2 }, (_, i) => master("warmup:vocab", [`frase ${i}`, `phrase ${i}`]));
+  const hints = sessionHints([...entries, master("scene", ["vale", "ok"])], plan, "es");
+  assert.equal(hints.length, MAX_HINTS);
+  assert.deepEqual([terms(hints)[0], terms(hints).at(-1)], ["frase 2", `frase ${MAX_HINTS + 1}`], "the scene's word went first, then the two oldest phrases");
+  // A restored session: a master turn with no glosses, a learner entry with no text.
+  assert.deepEqual(sessionHints([{ role: "learner" }, { role: "master", lines: [] }, master("scene", ["vale", "ok"])], [], null).map((h) => h.term), ["vale"]);
+});
+
 test("on for an adult until turned off; off for a kids learner until turned on", () => {
   assert.equal(hintsOn(null, "adult"), true);
   assert.equal(hintsOn("off", "adult"), false);

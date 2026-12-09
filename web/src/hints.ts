@@ -18,7 +18,8 @@ export const HINT_PHRASE_WORDS = 8;
  *  isSentence's line: more than three words is a sentence). */
 export const HINT_WORD_WORDS = 3;
 /** The list stays one to glance at. Past this the scene's oldest words go
- *  first: what a warm-up taught is what the list is for. */
+ *  first (what a warm-up taught is what the list is for), and only when
+ *  the taught phrases alone are more than this, the oldest of those. */
 export const MAX_HINTS = 40;
 
 // transcript.ts JUMP (that file imports React, which the tests don't load).
@@ -64,7 +65,8 @@ export function sessionHints(entries: Entry[], plan: VoicePlanItem[], locale?: s
   return kept.slice(-MAX_HINTS);
 }
 
-/** The kept choice (`phrase-hints`, per language): on unless turned off for
- *  an adult; a kids learner, who mostly can't read them yet, has them only
- *  once a grown-up turns them on. */
+/** The kept choice (`phrase-hints`, per language): on for an adult
+ *  until turned off; off for a kids learner, who mostly can't read them
+ *  yet, until someone turns them on (the same button, no grown-up gate:
+ *  it shows nothing the transcript doesn't). */
 export const hintsOn = (kept: string | null, mode: "adult" | "kids"): boolean => (kept === "on" || kept === "off" ? kept === "on" : mode === "adult");

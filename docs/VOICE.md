@@ -252,13 +252,15 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   this address, please" is kept; anywhere else only a word or set phrase of
   at most 3 words is (a longer gloss there is that line's translation). The
   first wording of a term wins; past 40 the scene's oldest words go first,
-  never what a warm-up taught. It is read-only: the transcript's words stay
-  the place to tap for a definition or a star. In a practice part with the
+  and what a warm-up taught only when the taught phrases alone are more
+  than 40 (their oldest). The list has no controls of its own: the
+  transcript's words stay the place to tap for a definition or a star (a
+  Chinese character still opens its card, as anywhere). In a practice part with the
   veil on, the list is blurred and inert with the lines, and either
   **Show** lifts both. **Phrase hints: on/off** above the transcript is the
   learner's choice per language (`phrase-hints`, docs/DATA.md §Kept
   choices): on for an adult until turned off, off for a kids learner until
-  turned on.
+  turned on (the same button; there is no grown-up gate).
 - **The session timeline** beside the transcript lists the session's parts
   (`sessionPlan` in `scripts/voice.mjs`): the introduction, each warm-up, the
   scene and its scenario beats, then the debrief (kids: a game tagged
