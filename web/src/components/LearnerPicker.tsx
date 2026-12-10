@@ -27,7 +27,9 @@ export default function LearnerPicker({
 }: {
   me: MeReply;
   error: string | null;
-  onPick: (id: string) => void;
+  /** Pick a learner: on `languageId` when a stamp was pressed (ld-hyl),
+   *  else on the language they last practised. */
+  onPick: (id: string, languageId?: string) => void;
   /** A learner was added or archived: re-read the list. */
   onChanged: () => Promise<void>;
   /** Back to the app without changing learner (only when one is active). */
@@ -135,40 +137,46 @@ export default function LearnerPicker({
                       →
                     </span>
                   </span>
-                  {/* The languages as stamps (ld-7tm): a flag each, the name
-                      and level on hover (title) and for a screen reader
-                      (the stamp's own text), no "English →" per line. A
-                      language with no flag shows its first two letters. */}
-                  <span className="flex flex-wrap gap-2 border-t border-line pt-3" data-testid={`languages-${l.name}`}>
-                    {l.languages.length === 0 && <span className="text-sm text-fg-3">No languages set yet</span>}
-                    {l.languages.map((g) => (
-                      <span
+                </button>
+                {/* The languages as stamps (ld-7tm), each its own press
+                    (ld-hyl): it picks this learner on that language, where
+                    the card's own press lands on the last-used one. Outside
+                    the card's button (a button can't hold buttons). The flag
+                    and level in sight, the full line on hover (title) and
+                    as the press's name; no flag: the first two letters.
+                    The language this session is on, if it's this learner's,
+                    is ringed. */}
+                <div className="flex flex-wrap gap-2 border-t border-line pt-3" data-testid={`languages-${l.name}`}>
+                  {l.languages.length === 0 && <span className="text-sm text-fg-3">No languages set yet</span>}
+                  {l.languages.map((g) => {
+                    const current = me.language?.id === g.id;
+                    return (
+                      <button
+                        type="button"
                         key={g.id}
                         title={languageLine(g)}
-                        className="inline-flex min-w-12 flex-col items-center gap-0.5 rounded-lg border border-line-strong bg-raised px-1 pt-1.5 pb-1 leading-none shadow-sm"
+                        aria-label={`${l.name}: ${languageLine(g)}`}
+                        aria-current={current || undefined}
+                        onClick={() => onPick(l.id, g.id)}
+                        data-testid={`pick-${l.name}-${g.target_language}`}
+                        className={`inline-flex min-w-12 cursor-pointer flex-col items-center gap-0.5 rounded-lg border bg-raised px-1 pt-1.5 pb-1 leading-none shadow-sm transition-[border-color,translate,box-shadow] duration-100 outline-none hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-(--ground) motion-reduce:hover:translate-y-0 ${current ? "border-accent ring-1 ring-accent" : "border-line-strong"}`}
                       >
-                        <span className="text-2xl leading-none">
-                        {flagFor(g.locale) ? (
-                          <Flag locale={g.locale} />
-                        ) : (
-                          <span aria-hidden="true" className="text-xs font-semibold text-fg-2 uppercase">
-                            {(g.target_language || "?").slice(0, 2)}
-                          </span>
-                        )}
+                        <span aria-hidden="true" className="text-2xl leading-none">
+                          {flagFor(g.locale) ? (
+                            <Flag locale={g.locale} />
+                          ) : (
+                            <span className="text-xs font-semibold text-fg-2 uppercase">{(g.target_language || "?").slice(0, 2)}</span>
+                          )}
                         </span>
-                        {/* The level in sight, for touch and keyboard where no
-                            title shows (PR #117 review); the name stays in
-                            the title and the screen reader's text. */}
                         {g.level && (
                           <span aria-hidden="true" className="px-0.5 text-[0.625rem] font-medium whitespace-nowrap text-fg-3">
                             {g.level}
                           </span>
                         )}
-                        <span className="sr-only">{languageLine(g)}</span>
-                      </span>
-                    ))}
-                  </span>
-                </button>
+                      </button>
+                    );
+                  })}
+                </div>
                 <div className="mt-auto flex justify-end gap-4">
                   <button type="button" className="text-sm text-fg-3 hover:text-fg hover:underline sm:text-xs" onClick={() => setEditing(l.id)} data-testid={`edit-${l.name}`}>
                     Edit name or picture
@@ -212,8 +220,24 @@ export default function LearnerPicker({
 function EditLearner({ learner, learners, onSaved, onCancel }: { learner: LearnerInfo; learners: LearnerInfo[]; onSaved: () => void | Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState(learner.name);
   const [avatar, setAvatar] = useState<string | null>(isAvatarId(learner.avatar) ? learner.avatar : null);
+  // The language a new one starts from (ld-qaj): the learner's own native
+  // language. Each language keeps its own (ld-6uq); this changes none of them.
+  const [native, setNative] = useState(learner.native_language);
+  const [names, setNames] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getContent(learner.mode).then(
+      (c) => live && setNames(c.languages.map((l) => l.name)),
+      () => live && setNames([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [learner.mode]);
+  const options = [...new Set([learner.native_language, native, ...names])].filter(Boolean);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -223,7 +247,12 @@ function EditLearner({ learner, learners, onSaved, onCancel }: { learner: Learne
       // The picture only when it changed: an id this build doesn't draw
       // (shown as none) survives a name-only edit.
       const start = isAvatarId(learner.avatar) ? learner.avatar : null;
-      await updateLearner(learner.id, avatar === start ? { name } : { name, avatar });
+      await updateLearner(learner.id, {
+        name,
+        ...(avatar === start ? {} : { avatar }),
+        // Never a blank: it would leave new languages with no native language.
+        ...(!native.trim() || native.trim() === learner.native_language.trim() ? {} : { native_language: native.trim() }),
+      });
       await onSaved();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -240,6 +269,21 @@ function EditLearner({ learner, learners, onSaved, onCancel }: { learner: Learne
             Name
             <input className={inputClass} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </label>
+        </div>
+        <div className="flex flex-col gap-1 text-sm text-fg-2 sm:text-xs">
+        <label className="flex flex-col gap-1">
+          New languages are learned from
+          {names.length > 0 ? (
+            <select className={inputClass} value={native} onChange={(e) => setNative(e.target.value)} aria-describedby={`native-hint-${learner.id}`} data-testid="edit-learner-native">
+              {options.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          ) : (
+            <input className={inputClass} maxLength={80} value={native} onChange={(e) => setNative(e.target.value)} aria-describedby={`native-hint-${learner.id}`} data-testid="edit-learner-native" />
+          )}
+        </label>
+        <span id={`native-hint-${learner.id}`} className="text-fg-3">Each language already added keeps its own; change one in its Profile.</span>
         </div>
         <AvatarPicker value={avatar} onChange={setAvatar} initial={<LearnerAvatar learner={{ id: learner.id, name: name || learner.name, avatar: null }} learners={learners} size={40} />} />
         {error && <p className="text-sm text-err">{error}</p>}

@@ -67,6 +67,14 @@ test("native language per language: defaults from the learner, named on add, cha
   // A learner edit still takes native_language (the default), not as a language field.
   const patch = await c.call("PATCH", `/api/learners/${c.learnerId}`, { native_language: "English" });
   assert.equal(patch.status, 200, patch.text);
+  // Changing the learner's default (Edit learner, ld-qaj) changes no
+  // language's; a language added afterwards starts from it.
+  assert.equal((await c.call("PATCH", `/api/learners/${c.learnerId}`, { native_language: "Italian" })).status, 200);
+  const after = (await c.call("GET", "/api/auth/me")).body;
+  assert.equal(after.learner.native_language, "Italian");
+  assert.deepEqual(Object.fromEntries(after.learner.languages.map((g) => [g.target_language, g.native_language])), { Spanish: "English", French: "Dutch", Arabic: "German" });
+  const greek = await c.addLanguage({ target_language: "Greek", level: "A1" });
+  assert.equal(greek.native_language, "Italian");
   // A too-long one is a 400 like any language field.
   const long = await c.call("PATCH", `/api/learners/${c.learnerId}/languages/${arabic.id}`, { native_language: "x".repeat(200) });
   assert.equal(long.status, 400);

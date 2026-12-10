@@ -30,7 +30,7 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./
 //   GET    /api/auth/me           public  MeReply (firstRun when there are no accounts; firstRunHere when this request may create it)
 //   POST   /api/auth/first-run    public  {username, password} → the first admin, seeded; 403 unless a direct local request; 409 once anyone exists
 //   POST   /api/auth/logout       user    deletes the session row, clears the cookie
-//   PUT    /api/auth/learner      user    {learnerId} → the session's active learner, on its last-used language → MeReply
+//   PUT    /api/auth/learner      user    {learnerId, languageId?} → the session's active learner, on that language or its last-used one → MeReply
 //   PUT    /api/auth/language     user    {languageId} → the session's active language (one of the active learner's) → MeReply
 //   GET    /api/learners          user    {learners} (this user's, not archived, each with its languages)
 //   POST   /api/learners          user    {name, mode, native_language, target_language, …} → {learner}, with that first language
@@ -357,8 +357,13 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, ctx:
     // It lands on the language it was last practised in (on any device),
     // chosen under the learner's lock, so an archive racing the pick can't
     // leave the session on an archived learner or language.
-    const set = await setSessionLearner(rawDb(), ctx.user.id, ctx.sessionId, id === null ? null : (id as string));
-    if ("refused" in set) throw new HttpError(404, "no such learner");
+    // A language named too (a flag on the picker, ld-hyl): one of that
+    // learner's live ones, checked under the same lock; anything else is a
+    // 404 like a missing learner, never a fall back to another language.
+    const languageId = body && typeof body === "object" && body.languageId !== undefined ? body.languageId : null;
+    if (languageId !== null && (typeof languageId !== "string" || id === null)) throw new HttpError(400, "languageId must be one of the learner's languages");
+    const set = await setSessionLearner(rawDb(), ctx.user.id, ctx.sessionId, id === null ? null : (id as string), languageId);
+    if ("refused" in set) throw new HttpError(404, set.refused === "language" ? "that language is gone (archived in another tab?)" : "no such learner");
     return sendJson(res, 200, await meReply({ ...ctx, learner: set.learner, language: set.language }));
   }
   if (seg === "language") {

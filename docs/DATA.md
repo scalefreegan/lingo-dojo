@@ -258,7 +258,9 @@ the profile (`profileFromLearner`; `nativeOf` in `scripts/db/accounts.ts`
 for the server's own reads, blank meaning the learner's), and the learner's
 stays as the default for a new language (a new learner's first language
 copies it; `POST /api/learners/:id/languages` takes it unless the body names
-`native_language`, the Add form's **Learned from**). 0028 filled every
+`native_language`, the Add form's **Learned from**). The learner's own is changed in Who's practicing's
+**Edit** ("New languages are learned from", `PATCH /api/learners/:id`;
+ld-qaj), which changes no existing language. 0028 filled every
 existing profile from its learner. The picker's "Speaks" line lists each
 distinct one (`speaks`, `web/src/learners.ts`). The `profile.yaml` files stay
 as seeds for a fresh install and for the offline `npm run export` CLI. As

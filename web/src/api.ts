@@ -284,8 +284,8 @@ export function logout(): Promise<{ ok: true }> {
 }
 
 /** PUT /api/auth/learner — who's practising in this session (null: back to the picker). */
-export function pickLearner(learnerId: string | null): Promise<MeReply> {
-  return req<MeReply>("/api/auth/learner", json({ learnerId } satisfies PickLearnerRequest, "PUT"));
+export function pickLearner(learnerId: string | null, languageId?: string): Promise<MeReply> {
+  return req<MeReply>("/api/auth/learner", json({ learnerId, ...(languageId ? { languageId } : {}) } satisfies PickLearnerRequest, "PUT"));
 }
 
 export function createLearner(body: LearnerRequest): Promise<LearnerReply> {

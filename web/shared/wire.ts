@@ -563,6 +563,9 @@ export interface LearnerReply {
  *  MeReply. */
 export interface PickLearnerRequest {
   learnerId: string | null;
+  /** One of that learner's live languages to land on (ld-hyl: a flag on
+   *  the picker); absent: the one it was last practised in. */
+  languageId?: string;
 }
 
 /* ---------------------------------- chat --------------------------------- */
