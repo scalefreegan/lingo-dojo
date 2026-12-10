@@ -462,6 +462,23 @@ test("learners: add, list, edit, archive and pick; the picked learner is on the 
   assert.equal(misplaced.status, 400, "level belongs to a language");
   assert.match(misplaced.body.error, /languages/);
 
+  // The picture (ld-9sp): none to begin with, one of the fixed set by id,
+  // null or "" to take it off; never free text, and the name stays put.
+  assert.equal(made.body.learner.avatar, null);
+  const pictured = await c.call("PATCH", `/api/learners/${id}`, { avatar: "robot-bolt" });
+  assert.deepEqual([pictured.status, pictured.body.learner.avatar, pictured.body.learner.name], [200, "robot-bolt", "Anna"]);
+  assert.equal((await c.call("GET", "/api/auth/me")).body.learners.find((l) => l.id === id).avatar, "robot-bolt", "the page's list carries it");
+  for (const bad of ["fox-with-a-hat", "Robot-Bolt", "https://example.com/me.png", 7, {}, ["cat"]]) {
+    assert.equal((await c.call("PATCH", `/api/learners/${id}`, { avatar: bad })).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await c.call("GET", `/api/learners/${id}`)).body.learner.avatar, "robot-bolt", "a refused one changes nothing");
+  assert.equal((await c.call("PATCH", `/api/learners/${id}`, { name: "Anna", avatar: null })).body.learner.avatar, null);
+  assert.equal((await c.call("PATCH", `/api/learners/${id}`, { avatar: "cat" })).body.learner.avatar, "cat");
+  assert.equal((await c.call("PATCH", `/api/learners/${id}`, { avatar: "" })).body.learner.avatar, null);
+  const withFace = (await c.call("POST", "/api/learners", { name: "Cy", mode: "kids", target_language: "Spanish", avatar: "dino" })).body.learner;
+  assert.equal(withFace.avatar, "dino", "a new learner may come with one");
+  assert.equal((await c.call("POST", `/api/learners/${withFace.id}/archive`)).status, 200);
+
   // Pick: the session carries the learner and its language, and the mode follows the learner.
   const picked = await c.call("PUT", "/api/auth/learner", { learnerId: kid.id });
   assert.equal(picked.status, 200);

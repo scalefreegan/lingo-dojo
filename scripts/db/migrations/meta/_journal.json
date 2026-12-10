@@ -190,6 +190,13 @@
       "when": 1796001780348,
       "tag": "0026_build_and_prizes",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796919696451,
+      "tag": "0027_learner_avatar",
+      "breakpoints": true
     }
   ]
 }

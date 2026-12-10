@@ -1,28 +1,21 @@
-import { useState } from "react";
 import { Mochi } from "./Mascots";
 import type { AuthUser, ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
 import type { Draft } from "../draft";
-import { Button } from "./ui";
-import AccountMenu from "./AccountMenu";
+import AccountMenu, { type MenuLink } from "./AccountMenu";
 import type { Tab } from "./shared";
-import { toggled, useTheme, type ThemeChoice } from "../theme";
 
 /* The top bar: the app's name, which leads Home (with a "Kids" tag when
- * that library is open), the three-step flow as tabs, Library off to the side (it's a
- * destination, not a step), and the two actions that touch the whole draft
- * (New pack, Reload content) tucked behind "…" so they don't compete with
- * the tabs for attention. Below `md` Library moves into that "…" menu — the
- * bar can't hold four tabs and the menu on a phone, nor beside the account
- * bubble on a small tablet — and the three flow tabs scroll in their own
- * strip rather than widening the page. Who is practising, in which language
- * and at what level, is the account bubble at the far right (AccountMenu):
- * the learner's face and name, and behind it the learner switch, their
- * languages, the profile and the login.
- * Practice (flashcards over the phrase bank) is a destination too, beside
- * Library and in the menu with it below `md`; for a kids learner it is the
- * word game only (docs/DATA.md §Kids word game). The sun/moon button flips light and dark
- * in one tap (from `sm` up; a phone's bar has no room), and the menu's
- * Appearance row has all three choices, Auto (follow the system) included. */
+ * that library is open), the three-step flow as tabs, Practice and Library
+ * off to the side from `md` up (destinations, not steps), and the account
+ * bubble at the far right. Everything else lives behind the bubble
+ * (AccountMenu), in sections: the pages (Home, Progress, the picture
+ * library, the sticker book, shared readings; Practice and Library too
+ * below `md`), who is practising and in which language, the profile, the
+ * library tools (New pack, Reload content, the content agent for an
+ * admin), Appearance, and the login. One place to look, and a bar with
+ * nothing in it but where to go. The three flow tabs scroll in their own
+ * strip on a narrow phone rather than widening the page. For a kids learner
+ * Practice is the word game only (docs/DATA.md §Kids word game). */
 export default function TopBar({
   tab,
   onTab,
@@ -47,6 +40,7 @@ export default function TopBar({
   onSaveLanguageNotes,
   onSaveLevel,
   packLevel,
+  onAgent,
 }: {
   tab: Tab;
   onTab: (t: Tab) => void;
@@ -74,11 +68,34 @@ export default function TopBar({
   onSaveLevel: (level: string) => Promise<string | null>;
   /** The loaded pack's own level, when it sets one (it overrides the language's). */
   packLevel: string | null;
+  /** Opens the content agent's panel; absent for anyone but an admin. */
+  onAgent?: () => void;
 }) {
+  const go = (t: Tab) => () => onTab(t);
+  // The bubble's pages, in the order they are reached for; a page that
+  // isn't this learner's (Progress for a kid, Sticker book for an adult)
+  // has no entry.
+  const pages: MenuLink[] = [
+    { label: "Home", active: tab === "home", onSelect: go("home"), testId: "menu-home" },
+    { label: "Practice", active: tab === "practice", onSelect: go("practice"), narrowOnly: true, testId: "menu-practice" },
+    { label: "Library", active: tab === "library", onSelect: go("library"), narrowOnly: true, testId: "menu-library" },
+    ...(mode === "kids"
+      ? [{ label: "Sticker book", active: tab === "stickers", onSelect: go("stickers"), testId: "menu-stickers" }]
+      : [
+          { label: "Progress", active: tab === "progress", onSelect: go("progress"), testId: "menu-progress" },
+          { label: "Picture library", active: tab === "pictures", onSelect: go("pictures"), testId: "menu-pictures" },
+        ]),
+    ...(user.isAdmin ? [{ label: "Shared readings", active: tab === "readings", onSelect: go("readings"), testId: "menu-readings" }] : []),
+  ];
+  const tools: MenuLink[] = [
+    { label: "New pack", onSelect: onNewPack, disabled: !ready, testId: "menu-new-pack" },
+    { label: reloading ? "Reloading…" : "Reload content", onSelect: onReload, disabled: reloading, testId: "menu-reload" },
+    ...(onAgent ? [{ label: "Content agent", onSelect: onAgent, testId: "menu-agent" }] : []),
+  ];
   return (
     // On a phone everything is a little tighter, so the Kids tag still
     // leaves room for all three tabs (Go was pushed out of sight).
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3 sm:gap-2 sm:px-4 sm:pr-10">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-1.5 border-b border-line px-3 sm:gap-2 sm:px-4">
       {/* The frosted background is a layer of its own, never the header's:
           a backdrop-filter makes its element the box that position:fixed
           descendants are placed in, which squeezed the menus' full-screen
@@ -122,15 +139,9 @@ export default function TopBar({
       <div className="ml-auto flex h-full shrink-0 items-center gap-1">
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} className="hidden md:flex" />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} className="hidden md:flex" />
-        <ThemeToggle />
-        <OverflowMenu homeActive={tab === "home"} onHome={() => onTab("home")} onNewPack={onNewPack} onReload={onReload} reloading={reloading} ready={ready} libraryActive={tab === "library"} onLibrary={() => onTab("library")}
-          practiceActive={tab === "practice"} onPractice={() => onTab("practice")} picturesActive={mode === "kids" ? null : tab === "pictures"} onPictures={() => onTab("pictures")}
-          progressActive={mode === "kids" ? null : tab === "progress"} onProgress={() => onTab("progress")}
-          readingsActive={user.isAdmin ? tab === "readings" : null} onReadings={() => onTab("readings")}
-          stickersActive={mode === "kids" ? tab === "stickers" : null} onStickers={() => onTab("stickers")} />
         <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft} onSwitchLearner={onSwitchLearner}
           onSwitchLanguage={onSwitchLanguage} onLanguagesChanged={onLanguagesChanged} onManageLearners={onManageLearners} onLogout={onLogout} onChange={onChange}
-          onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} />
+          onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} pages={pages} tools={tools} />
       </div>
     </header>
   );
@@ -148,268 +159,5 @@ function TabButton({ label, active, onClick, className = "" }: { label: string; 
     >
       {label}
     </button>
-  );
-}
-
-/** One tap to the other scheme. The icon is what you get: a moon while
- *  it's light, a sun while it's dark. */
-function ThemeToggle() {
-  const { scheme, setChoice } = useTheme();
-  const label = scheme === "dark" ? "Switch to light mode" : "Switch to dark mode";
-  return (
-    <Button variant="ghost" className="max-sm:hidden" aria-label={label} title={label} onClick={() => setChoice(toggled(scheme))} data-testid="theme-toggle">
-      {scheme === "dark" ? <SunIcon /> : <MoonIcon />}
-    </Button>
-  );
-}
-
-function SunIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="4.5" />
-      <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
-    </svg>
-  );
-}
-
-const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
-  { value: "auto", label: "Auto" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-];
-
-/** The menu's Appearance row: Auto, Light, Dark as one segmented control.
- *  It stays open on a pick, so the change is seen in place. Inside a menu
- *  the choices are menuitemradio in a group (a menu may not own a
- *  radiogroup: screen readers skip or misread one there). */
-function ThemeChoices() {
-  const { choice, setChoice } = useTheme();
-  return (
-    <div className="border-b border-line px-3 pt-2 pb-2.5">
-      <p className="mb-1.5 text-sm text-fg-3 sm:text-xs" id="appearance-label">
-        Appearance
-      </p>
-      <div role="group" aria-labelledby="appearance-label" className="flex rounded-full bg-raised p-0.5">
-        {THEME_CHOICES.map((c) => (
-          <button
-            key={c.value}
-            type="button"
-            role="menuitemradio"
-            aria-checked={choice === c.value}
-            title={c.value === "auto" ? "Follow the system's light or dark setting" : undefined}
-            className={`flex-1 rounded-full px-1.5 py-1 text-sm transition-colors sm:text-xs ${
-              choice === c.value ? "bg-panel font-medium text-accent shadow-[0_1px_2px_rgb(26_28_58/0.12)]" : "text-fg-3 hover:text-fg"
-            }`}
-            onClick={() => setChoice(c.value)}
-            data-testid={`theme-${c.value}`}
-          >
-            {c.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-const menuItemClass = "px-3 py-2 text-left text-sm text-fg-2 hover:bg-raised disabled:opacity-50";
-
-/** New pack and Reload content: whole-draft actions, not part of the Scene →
- *  Customize → Go flow, so they live behind an overflow toggle instead of
- *  sitting next to the tabs. Library joins them below `md`, where the bar
- *  has no room for its tab. The login and the learners are not here: they
- *  are the account bubble's (AccountMenu). */
-function OverflowMenu({
-  homeActive,
-  onHome,
-  onNewPack,
-  onReload,
-  reloading,
-  ready,
-  libraryActive,
-  onLibrary,
-  practiceActive,
-  picturesActive,
-  onPictures,
-  progressActive,
-  onProgress,
-  readingsActive,
-  onReadings,
-  onPractice,
-  stickersActive,
-  onStickers,
-}: {
-  /** Whether Home is showing. Home is in the menu at every width: the name
-   *  that leads there is only a face on a phone. */
-  homeActive: boolean;
-  onHome: () => void;
-  onNewPack: () => void;
-  onReload: () => void;
-  reloading: boolean;
-  ready: boolean;
-  libraryActive: boolean;
-  onLibrary: () => void;
-  /** Whether Practice is open; null when the learner has none (kids). */
-  practiceActive: boolean | null;
-  /** Whether the picture library is open; null when the learner has none (kids: a grown-up page, ld-318). */
-  picturesActive: boolean | null;
-  onPictures: () => void;
-  /** Whether the Progress page is open; null for a kids learner (an adult page, ld-j09.1). */
-  progressActive: boolean | null;
-  onProgress: () => void;
-  /** Whether the shared readings page is open; null for anyone but an admin (ld-4i2). */
-  readingsActive: boolean | null;
-  onReadings: () => void;
-  onPractice: () => void;
-  /** Whether the sticker book is open; null for anyone but a kids learner (ld-j09.2). */
-  stickersActive: boolean | null;
-  onStickers: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative">
-      <Button variant="ghost" aria-haspopup="menu" aria-expanded={open} aria-label="More actions" onClick={() => setOpen((o) => !o)}>
-        ⋯
-      </Button>
-      {open && (
-        <>
-          {/* Closes the menu on an outside click, without a ref or a document listener. */}
-          <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
-          <div role="menu" className="absolute right-0 z-50 mt-1 flex w-52 flex-col overflow-hidden rounded-xl border border-line bg-panel py-1 shadow-lg">
-            <ThemeChoices />
-            <button
-              type="button"
-              role="menuitem"
-              aria-current={homeActive ? "page" : undefined}
-              className={`${menuItemClass} border-b border-line ${homeActive ? "font-medium text-fg" : ""}`}
-              onClick={() => {
-                onHome();
-                setOpen(false);
-              }}
-              data-testid="menu-home"
-            >
-              Home
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              aria-current={libraryActive ? "page" : undefined}
-              className={`${menuItemClass} border-b border-line md:hidden ${libraryActive ? "font-medium text-fg" : ""}`}
-              onClick={() => {
-                onLibrary();
-                setOpen(false);
-              }}
-            >
-              Library
-            </button>
-            {practiceActive !== null && (
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={practiceActive ? "page" : undefined}
-                className={`${menuItemClass} border-b border-line md:hidden ${practiceActive ? "font-medium text-fg" : ""}`}
-                onClick={() => {
-                  onPractice();
-                  setOpen(false);
-                }}
-              >
-                Practice
-              </button>
-            )}
-            {stickersActive !== null && (
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={stickersActive ? "page" : undefined}
-                className={`${menuItemClass} border-b border-line ${stickersActive ? "font-medium text-fg" : ""}`}
-                onClick={() => {
-                  onStickers();
-                  setOpen(false);
-                }}
-                data-testid="menu-stickers"
-              >
-                Sticker book
-              </button>
-            )}
-            {picturesActive !== null && (
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={picturesActive ? "page" : undefined}
-                className={`${menuItemClass} border-b border-line ${picturesActive ? "font-medium text-fg" : ""}`}
-                onClick={() => {
-                  onPictures();
-                  setOpen(false);
-                }}
-                data-testid="menu-pictures"
-              >
-                Picture library
-              </button>
-            )}
-            {progressActive !== null && (
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={progressActive ? "page" : undefined}
-                className={`${menuItemClass} border-b border-line ${progressActive ? "font-medium text-fg" : ""}`}
-                onClick={() => {
-                  onProgress();
-                  setOpen(false);
-                }}
-                data-testid="menu-progress"
-              >
-                Progress
-              </button>
-            )}
-            {readingsActive !== null && (
-              <button
-                type="button"
-                role="menuitem"
-                aria-current={readingsActive ? "page" : undefined}
-                className={`${menuItemClass} border-b border-line ${readingsActive ? "font-medium text-fg" : ""}`}
-                onClick={() => {
-                  onReadings();
-                  setOpen(false);
-                }}
-                data-testid="menu-readings"
-              >
-                Shared readings
-              </button>
-            )}
-            <button
-              type="button"
-              role="menuitem"
-              disabled={!ready}
-              className={menuItemClass}
-              onClick={() => {
-                onNewPack();
-                setOpen(false);
-              }}
-            >
-              New pack
-            </button>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={reloading}
-              className={menuItemClass}
-              onClick={() => {
-                onReload();
-                setOpen(false);
-              }}
-            >
-              {reloading ? "Reloading…" : "Reload content"}
-            </button>
-          </div>
-        </>
-      )}
-    </div>
   );
 }

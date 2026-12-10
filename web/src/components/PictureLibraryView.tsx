@@ -6,7 +6,7 @@ import { PictureSection, PicturesBar } from "./WordPictures";
 import { Badge, Button, Card, inputClass } from "./ui";
 
 /* The picture library (bead ld-318; docs/DATA.md §Stock pictures): a page
- * of its own, reached from the ⋯ menu (adult learners only: a kids
+ * of its own, reached from the account menu (adult learners only: a kids
  * learner's menu doesn't offer it, though its routes answer the session
  * like the rest of the kids Library). Two sections:
  *  - My word pictures: every word of the active language with a picture or
