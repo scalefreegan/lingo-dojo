@@ -101,8 +101,10 @@ active language, then two cards.
   leads to Go before a scene starts, with or without a scene picked (the
   voices, the dojo master's note, Save, Export and Copy prompt are there);
   the setup's warnings show as a count on the card. Home scrolls to a panel
-  only when one opens, never on coming back to it, and a started scene
-  closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
+  only when one opens, never on coming back to it; a panel opened from
+  elsewhere (the bar's Scene, New pack, a loaded pack) is scrolled to and
+  focused even when it was open already (App's `panelFocus`). A started
+  scene closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
   "the Customize tab" mean these panels.
 - **Practice what you know** (kids: Play the word game): the Practice tab.
   For an adult the card says what is waiting, in one sentence from the counts
@@ -115,7 +117,9 @@ active language, then two cards.
   read is the one the Practice tab opens with and starts no generation call.
   A kids learner's card has no numbers and makes no call.
 - **Getting there.** The app's name in the top bar, Home in the account
-  menu's Go to, and Go's **← Home**.
+  menu's Go to, and Go's **← Home**. The bar's **Scene** (ld-00y) opens Home
+  with this scene's setup (Customize; the picker while none is picked), in
+  the slot that reads Back to the scene while one is going.
 - **Landing.** The last tab is no longer remembered between loads. The one
   exception is a session this browser keeps that is still going
   (`sessionGoingOn`, `web/src/liveSession.ts`): a reload goes on with it, so
@@ -273,7 +277,12 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   transcript's words stay the place to tap for a definition or a star (a
   Chinese character still opens its card, as anywhere). In a practice part with the
   veil on, the list is blurred and inert with the lines, and either
-  **Show** lifts both. **Phrase hints: on/off** above the transcript is the
+  **Show** lifts both. The hints have their own size (A− / A+, the kept
+  choice `hints-size`, Normal by default), apart from the dialogue's Size:
+  at the dialogue's Largest they crowded the column. On a wide screen the
+  column folds to its "💡 Phrases ▸" heading (`hints-folded`, remembered per
+  language; the column then shrinks to it); the dock's row folds as it did.
+  **Phrase hints: on/off** above the transcript is the
   learner's choice per language (`phrase-hints`, docs/DATA.md §Kept
   choices): on for an adult until turned off, off for a kids learner until
   turned on (the same button; there is no grown-up gate).
@@ -393,8 +402,8 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   remembered per language profile (`text-size`, docs/DATA.md §Kept
   choices), on the Go tab once a session has started and on a History
   transcript. It scales only the target language's words, the readings over
-  them with them (their `<rt>` is in em), the learner's own lines and the
-  phrase hints: one CSS variable `--target-scale` on `<html>`, set by
+  them with them (their `<rt>` is in em), and the learner's own lines (the
+  phrase hints have their own size, below): one CSS variable `--target-scale` on `<html>`, set by
   `ScriptProvider`, read by `.ld-target`. The English around them, the
   speaker labels and the controls keep their size; a learner's own line has
   no language marks, so only its runs in a non-Latin script scale

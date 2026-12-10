@@ -2754,7 +2754,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     {live && showHints && (
       // Its own column, as the timeline's, only where a screen has the room
       // for three (below that it is a row of the talk dock).
-      <aside className="shrink-0 max-xl:hidden xl:sticky xl:top-(--below-bars) xl:flex xl:max-h-[calc(100dvh-var(--below-bars)-var(--below-session))] xl:w-60 xl:flex-col">
+      <aside className="shrink-0 max-xl:hidden xl:sticky xl:top-(--below-bars) xl:flex xl:max-h-[calc(100dvh-var(--below-bars)-var(--below-session))] xl:w-60 xl:flex-col xl:has-data-folded:w-auto">
         <PhraseHints hints={hints} locale={locale} veiled={veiled > 0} onShow={() => setLiftedIn(stage)} />
       </aside>
     )}

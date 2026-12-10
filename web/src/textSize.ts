@@ -1,5 +1,6 @@
 /* How big the target language's words are drawn in a scene (the dojo
- * master's and characters' lines, the learner's own, the phrase hints):
+ * master's and characters' lines, the learner's own; the phrase hints have
+ * their own, below):
  * one kept choice per language profile (`text-size`, docs/DATA.md §Kept
  * choices), because the need is the language's: Mandarin characters at the
  * page's 14px hide their strokes, Spanish at that size reads fine. Only the
@@ -15,6 +16,10 @@ export const TEXT_SIZES = [
 ] as const;
 
 export type TextSize = (typeof TEXT_SIZES)[number]["id"];
+
+/* The phrase hints have their own size (`hints-size`), starting at Normal:
+ * they sit in a side column or the talk dock, and at the dialogue's
+ * Largest they crowded it (user, 2026-12-10). Same steps, own choice. */
 
 /** A kept value as a size: anything this build doesn't know is Normal. */
 export function readTextSize(raw: string | null | undefined): TextSize {

@@ -24,6 +24,7 @@ import type { HomePanel, SceneStatus, Tab } from "./shared";
  * drill the Practice tab will open on: the same read that tab opens with,
  * which never starts a generation call.
  * A kids learner gets no numbers (and the route is not theirs). */
+
 export default function HomeView({
   learner,
   language,
@@ -40,6 +41,8 @@ export default function HomeView({
   onTab,
   panel,
   onPanel,
+  focusPanel = false,
+  onPanelShown,
   children,
 }: {
   learner: LearnerInfo;
@@ -67,6 +70,13 @@ export default function HomeView({
   /** The open panel; App renders it as `children`. */
   panel: HomePanel;
   onPanel: (p: HomePanel) => void;
+  /** A panel opened from elsewhere (App's `openHome`): bring it into view
+
+   *  and focus it even if Home is just mounting or it was open already;
+
+   *  `onPanelShown` says it was taken. */
+  focusPanel?: boolean;
+  onPanelShown?: () => void;
   children?: ReactNode;
 }) {
   const kids = learner.mode === "kids";
@@ -79,7 +89,9 @@ export default function HomeView({
   // lands in it. PR #111 review.
   const shownPanel = useRef(panel);
   useEffect(() => {
-    if (panel === shownPanel.current) return;
+    const asked = focusPanel && panel !== null;
+    if (asked) onPanelShown?.();
+    if (panel === shownPanel.current && !asked) return;
     const was = shownPanel.current;
     shownPanel.current = panel;
     if (panel) {
@@ -89,7 +101,7 @@ export default function HomeView({
       // Done: back to the press that opened it (gone while a scene is going).
       document.querySelector<HTMLElement>(`[data-testid=${was === "scene" ? "home-pick" : "home-adjust"}]`)?.focus();
     }
-  }, [panel]);
+  }, [panel, focusPanel, onPanelShown]);
   const toggle = (p: Exclude<HomePanel, null>) => onPanel(panel === p ? null : p);
   const live = status === "live";
   const where = [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");

@@ -123,9 +123,22 @@ export default function App({
   const [homePanel, setHomePanel] = useState<HomePanel>(null);
   /** Home with one of its panels open: where Pick a scene, New pack and a
    *  loaded pack lead, now that Scene and Customize aren't tabs. */
+  // A panel opened from elsewhere (the bar's Scene, New pack, a loaded
+  // pack) is brought into view and focused even when Home is only now
+  // mounting or the panel was open already, which Home's own "the panel
+  // changed" rule wouldn't do. A pending flag here, beside the tab, so it
+  // lives and dies with this App (a learner switch remounts it): Home
+  // clears it once taken (`onPanelShown`), and leaving by the bar does
+  // too, so a press Home never took can't fire on a later visit.
+  const [panelFocus, setPanelFocus] = useState(false);
   const openHome = useCallback((panel: HomePanel) => {
     setHomePanel(panel);
     setTab("home");
+    setPanelFocus(panel !== null);
+  }, []);
+  const barTab = useCallback((t: Tab) => {
+    setPanelFocus(false);
+    setTab(t);
   }, []);
 
   // "In the bank" from a session recap on the Go tab (bankLink.ts): the
@@ -312,6 +325,10 @@ export default function App({
     if (pack.quick_scenario.trim()) return "Quick scenario";
     return content.scenarios.find((s) => s.id === pack.scenario)?.title ?? "";
   }, [content, pack]);
+  // The bar's Scene link (ld-00y): Home with this scene's setup open, or the
+  // picker while none is picked (or the language's content is still
+  // loading, when nothing is picked yet).
+  const openSceneSetup = useCallback(() => openHome(scenarioTitle ? "customize" : "scene"), [openHome, scenarioTitle]);
   // A random scene's pool as the Scene tab counts it (null when the draft
   // isn't random): the summary bar shows its size, and an empty one blocks
   // Start with the card's message.
@@ -563,7 +580,7 @@ export default function App({
     <div className="flex min-h-screen flex-col">
       <TopBar
         tab={tab}
-        onTab={setTab}
+        onTab={barTab}
         onNewPack={startNew}
         onReload={() => void reloadContent()}
         reloading={reloading}
@@ -587,6 +604,8 @@ export default function App({
         packLevel={draft && draft.sourceId != null && draft.overrides.level ? draft.overrides.level : null}
         onAgent={user.isAdmin ? () => setAgentOpen(true) : undefined}
         sceneLive={sceneStatus === "live"}
+        onSceneSetup={openSceneSetup}
+        sceneSetupOpen={tab === "home" && homePanel !== null}
         onVoiceSettings={openVoiceSettings}
       />
       {switchError && (
@@ -607,7 +626,7 @@ export default function App({
             {tab === "home" && (
               <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
                 warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
-                onStart={startScene} onTab={setTab} panel={homePanel} onPanel={setHomePanel}>
+                onStart={startScene} onTab={setTab} panel={homePanel} onPanel={setHomePanel} focusPanel={panelFocus} onPanelShown={() => setPanelFocus(false)}>
                 {/* Home's panels (ld-8fh): what were the Scene and Customize
                     tabs, opened under the cards one at a time. */}
                 {homePanel === "scene" && (

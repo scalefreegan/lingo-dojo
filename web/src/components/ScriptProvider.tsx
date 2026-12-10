@@ -15,6 +15,7 @@ const CharCard = lazy(() => import("./CharCard.tsx"));
 export default function ScriptProvider({ languageId, kids, children }: { languageId: string; kids: boolean; children: ReactNode }) {
   const [stored, setStored] = useState<string | null>(() => readPref(languageId, "ruby"));
   const [textSize, setSize] = useState<TextSize>(() => readTextSize(readPref(languageId, "text-size")));
+  const [hintsSize, setHSize] = useState<TextSize>(() => readTextSize(readPref(languageId, "hints-size")));
   const [card, setCard] = useState<{ ch: string; locale: string; from?: CharContext } | null>(null);
   // Where focus was when the card opened: it goes back there on close.
   const opener = useRef<HTMLElement | null>(null);
@@ -33,6 +34,20 @@ export default function ScriptProvider({ languageId, kids, children }: { languag
     },
     [languageId],
   );
+  const setHintsSize = useCallback(
+    (size: TextSize) => {
+      setHSize(size);
+      keepPref(languageId, "hints-size", size);
+    },
+    [languageId],
+  );
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty("--hints-scale", String(textScale(hintsSize)));
+    return () => {
+      root.removeProperty("--hints-scale");
+    };
+  }, [hintsSize]);
   // The size is a CSS variable on the page, read by every `.ld-target`
   // (index.css): one choice reaches every line without passing it down.
   useEffect(() => {
@@ -59,8 +74,8 @@ export default function ScriptProvider({ languageId, kids, children }: { languag
     opener.current = null;
   }, [card]);
 
-  const value = useMemo<ScriptState>(() => ({ stored, setMode, textSize, setTextSize, kids, openChar, languageId }),
-    [stored, setMode, textSize, setTextSize, kids, openChar, languageId],
+  const value = useMemo<ScriptState>(() => ({ stored, setMode, textSize, setTextSize, hintsSize, setHintsSize, kids, openChar, languageId }),
+    [stored, setMode, textSize, setTextSize, hintsSize, setHintsSize, kids, openChar, languageId],
   );
   return (
     <ScriptContext.Provider value={value}>

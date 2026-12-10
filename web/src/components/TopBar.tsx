@@ -5,10 +5,11 @@ import AccountMenu, { type MenuLink } from "./AccountMenu";
 import type { Tab } from "./shared";
 
 /* The top bar: the app's name, which leads Home (with a "Kids" tag when
- * that library is open), Practice and Library, and the account bubble at the far right. Scene and Customize
- * aren't tabs any more: they open under Home's scene card (ld-8fh), and Go
- * is reached by Start; while a scene is going, a Back to the scene pill
- * takes their place. Everything else lives behind the bubble
+ * that library is open), Scene, Practice and Library, and the account bubble
+ * at the far right. Scene (ld-00y) opens Home with this scene's setup (the
+ * scene picker and Customize are Home's panels, ld-8fh); Go is reached by
+ * Start. While a scene is going, a Back to the scene pill takes Scene's
+ * place. Everything else lives behind the bubble
  * (AccountMenu), in sections: the pages (Home, Progress, the picture
  * library, the sticker book, shared readings), who is practising and in which language, the profile, the
  * library tools (New pack, Reload content, the content agent for an
@@ -41,6 +42,8 @@ export default function TopBar({
   packLevel,
   onAgent,
   sceneLive = false,
+  onSceneSetup,
+  sceneSetupOpen = false,
   onVoiceSettings,
 }: {
   tab: Tab;
@@ -73,6 +76,10 @@ export default function TopBar({
   onAgent?: () => void;
   /** A scene is going on Go: anywhere else the bar offers the way back. */
   sceneLive?: boolean;
+  /** The Scene link: Home with this scene's setup (or the picker) open. */
+  onSceneSetup: () => void;
+  /** Home is showing a scene panel: the Scene link is the current page. */
+  sceneSetupOpen?: boolean;
   /** Go with its voice settings open: the voices, speech-to-text and the
    *  provider, reachable with no scene picked (PR #111 review). */
   onVoiceSettings: () => void;
@@ -115,7 +122,7 @@ export default function TopBar({
         <button
           type="button"
           className="flex items-center gap-1 rounded-xl hover:opacity-80 sm:gap-1.5"
-          aria-current={tab === "home" ? "page" : undefined}
+          aria-current={tab === "home" && !sceneSetupOpen ? "page" : undefined}
           title="Home"
           onClick={() => onTab("home")}
           data-testid="home-link"
@@ -136,6 +143,10 @@ export default function TopBar({
       {/* The one thing the bar must offer while a scene is going and you
           looked away (Practice, the Library, a menu page): the way back.
           It replaces the strip that used to sit under the tabs. */}
+      {/* One slot for the scene (ld-00y): the way back while one is going
+          and you looked away, else Scene, its setup on Home. Sharing it
+          keeps the bar from holding both (a phone's bar fits
+          320px either way). */}
       {sceneLive && tab !== "go" && (
         <button
           type="button"
@@ -156,6 +167,7 @@ export default function TopBar({
         </button>
       )}
       <div className="ml-auto flex h-full shrink-0 items-center gap-1">
+        {!sceneLive && <TabButton label="Scene" active={sceneSetupOpen} onClick={onSceneSetup} testId="bar-scene" />}
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} />
         <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft} onSwitchLearner={onSwitchLearner}
@@ -166,13 +178,14 @@ export default function TopBar({
   );
 }
 
-function TabButton({ label, active, onClick, className = "" }: { label: string; active: boolean; onClick: () => void; className?: string }) {
+function TabButton({ label, active, onClick, className = "", testId }: { label: string; active: boolean; onClick: () => void; className?: string; testId?: string }) {
   return (
     <button
       type="button"
+      data-testid={testId}
       aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className={`flex shrink-0 items-center rounded-full px-2 py-1 font-[family-name:var(--font-display)] text-sm font-medium transition-colors sm:px-3.5 ${
+      className={`flex shrink-0 items-center rounded-full px-1.5 py-1 font-[family-name:var(--font-display)] text-sm font-medium transition-colors sm:px-3.5 ${
         active ? "bg-panel text-accent shadow-[0_1px_2px_rgb(26_28_58/0.12)]" : "text-fg-3 hover:text-fg"
       } ${className}`}
     >
