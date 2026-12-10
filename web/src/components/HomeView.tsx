@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { readRound } from "../practiceRound";
 import { listPhrases } from "../api";
 import { RubyText } from "./Ruby";
 import { PRACTICE_LENGTHS, PRACTICE_MODES, readPracticePrefs, type PracticePrefs } from "../practicePrefs";
@@ -349,30 +350,49 @@ function PracticeSetup({ languageId, onStart, onMore }: { languageId: string; on
     setPrefs(next);
     keepPref(languageId, "practice", JSON.stringify(next));
   };
-  const [line, setLine] = useState<string | null>(null);
-  const kept = JSON.stringify(prefs);
+  // The waiting line, for the drill and direction picked (how many cards
+  // doesn't change the counts, so it doesn't read again). Kept with the key
+  // it answers, so a stale one never shows and a failed read shows nothing
+  // rather than "…" for good (PR #116 review).
+  const askKey = `${prefs.mode}:${prefs.direction}`;
+  const [read, setRead] = useState<{ key: string; line: string | null } | null>(null);
   useEffect(() => {
-    setLine(null);
-    const ask = practiceAsk(kept);
+    const ask = practiceAsk(JSON.stringify({ mode: askKey.split(":")[0], direction: askKey.split(":")[1] }));
     if (!ask) return;
     const ctrl = new AbortController();
     practiceStats(ask.mode, ask.direction, ctrl.signal).then(
-      (r) => setLine(practiceLine(r.stats, ask.mode === "cloze" ? (r.cloze?.waiting ?? 0) : 0)),
+      (r) => setRead({ key: askKey, line: practiceLine(r.stats, ask.mode === "cloze" ? (r.cloze?.waiting ?? 0) : 0) }),
       (e) => {
-        if (!ctrl.signal.aborted) console.warn("[lingo-dojo] home practice counts:", (e as Error).message);
+        if (ctrl.signal.aborted) return;
+        console.warn("[lingo-dojo] home practice counts:", (e as Error).message);
+        setRead({ key: askKey, line: null });
       },
     );
     return () => ctrl.abort();
-  }, [languageId, kept]);
+  }, [languageId, askKey]);
+  const line = read?.key === askKey ? read.line : "…";
+  // A round left going (kept across reloads, practiceRound.ts): Start
+  // practice goes on with it, as the tab does, so the card says so rather
+  // than seeming to start the choices shown.
+  const [round] = useState(() => readRound(languageId));
+  const roundLeft = round ? round.items.length - round.index : 0;
   const pictures = prefs.mode === "pictures";
   const hint = PRACTICE_MODES.find((m) => m.value === prefs.mode)?.hint ?? "";
   return (
     <>
       <div className="flex flex-1 flex-col gap-0.5 rounded-xl bg-raised px-3 py-2">
-        <span className="text-xs tracking-wide text-fg-3 uppercase">Ready now</span>
-        <span className="text-sm text-fg" data-testid="home-practice-line">
-          {pictures ? "Your words with pictures, then shared ones." : (line ?? "…")}
-        </span>
+        <span className="text-xs tracking-wide text-fg-3 uppercase">{roundLeft > 0 ? "Going now" : "Ready now"}</span>
+        {roundLeft > 0 ? (
+          <span className="text-sm text-fg" data-testid="home-practice-line">
+            A round you started: {roundLeft} card{roundLeft === 1 ? "" : "s"} to go. The choices below are for the next one.
+          </span>
+        ) : (
+          !pictures && line && (
+            <span className="text-sm text-fg" data-testid="home-practice-line">
+              {line}
+            </span>
+          )
+        )}
         <span className="text-sm text-fg-3">{hint}.</span>
       </div>
       <ChoiceRow
@@ -393,7 +413,7 @@ function PracticeSetup({ languageId, onStart, onMore }: { languageId: string; on
       )}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button variant="primary" className={BIG} onClick={onStart} data-testid="home-practice-go">
-          {pictures ? "Play pictures" : "Start practice"}
+          {roundLeft > 0 ? "Back to your practice" : pictures ? "Play pictures" : "Start practice"}
         </Button>
         <button type="button" className={QUIET} onClick={onMore} data-testid="home-practice-more">
           More options

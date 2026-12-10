@@ -20,3 +20,15 @@ test("practice prefs: Home counts the drill the card picked, none for the pictur
     else assert.deepEqual(ask, { mode: m.value, direction: "recognize" });
   }
 });
+
+test("practice prefs: Start practice from Home starts only when it would get cards", async () => {
+  const { startsOnArrival } = await import("../../web/src/practicePrefs.ts");
+  const base = { mode: "flashcards", ready: 3, blocked: false, clozeWaiting: 0 };
+  assert.equal(startsOnArrival(base), true);
+  assert.equal(startsOnArrival({ ...base, ready: 0 }), false, "nothing ready: the start screen says why");
+  assert.equal(startsOnArrival({ ...base, blocked: true }), false, "a setup that can't run the drill");
+  assert.equal(startsOnArrival({ ...base, mode: "pictures" }), false, "the picture game decides for itself");
+  assert.equal(startsOnArrival({ ...base, mode: "cloze", ready: 0, clozeWaiting: 4 }), true, "a start writes the waiting sentences");
+  assert.equal(startsOnArrival({ ...base, mode: "mixed", ready: 0, clozeWaiting: 2 }), true);
+  assert.equal(startsOnArrival({ ...base, mode: "speak", ready: 0, clozeWaiting: 2 }), false, "only gap drills write sentences");
+});

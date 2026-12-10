@@ -120,8 +120,12 @@ active language, then two cards.
   cards?** (5, 10, 20), kept in the language's `practice` choice the tab
   reads (`web/src/practicePrefs.ts`), and **Start practice** (Play pictures
   for the picture game) opens the tab and starts the session as soon as its
-  counts are in (a round already going goes on; a setup that can't run the
-  drill stays on the tab's start screen, which says why). **More options**
+  counts are in, and only when that would get cards (`startsOnArrival`:
+  something ready, or gap sentences waiting to be written); otherwise the
+  tab's start screen says why. The tab takes the request as it opens and
+  drops it on a failed read, a changed choice or a round already going, so
+  it never starts later. A round left going shows on the card ("Going
+  now", **Back to your practice**). **More options**
   is the tab's start screen (which way, the stats). The bar's Practice only
   opens the tab.
   For an adult the card says what is waiting, in one sentence from the counts
@@ -130,7 +134,7 @@ active language, then two cards.
   `practiceAsk`): what a session started now would ask, with the day's
   limits taken off as the tab's own "N cards ready" does, else why there is
   nothing (today's limit, today's new cards done, nothing in the bank). With
-  the picture game as the kept drill there is no sentence and no read. That
+  the picture game as the kept drill there is no count and no read. That
   read is the one the Practice tab opens with and starts no generation call.
   A kids learner's card has no numbers and makes no call.
 - **Getting there.** The app's name in the top bar, Home in the account

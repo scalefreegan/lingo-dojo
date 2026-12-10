@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { PRACTICE_LENGTHS, PRACTICE_MODES, readPracticePrefs, type PracticePrefs, type UiMode } from "../practicePrefs";
+import { PRACTICE_LENGTHS, PRACTICE_MODES, readPracticePrefs, startsOnArrival, type PracticePrefs, type UiMode } from "../practicePrefs";
 import { ApiError, getPageLearner } from "../api";
 import { keepPage } from "../keepPage";
 import { clearRound, doneCard, readRound, writeRound, type DoneCard } from "../practiceRound";
@@ -106,6 +106,9 @@ export default function PracticeView({ autoStart = false, onAutoStarted }: AutoS
   const [reload, setReload] = useState(0);
 
   const choosePrefs = (change: Partial<Prefs>) => {
+    // A choice made here is the learner's own: Home's start request, if
+    // still held, is dropped (it was for the choices Home showed).
+    arrival.current = false;
     const next = { ...prefs, ...change };
     setPrefs(next);
     keepPref(languageId, "practice", JSON.stringify(next));
@@ -189,20 +192,38 @@ export default function PracticeView({ autoStart = false, onAutoStarted }: AutoS
     }
   }
 
-  // Home's Start practice: once, when the counts are in. A round already
-  // going (a reload's) is gone on with, not replaced; a setup that can't
-  // run this drill stays on the start screen, which says why.
+  // Home's Start practice. The page takes the request as it mounts (App's
+  // flag never outlives this one visit: PR #116 review) and holds it here
+  // until the counts are in; then it starts only when that would get cards
+  // (`startsOnArrival`). Dropped, never acted on later, when a round is
+  // already going (a reload's: gone on with), the counts fail, or a choice
+  // is changed on the page. The picture game takes it through
+  // `takeArrival` once its own status is in.
+  const arrival = useRef(autoStart);
+  useEffect(() => {
+    if (autoStart) onAutoStarted?.();
+    // Once, on mount: the request is this visit's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const takeArrival = () => {
+    const was = arrival.current;
+    arrival.current = false;
+    return was;
+  };
   const s0 = info?.stats;
   const blockedNow = (prefs.mode === "listening" && !!info?.setup?.audio) || (prefs.mode === "speak" && !!info?.setup?.speech);
   useEffect(() => {
-    if (!autoStart || prefs.mode === "pictures") return;
-    if (going) return onAutoStarted?.();
-    if (!s0 || loading) return;
-    onAutoStarted?.();
-    if (!blockedNow) void start();
+    if (!arrival.current) return;
+    if (going || error) {
+      arrival.current = false;
+      return;
+    }
+    if (prefs.mode === "pictures" || !s0 || loading) return;
+    arrival.current = false;
+    if (startsOnArrival({ mode: prefs.mode, ready: s0.ready, blocked: blockedNow, clozeWaiting: info?.cloze?.waiting ?? 0 })) void start();
     // start() reads the current prefs; it is not a dependency to rerun on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, s0, going, loading, blockedNow, prefs.mode]);
+  }, [s0, going, loading, blockedNow, prefs.mode, error]);
 
   const languageName = info ? info.language.targetVariant || info.language.targetLanguage : "";
   const nativeName = info?.language.nativeLanguage || "English";
@@ -304,8 +325,7 @@ export default function PracticeView({ autoStart = false, onAutoStarted }: AutoS
         modePicker={<fieldset className="flex flex-col gap-1.5">{modeChips}</fieldset>}
         locale={locale}
         lang={locale ?? undefined}
-        autoStart={autoStart}
-        onAutoStarted={onAutoStarted}
+        takeArrival={takeArrival}
       />
     );
   }

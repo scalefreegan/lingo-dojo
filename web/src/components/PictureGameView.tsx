@@ -55,13 +55,12 @@ export default function PictureGameView({
   modePicker,
   locale,
   lang,
-  autoStart = false,
-  onAutoStarted,
+  takeArrival,
 }: {
-  /** Home's Start practice (ld-o5a): play as soon as the status says a game
-   *  is ready; `onAutoStarted` says it was taken either way. */
-  autoStart?: boolean;
-  onAutoStarted?: () => void;
+  /** Home's Start practice (ld-o5a), held by PracticeView: true once if it
+   *  asked, then false. Taken as soon as the status is in (played only when
+   *  a game is ready) or the status fails, never later. */
+  takeArrival?: () => boolean;
   /** Practice's heading, shown above the home card. */
   header: ReactNode;
   /** Practice's mode chips, inside the home card, so the mode can be changed back. */
@@ -136,14 +135,17 @@ export default function PictureGameView({
   }
 
   // Home's Start practice: once the status is in. Not ready: the page says
-  // why (no game yet, pictures waiting).
+  // why (no game yet, pictures waiting); a failed status drops it.
   useEffect(() => {
-    if (!autoStart || !status || busy || phase.kind !== "home") return;
-    onAutoStarted?.();
-    if (status.ready) void play();
+    if (error && !status) {
+      takeArrival?.();
+      return;
+    }
+    if (!status || busy || phase.kind !== "home") return;
+    if (takeArrival?.() && status.ready) void play();
     // play() reads the current state; not a dependency to rerun on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoStart, status, busy, phase.kind]);
+  }, [status, busy, phase.kind, error]);
 
   async function play() {
     setError(null);

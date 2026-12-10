@@ -40,3 +40,14 @@ export function readPracticePrefs(kept: string | null): PracticePrefs {
     return { ...DEFAULT_PRACTICE };
   }
 }
+
+/** Whether Home's Start practice, arriving at the Practice tab with its
+ *  counts in, starts a session (PR #116 review): only when it would get
+ *  cards. A setup that can't run the drill, or nothing ready, stays on the
+ *  start screen, which says why, rather than asking for a queue that
+ *  answers with an error. Gap sentences still waiting to be written are the
+ *  exception: a started session is what writes them. */
+export function startsOnArrival(a: { mode: UiMode; ready: number; blocked: boolean; clozeWaiting: number }): boolean {
+  if (a.blocked || a.mode === "pictures") return false;
+  return a.ready > 0 || ((a.mode === "cloze" || a.mode === "mixed") && a.clozeWaiting > 0);
+}
