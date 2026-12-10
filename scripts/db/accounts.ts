@@ -14,6 +14,7 @@
 // Erasable TypeScript only, like schema.ts: the CLI and the tests import it
 // as is.
 
+import { forgetTranslations } from "./cloze.ts";
 import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { forLearner, forUser, type Db } from "./owned.ts";
 import { importPacks, type PackFiles } from "./packs.ts";
@@ -522,6 +523,11 @@ export async function updateLanguageProfile(db: Db, learnerId: string, id: strin
     }
     if (!Object.keys(next).length) return current;
     const [row] = await mine.update(languageProfiles, next, live);
+    // Another native language: the gap sentences' translations were in the
+    // old one (ld-rzu). A blank or the same name in other spacing is no change.
+    if (next.nativeLanguage !== undefined && next.nativeLanguage.trim() !== current.nativeLanguage.trim()) {
+      await forgetTranslations(tx, { id, learnerId });
+    }
     return row;
   });
 }

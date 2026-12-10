@@ -231,3 +231,15 @@ export async function flagClozeItem(db: Db, profile: LanguageProfileRef, id: str
   );
   return row;
 }
+
+/** A language's native language changed (ld-rzu): every gap sentence's
+ *  translation was written in the old one (a generated sentence's by its
+ *  call, a session line's from that turn's gloss), so it is dropped, never
+ *  shown in the wrong language. The sentences themselves are in the target
+ *  language and stay, with their review history; no call is made to write
+ *  new translations (an answer side without one just shows none). Runs in
+ *  the caller's transaction. Returns how many rows lost theirs. */
+export async function forgetTranslations(db: Db, profile: LanguageProfileRef): Promise<number> {
+  const rows = await forLanguageProfile(db, profile).update(clozeItems, { translation: null }, isNotNull(clozeItems.translation));
+  return rows.length;
+}

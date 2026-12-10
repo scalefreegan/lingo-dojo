@@ -2390,6 +2390,12 @@ this adds **Fill the gap** to the mode picker and to Mixed.
     its meaning), through the same `checkTranslation`; a line glossed
     only word by word has none. It is read when the item is made from the
     example (`checkExample`).
+  A language whose native language changes (per language since 0028,
+  ld-6uq) loses every translation of its gap sentences in the same
+  transaction (`forgetTranslations` in `scripts/db/cloze.ts`, called by
+  `updateLanguageProfile`; ld-rzu): they were in the old language. The
+  sentences and their reviews stay; nothing is written again, so those rows
+  show no translation, like a row from before 0010.
   Rows from before 0010 stay null: no backfill and no call to fill them
   (a generated sentence is never asked for again; an example's item is
   made once). The queue item carries it as `sentence.translation`
