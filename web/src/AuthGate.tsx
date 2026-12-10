@@ -146,7 +146,18 @@ export default function AuthGate() {
   }
   if (me.firstRun) return <AccountScreen kind="first-run" onDone={setMe} />;
   if (!me.user) return <AccountScreen kind="login" onDone={setMe} />;
-  if (!me.learner || !me.language || picking) {
+  // Switch learner from the app (ld-8eq): the picker is drawn over the app,
+  // which stays mounted (inert, hidden from screen readers), so a scene
+  // that is going, its turn in flight and Practice's place survive a look
+  // and Back. Only a pick of someone else ends them (`switchTo`'s leave).
+  // PR #115 review.
+  const over = picking && !!me.learner && !!me.language;
+  const closePicker = () => {
+    setPicking(false);
+    // Back where the press was: the bubble, once the app is live again.
+    requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=account-bubble]")?.focus());
+  };
+  if (!me.learner || !me.language || (picking && !over)) {
     return (
       <LearnerPicker
         me={me}
@@ -158,14 +169,13 @@ export default function AuthGate() {
       />
     );
   }
-  return (
+  const app = (
     <App
       key={`${me.user.id}:${me.learner.id}:${me.language.id}`}
       user={me.user}
       learner={me.learner}
       language={me.language}
       learners={me.learners}
-      onSwitchLearner={(id) => void choose(id)}
       onSwitchLanguage={(id) => void chooseLanguage(id)}
       switchError={switchError}
       onDismissSwitchError={() => setSwitchError(null)}
@@ -173,5 +183,26 @@ export default function AuthGate() {
       onLogout={() => void signOut()}
       onLearnerSaved={refresh}
     />
+  );
+  // The app always sits in the same wrapper, made inert while the picker
+  // is over it: a wrapper that came and went would remount the app.
+  return (
+    <>
+      <div inert={over} aria-hidden={over || undefined}>
+        {app}
+      </div>
+      {over && (
+      <div className="fixed inset-0 z-[60] overflow-y-auto bg-(--ground)" data-over-app data-testid="picker-over">
+        <LearnerPicker
+          me={me}
+          error={switchError ?? error}
+          onPick={(id) => void choose(id)}
+          onChanged={refresh}
+          onCancel={closePicker}
+          onLogout={() => void signOut()}
+        />
+      </div>
+      )}
+    </>
   );
 }

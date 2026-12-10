@@ -2210,6 +2210,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       if (!active || e.code !== "Space" || e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.closest("input, textarea, select, button, [contenteditable]") || t.isContentEditable)) return;
+      // Nothing drawn over the app (the Switch learner picker, ld-8eq) is
+      // the session's: a Space there is that page's, never the talk key.
+      if (t?.closest("[data-over-app]")) return;
       if (!entriesRef.current.length || !sttReady || ended || redrawing) return;
       e.preventDefault();
       if (phase === "recording") void finishListening("tap");

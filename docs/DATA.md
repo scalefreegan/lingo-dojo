@@ -344,12 +344,13 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   a language archived meanwhile throws inside it (409 `stale_learner`), so
   the learner's half rolls back too.
 - **The UI.** The top bar's account bubble (the learner's face and name,
-  with "German · B1" under it; `AccountMenu.tsx`) lists the account's
-  learners and, for the active one, switches between
+  with "German · B1" under it; `AccountMenu.tsx`) has **Switch learner**
+  (ld-8eq: the Who's practicing picker, drawn over the app so a scene going
+  on survives a look) and, for the active one, switches between
   the learner's languages, adds one ("Add and switch") and archives the
   active one. It is also the app's one menu (since ld-9sp's top-bar
   tidy): Go to (Home, Progress, Picture library or Sticker book, Shared
-  readings for an admin), the learners,
+  readings for an admin), Switch learner,
   the languages, the profile, Library tools (New pack, Reload content, the
   content agent for an admin), Appearance and Log out. The bar holds only
   the name, Practice, Library and the bubble (and Back to the scene while
@@ -939,8 +940,9 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   learners (with Add). The choice is stored on the auth session (`learner_id`).
   The top bar shows the learner and switches between them. Switching to a kids
   learner switches to kids mode, so the mode now comes from the learner. As
-  built: the account bubble's menu (`AccountMenu.tsx`) lists the learners as the switch (and links to
-  the picker); its profile pickers and "Save as my defaults" write the active
+  built: the account bubble's menu (`AccountMenu.tsx`) has Switch learner,
+  which opens the picker over the app (ld-8eq; it listed the learners
+  before); its profile pickers and "Save as my defaults" write the active
   learner's row. Routes: `GET/POST /api/learners`, `GET/PATCH
   /api/learners/:id` (the mode can't change), `POST /api/learners/:id/archive`
   (kept, out of the picker; sessions that had it go back to the picker) and
@@ -4866,7 +4868,8 @@ Tests: `scripts/tests/rewards.test.mjs` (pure rules and PGlite queries),
 
 ## A learner's name and picture (ld-9sp, migration 0027)
 
-Who's practicing (the account menu's **Add or edit learners**) edits a
+Who's practicing (the account menu's **Switch learner**, under the name at
+its top; ld-8eq: the menu no longer lists the learners) edits a
 learner in place of their card: **Edit name or picture**.
 
 - **The name** is the `PATCH /api/learners/:id` that was always there; only

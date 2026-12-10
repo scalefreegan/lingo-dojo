@@ -280,7 +280,10 @@ learner's name and picture): Who's practicing edits a learner in place
 or an id of the fixed set in `web/shared/avatars.ts` (drawn inline in
 `web/src/components/Avatars.tsx`; no upload, no image call), sent on `PATCH
 /api/learners/:id`. An id is never renamed; one the code no longer draws
-shows the initial (`LearnerAvatar`). The account bubble's menu is the app's
+shows the initial (`LearnerAvatar`). Switching is the menu's **Switch
+learner** (under the name; ld-8eq), which opens Who's practicing rather
+than listing the learners; its cards lift and ring on hover or focus, with
+a →, to say they can be chosen. The account bubble's menu is the app's
 only menu: the pages, the library tools (New pack, Reload content, the
 content agent for an admin, no edge tab), Appearance; the bar has no ⋯ or
 light/dark button.

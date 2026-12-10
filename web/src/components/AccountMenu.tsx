@@ -5,7 +5,7 @@ import { LearnerAvatar } from "./Avatar";
 import { Flag } from "./Flag";
 import { LanguagePanel } from "./LanguagePanel";
 import { ProfilePanel } from "./ProfilePanel";
-import { Badge, Button } from "./ui";
+import { Button } from "./ui";
 import { useTheme, type ThemeChoice } from "../theme";
 
 /** One entry of the menu's Go to or Library tools section. */
@@ -20,9 +20,10 @@ export interface MenuLink {
 
 /* Who is using the app, in one place at the top right: the active learner's
  * face and name, with the language and level they practise. Its menu reads
- * top to bottom the way the choice does: who's practicing (each learner of
- * the account, adult or kids: a learner's mode and library come with them,
- * so a switch reloads everything), then that learner's languages and level,
+ * top to bottom the way the choice does: who's practicing (the learner, and
+ * Switch learner, which opens the Who's practicing page: each learner of the
+ * account, adult or kids, a learner's mode and library coming with them, so
+ * a switch reloads everything; ld-8eq), then that learner's languages and level,
  * then the profile and this pack's own settings, then the login itself
  * (the account's username and Log out). Since the bar was cleared it also
  * holds what the ⋯ menu, the light/dark button and the Agent tab on the
@@ -41,7 +42,6 @@ export default function AccountMenu({
   learners,
   content,
   draft,
-  onSwitchLearner,
   onSwitchLanguage,
   onLanguagesChanged,
   onManageLearners,
@@ -62,7 +62,6 @@ export default function AccountMenu({
   /** Null until the first load: the languages and profile sections come with them. */
   content: ContentReply | null;
   draft: Draft | null;
-  onSwitchLearner: (id: string) => void;
   onSwitchLanguage: (id: string) => void;
   onLanguagesChanged: () => Promise<void> | void;
   onManageLearners: () => void;
@@ -159,7 +158,7 @@ export default function AccountMenu({
           <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default max-sm:bg-black/40" onClick={close} />
           <div
             role="dialog"
-            aria-label="Menu: pages, who's practicing, languages and settings"
+            aria-label="Menu: switch learner, pages, languages and settings"
             className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col gap-4 overflow-y-auto rounded-t-xl border border-line bg-panel p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-1 sm:max-h-[calc(100vh-4rem)] sm:w-[22rem] sm:rounded-xl sm:shadow-md"
             data-testid="account-menu"
           >
@@ -173,6 +172,21 @@ export default function AccountMenu({
                 Close
               </Button>
             </div>
+            {/* Switching is the Who's practicing page (ld-8eq), not a list
+                here: the same cards, pictures and Add or edit for every
+                learner, and the login stays as it is (Log out, below, ends
+                it for the whole account). */}
+            <Button
+              variant="secondary"
+              className="-mt-1 w-full justify-center"
+              onClick={() => {
+                close();
+                onManageLearners();
+              }}
+              data-testid="switch-learner"
+            >
+              <span aria-hidden="true">⇄</span> Switch learner
+            </Button>
 
             <section className="flex flex-col gap-1.5">
               <SectionTitle>Go to</SectionTitle>
@@ -183,57 +197,6 @@ export default function AccountMenu({
               </div>
             </section>
 
-            <section className="flex flex-col gap-1.5 border-t border-line pt-3">
-              <SectionTitle>Who's practicing</SectionTitle>
-              {/* Each learner is adult or kids, and its mode's library
-                  (profile, scenes, units, packs) comes with it. Switching
-                  reloads everything. */}
-              <div role="radiogroup" aria-label="Who's practicing" className="flex flex-col gap-1">
-                {learners.map((l) => {
-                  const active = l.id === learner.id;
-                  return (
-                    <button
-                      key={l.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      data-testid={`learner-${l.name}`}
-                      onClick={() => {
-                        if (active) return;
-                        close();
-                        onSwitchLearner(l.id);
-                      }}
-                      className={`flex items-center gap-2.5 rounded-xl border px-2 py-1.5 text-left transition-colors ${
-                        active ? "border-accent bg-accent-soft" : "border-transparent hover:bg-raised"
-                      }`}
-                    >
-                      <LearnerAvatar learner={l} learners={learners} size={28} />
-                      <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? "text-accent" : "text-fg"}`}>{l.name}</span>
-                      {l.mode === "kids" && <Badge tone="accent">Kids</Badge>}
-                      <span className="flex shrink-0 items-center gap-0.5">
-                        {l.languages.map((g) => (
-                          <Flag key={g.id} locale={g.locale} />
-                        ))}
-                      </span>
-                      <span aria-hidden="true" className={`w-3 shrink-0 text-sm text-accent ${active ? "" : "invisible"}`}>
-                        ✓
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="button"
-                className="self-start px-2 text-sm text-fg-3 hover:text-fg-2 hover:underline sm:text-xs"
-                onClick={() => {
-                  close();
-                  onManageLearners();
-                }}
-                data-testid="manage-learners"
-              >
-                Add or edit learners
-              </button>
-            </section>
 
             {content && (
               <section className="flex flex-col gap-1.5 border-t border-line pt-3">
