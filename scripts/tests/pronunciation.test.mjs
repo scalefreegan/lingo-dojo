@@ -1423,20 +1423,41 @@ test("timings are checked before they are used: a bad set is unsure, never a gue
   assert.deepEqual(part.syllables.map((x) => x.reason ?? x.verdict), ["ok", "untimed", "ok"]);
   // One syllable on its own, its span run on over the silence after it
   // (Azure's last span does): read, up to loneMaxMs. In a phrase the same
-  // span is still too long.
+  // span is still too long, first or last.
   const one = speak([4]);
   const alone = new Float32Array(one.samples.length + RATE * 3);
   alone.set(one.samples, RATE / 2);
-  const span = (ms) => [{ startMs: 500 + one.timings[0].startMs - 20, endMs: 500 + one.timings[0].startMs - 20 + ms }];
+  const from = 500 + one.timings[0].startMs - 20;
+  const span = (ms) => [{ startMs: from, endMs: from + ms }];
   const long = TIMING_RULES.maxMs + 150;
   assert.equal(timingsProblem(span(long), 1, 4000), null);
-  assert.equal(typeof timingsProblem([span(long)[0], { startMs: 3000, endMs: 3300 }], 2, 4000), "string");
-  assert.equal(typeof timingsProblem(span(TIMING_RULES.loneMaxMs + 100), 1, 4000), "string");
+  assert.match(timingsProblem([span(long)[0], { startMs: 3000, endMs: 3300 }], 2, 4000), /syllable 1: .* too long/);
+  assert.match(timingsProblem([{ startMs: 500, endMs: 800 }, { startMs: 850, endMs: 850 + long }], 2, 4000), /syllable 2: .* too long/);
+  assert.match(timingsProblem(span(TIMING_RULES.loneMaxMs + 100), 1, 4000), /too long/);
+  // Rules without the lone bar fall back to the one for every span.
+  assert.match(timingsProblem(span(long), 1, 4000, { ...TIMING_RULES, loneMaxMs: undefined }), /too long/);
+  const tight = one.timings[0].endMs - one.timings[0].startMs + 40;
   for (const label of [4, 1]) {
-    const short = scoreTones({ samples: alone, sampleRate: RATE, syllables: expecting(label), speaker: one.range, timings: span(one.timings[0].endMs - one.timings[0].startMs + 40) }).syllables[0];
+    const short = scoreTones({ samples: alone, sampleRate: RATE, syllables: expecting(label), speaker: one.range, timings: span(tight) }).syllables[0];
     const got = scoreTones({ samples: alone, sampleRate: RATE, syllables: expecting(label), speaker: one.range, timings: span(long) }).syllables[0];
     assert.deepEqual([got.verdict, got.heardTone], [short.verdict, short.heardTone], `labelled ${label}`);
     assert.equal(got.verdict, label === 4 ? "ok" : "off");
+    // Reported and drawn over the voice, not over the silence after it:
+    // the curve is the tight span's, not three points at its left edge.
+    assert.ok(got.startMs >= from && got.endMs <= from + tight + 60, `${got.startMs}-${got.endMs}`);
+    assert.ok(got.pitch.filter((v) => v !== null).length >= 12, JSON.stringify(got.pitch));
+    // A span within the usual bar is reported as given.
+    assert.deepEqual([short.startMs, short.endMs], [Math.round(from), Math.round(from + tight)]);
+  }
+  // What the longer span lets in: a second sound after the syllable. Kept
+  // apart from the voice by quiet, it is withheld, never judged.
+  for (const key of ["coughAfter", "knockAfter"]) {
+    const d = disturb(one.samples, RATE, NOISE_CONDITIONS.find((c) => c.key === key), 5);
+    const at = d.shiftMs + one.timings[0].startMs - 20;
+    for (const label of [4, 1]) {
+      const got = scoreTones({ samples: d.samples, sampleRate: RATE, syllables: expecting(label), speaker: one.range, timings: [{ startMs: at, endMs: Math.min(at + long, (d.samples.length / RATE) * 1000) }] }).syllables[0];
+      assert.deepEqual([got.verdict, got.reason], ["unsure", "apart"], `${key}, labelled ${label}`);
+    }
   }
 });
 

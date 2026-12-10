@@ -1408,8 +1408,13 @@ export const TIMING_RULES = Object.freeze({
   // One syllable said on its own has no neighbour its span could have
   // swallowed, and Azure runs the last span on over the silence after it:
   // a fluent speaker's 使, 衣, 椅 and 把 came back as 1530–1650 ms spans
-  // and were refused whole. Only the voice inside a span is read, and two
-  // sounds in one span are still "apart".
+  // and were refused whole. What the longer span lets in is what follows
+  // the syllable, and that is withheld, not judged, where it stands apart
+  // from the voice: `apartMs` of quiet between them, or a leap in pitch
+  // (a cough, a knock, a second voice or the syllable said again, 60–900
+  // ms later: all "apart"). A sound that runs straight on from the voice
+  // is read as part of it, as it is in a span of any length. Such a span
+  // is shown and reported as its voiced stretch only (shownSpan).
   loneMaxMs: 3000,
   // Spans come in order; neighbours may share this much, and a span may
   // pass the ends of the recording by as much.
@@ -1540,7 +1545,7 @@ export function timingsProblem(timings, n, totalMs, rules = TIMING_RULES) {
     if (!Number.isFinite(t.startMs) || !Number.isFinite(t.endMs)) return `syllable ${i + 1}: its times are not numbers`;
     const length = t.endMs - t.startMs;
     if (length < rules.minMs) return `syllable ${i + 1}: ${Math.round(length)} ms is too short to be a syllable`;
-    if (length > (n === 1 ? rules.loneMaxMs : rules.maxMs)) return `syllable ${i + 1}: ${Math.round(length)} ms is too long to be a syllable`;
+    if (length > (n === 1 ? (rules.loneMaxMs ?? rules.maxMs) : rules.maxMs)) return `syllable ${i + 1}: ${Math.round(length)} ms is too long to be a syllable`;
     if (t.startMs < -rules.slackMs || t.endMs > totalMs + rules.slackMs) return `syllable ${i + 1}: outside the recording`;
     if (t.startMs < prevEnd - rules.slackMs) return `syllable ${i + 1}: starts before the one before it ends`;
     prevEnd = t.endMs;
@@ -1728,7 +1733,7 @@ export function scoreTones({ samples, sampleRate, syllables, timings = null, anc
     // recogniser timed as a whole: mergeAzure) counts for what a fallback
     // cut does.
     const trust = timings.map((t) => (t?.rough ? FALLBACK_TRUST : 1));
-    const reading = (cuts) => readTones({ tr: focusTrack(raw, cuts.filter(Boolean)), syllables, cuts, trust, speaker, rules });
+    const reading = (cuts) => readTones({ tr: focusTrack(raw, cuts.filter(Boolean)), syllables, cuts, trust, speaker, rules, tightenOverMs: timingRules.maxMs });
     const read = reading(timings);
     const lopsided = lopsidedSpans(timings, read.contours, rules, timingRules);
     // The same syllables with the spans' edges moved a little: a verdict
@@ -1765,12 +1770,27 @@ export function scoreTones({ samples, sampleRate, syllables, timings = null, anc
   return result(out, { speaker: read.own, timed });
 }
 
+/** The span a syllable is reported and drawn over: its cut, or, for a cut
+ *  longer than `overMs` (a lone syllable's span run on over the silence
+ *  after it: TIMING_RULES.loneMaxMs), the stretch from its first voiced
+ *  frame to its last with SHOWN_PAD_MS either side, inside the cut. The
+ *  verdict is read over the whole cut all the same; this is only so that
+ *  the tone picture, the compare view and a clip's stretch aren't a short
+ *  line at the left of a second and a half of silence. */
+const SHOWN_PAD_MS = 40;
+function shownSpan(cut, contour, hopMs, overMs) {
+  if (!(cut.endMs - cut.startMs > overMs) || !contour?.points.length) return cut;
+  const first = contour.points[0].i * hopMs;
+  const last = (contour.points[contour.points.length - 1].i + 1) * hopMs;
+  return { startMs: Math.max(cut.startMs, first - SHOWN_PAD_MS), endMs: Math.min(cut.endMs, last + SHOWN_PAD_MS) };
+}
+
 /** One reading of a recording: every syllable's verdict on the track `tr`
  *  (already reduced to the speech, or to the timed spans) at `cuts`, one
  *  `{ startMs, endMs }` or null per syllable; `trust` is one number per
  *  syllable. Returns the verdicts, the track's own range and each
  *  syllable's contour. */
-function readTones({ tr, syllables, cuts, trust, speaker, rules }) {
+function readTones({ tr, syllables, cuts, trust, speaker, rules, tightenOverMs = Infinity }) {
   const n = syllables.length;
   const own = speakerRange(tr);
 
@@ -1798,6 +1818,7 @@ function readTones({ tr, syllables, cuts, trust, speaker, rules }) {
 
   const out = syllables.map((s, i) => {
     const cut = cuts[i] ?? null;
+    const shown = cut ? shownSpan(cut, contours[i], tr.hopMs, tightenOverMs) : null;
     const base = {
       char: s.char,
       pinyin: s.pinyin,
@@ -1807,9 +1828,9 @@ function readTones({ tr, syllables, cuts, trust, speaker, rules }) {
       heardTone: null,
       verdict: "unsure",
       confidence: 0,
-      startMs: cut ? Math.round(cut.startMs) : null,
-      endMs: cut ? Math.round(cut.endMs) : null,
-      pitch: cut && refHz ? pitchCurve(tr, cut.startMs, cut.endMs, refHz) : [],
+      startMs: shown ? Math.round(shown.startMs) : null,
+      endMs: shown ? Math.round(shown.endMs) : null,
+      pitch: shown && refHz ? pitchCurve(tr, shown.startMs, shown.endMs, refHz) : [],
     };
     if (!cut) return { ...base, reason: "untimed" };
     const c = contours[i];
