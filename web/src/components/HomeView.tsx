@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LanguageInfo, LearnerInfo } from "../types";
 import { practiceStats } from "../practiceApi";
 import { practiceAsk, practiceLine } from "../home";
@@ -8,13 +8,17 @@ import { Flag } from "./Flag";
 import { MinutesPicker } from "./GoTab";
 import { Mochi, Tako } from "./Mascots";
 import { Button } from "./ui";
-import type { SceneStatus, Tab } from "./shared";
+import type { HomePanel, SceneStatus, Tab } from "./shared";
 
 /* Home (ld-h47.3): where a page load lands. Who is here and in which
  * language, then the two things there are to do, each one press away: play
  * a scene out loud (the live session on the Go tab) or practice what is
- * already in the phrase bank (the Practice tab). Everything else is reached
- * from the bar; this page only points.
+ * already in the phrase bank (the Practice tab).
+ *
+ * Since ld-8fh the scene is also set up here: Pick a scene and Adjust this
+ * scene open what were the Scene and Customize tabs as a panel under the
+ * cards (`children`, App's), one at a time, scrolled into view as it
+ * opens. Start still leads to Go, the live session's own page.
  *
  * It asks the server for one thing, an adult's practice counts for the
  * drill the Practice tab will open on: the same read that tab opens with,
@@ -33,6 +37,9 @@ export default function HomeView({
   onMinutes,
   onStart,
   onTab,
+  panel,
+  onPanel,
+  children,
 }: {
   learner: LearnerInfo;
   language: LanguageInfo;
@@ -54,8 +61,19 @@ export default function HomeView({
   /** Start the scene (App startScene): the Go tab, started. */
   onStart: () => void;
   onTab: (t: Tab) => void;
+  /** The open panel; App renders it as `children`. */
+  panel: HomePanel;
+  onPanel: (p: HomePanel) => void;
+  children?: ReactNode;
 }) {
   const kids = learner.mode === "kids";
+  const panelRef = useRef<HTMLDivElement>(null);
+  // A panel opened by a press here (or by New pack, or a loaded pack) is
+  // below the fold on most screens: bring its top into view, once per open.
+  useEffect(() => {
+    if (panel) panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [panel]);
+  const toggle = (p: Exclude<HomePanel, null>) => onPanel(panel === p ? null : p);
   const live = status === "live";
   const where = [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");
 
@@ -112,13 +130,25 @@ export default function HomeView({
               </Button>
             ) : (
               // Nothing picked: the one useful press is the picker.
-              <Button variant="primary" className={BIG} onClick={() => onTab("scene")} data-testid="home-pick">
+              <Button variant="primary" className={BIG} onClick={() => onPanel("scene")} aria-expanded={panel === "scene"} data-testid="home-pick">
                 Pick a scene
               </Button>
             )}
             {sceneTitle && !live && (
-              <button type="button" className={QUIET} onClick={() => onTab("scene")} data-testid="home-pick">
-                Pick another scene
+              <>
+                <button type="button" className={QUIET} onClick={() => toggle("scene")} aria-expanded={panel === "scene"} data-testid="home-pick">
+                  Pick another scene
+                </button>
+                <button type="button" className={QUIET} onClick={() => toggle("customize")} aria-expanded={panel === "customize"} data-testid="home-adjust">
+                  Adjust this scene
+                </button>
+              </>
+            )}
+            {/* The pack's note for the dojo master, Save, Export and Copy
+                prompt live on Go's card: reachable before a scene starts. */}
+            {sceneTitle && !live && status !== "ended" && (
+              <button type="button" className={QUIET} onClick={() => onTab("go")} data-testid="home-go">
+                {kids ? "More" : "Notes, save and export"}
               </button>
             )}
             {/* A finished scene's recap is still on the Go tab until the next
@@ -148,6 +178,18 @@ export default function HomeView({
           </div>
         </section>
       </div>
+
+      {panel && (
+        <section ref={panelRef} className="flex scroll-mt-16 flex-col gap-3 border-t border-line pt-5" aria-label={panel === "scene" ? "Pick a scene" : "Adjust this scene"} data-testid={`home-panel-${panel}`}>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="font-[family-name:var(--font-display)] text-xl font-semibold text-fg">{panel === "scene" ? "Pick a scene" : "Adjust this scene"}</h3>
+            <Button variant="ghost" onClick={() => onPanel(null)} data-testid="home-panel-close">
+              Done
+            </Button>
+          </div>
+          {children}
+        </section>
+      )}
 
       <nav className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm" aria-label="More">
         <button type="button" className={QUIET} onClick={() => onTab("library")}>

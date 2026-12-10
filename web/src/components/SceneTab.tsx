@@ -408,7 +408,7 @@ export default function SceneTab({
 
       <div className="flex justify-end">
         <Button variant="primary" onClick={onNext}>
-          Next: Customize →
+          Next: adjust this scene →
         </Button>
       </div>
     </div>

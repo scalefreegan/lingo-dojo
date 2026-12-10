@@ -116,7 +116,7 @@ record holds Azure's spans: the clip is read again on them, `spansFrom`);
 the tips are pure rules in `web/shared/compare.ts`, never touching the
 scorer.
 Start the scene (ld-h47.1, docs/VOICE.md §Starting the scene; no migration):
-one press starts a session, from the bar under the tabs, the end of Customize
+one press starts a session, from Home's scene card, the end of Customize
 and the Go tab's card (`App.startScene` bumps `startSeq`; `VoicePanel` takes
 each bump up once and `VoiceSession` asks for the opening when the voice
 settings are in). Never over a session that is going (`SceneStatus`: the
@@ -134,8 +134,13 @@ scene while one is going; Pick a scene when none is picked), and Practice
 the tab will open on, within the day's limits: `practiceAsk` and
 `practiceLine` in `web/src/home.ts`, a read that starts no generation; a
 kids learner's card is the word game, with no numbers and no call). The app's name in the
-top bar and the menu's Home lead there; the bar under the tabs is not shown
-on it.
+top bar, the menu's Home and Go's ← Home lead there. Home is also where a
+scene is set up (ld-8fh, docs/VOICE.md §Home): Scene and Customize are not
+tabs but Home's panels (`homePanel` in App.tsx, type `HomePanel`; the
+components are still `SceneTab.tsx` and `CustomizeTab.tsx`, and docs saying
+"the Scene tab" mean that panel), one open at a time under the cards; Go is
+reached by Start or "Notes, save and export"; the strip under the tabs is
+gone, and the top bar shows Back to the scene while one is going elsewhere.
 Scene and Practice, the two words (ld-h47.2): the live voice session is a
 **scene** (Start the scene, Back to the scene, History's Play again, "Your
 scene"); one run of it is still a session. **Practice** in the UI means only

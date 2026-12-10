@@ -349,11 +349,12 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   the learner's languages, adds one ("Add and switch") and archives the
   active one. It is also the app's one menu (since ld-9sp's top-bar
   tidy): Go to (Home, Progress, Picture library or Sticker book, Shared
-  readings for an admin; Practice and Library below `md`), the learners,
+  readings for an admin), the learners,
   the languages, the profile, Library tools (New pack, Reload content, the
   content agent for an admin), Appearance and Log out. The bar holds only
-  the name, the three flow tabs, Practice and Library from `md`, and the
-  bubble. The learner picker lists each learner's languages, and its Add
+  the name, Practice, Library and the bubble (and Back to the scene while
+  one is going elsewhere; the flow tabs went with ld-8fh, docs/VOICE.md
+  §Home). The learner picker lists each learner's languages, and its Add
   form asks for the first (a free-text field when the library has no
   `languages.yaml`). A switch remounts the app like a learner switch. Before
   any switch (and before logging out) the page ends its open voice session's

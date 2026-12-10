@@ -2343,7 +2343,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       {loadError && <p className="text-sm text-err">Could not load voice settings: {loadError}</p>}
       {reply && !locale && (
         <p className="rounded-md bg-warn-soft p-3 text-sm text-warn">
-          No voice locale is known for “{langs.variant || langs.target || "no target language"}”. Pick a target language on the Scene tab.
+          No voice locale is known for “{langs.variant || langs.target || "no target language"}”. Pick a target language in the menu under your picture.
         </p>
       )}
 
