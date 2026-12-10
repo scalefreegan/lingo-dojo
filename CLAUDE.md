@@ -166,7 +166,7 @@ Veiled with the lines in a practice part. On/off is the kept choice
 `phrase-hints` (adults on by default, kids off). The hints have their own
 size, `hints-size` (A− / A+, Normal by default, apart from the dialogue's
 `text-size`; `.ld-hint`, `--hints-scale`), and the wide screen's column folds
-to its heading, `hints-folded` (the dock row folds as before); ld-00y.
+to a slim right-hand rail, `hints-folded` (the dock row folds as before); ld-00y.
 The top bar's **Scene** (ld-00y): Home with this scene's setup open
 (Customize; the picker while none is picked; `App.openSceneSetup` through
 `openHome`, whose `panelFocus` has Home scroll to and focus the panel even
@@ -190,6 +190,11 @@ migration): the kept choice `text-size` (Normal, Large, Larger, Largest;
 readings and the learner's lines (the phrase hints have their own) through `--target-scale`
 on `<html>` (`ScriptProvider`) and `.ld-target`; the control
 `TextSizeControl` (Ruby.tsx) sits beside Readings on Go and in History.
+Playback speed (ld-j5q, docs/VOICE.md "Playback speed"; no migration): the
+kept choice `scene-speed` (0.75× to 1.3×, `web/src/sceneSpeed.ts`) is each
+scene clip's browser playback rate, pitch kept, times a slow piece's own
+(`clipRate`), and the gaps between lines stretch with it; the Speed buttons
+sit beside Size on Go.
 Progress and flags (ld-j09.1, docs/DATA.md §Progress and belts; no
 migration): the menu's **Progress** (adults only: no menu entry for a kids learner, and the route answers
 one 403; `ProgressView.tsx`; `GET /api/progress?tz=`, `learner: true`, a bad `tz` 400)

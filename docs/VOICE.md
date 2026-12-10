@@ -280,8 +280,9 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   **Show** lifts both. The hints have their own size (A− / A+, the kept
   choice `hints-size`, Normal by default), apart from the dialogue's Size:
   at the dialogue's Largest they crowded the column. On a wide screen the
-  column folds to its "💡 Phrases ▸" heading (`hints-folded`, remembered per
-  language; the column then shrinks to it); the dock's row folds as it did.
+  column tucks away to the right (its heading's ▸) into a slim rail like the
+  timeline's on the left: 💡, the count and ◂ to open it again
+  (`hints-folded`, remembered per language); the dock's row folds as it did.
   **Phrase hints: on/off** above the transcript is the
   learner's choice per language (`phrase-hints`, docs/DATA.md §Kept
   choices): on for an adult until turned off, off for a kids learner until
@@ -397,20 +398,6 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   the phrase bank and Practice (over the target words only where a card
   already shows them: a recognize prompt, the answer once it is out), and
   nothing shows for a language without a reading aid.
-- **Text size** (ld-5qe). Beside it, for every language, Size: four "A"s
-  (Normal, Large ×1.3, Larger ×1.65, Largest ×2.1; `web/src/textSize.ts`),
-  remembered per language profile (`text-size`, docs/DATA.md §Kept
-  choices), on the Go tab once a session has started and on a History
-  transcript. It scales only the target language's words, the readings over
-  them with them (their `<rt>` is in em), and the learner's own lines (the
-  phrase hints have their own size, below): one CSS variable `--target-scale` on `<html>`, set by
-  `ScriptProvider`, read by `.ld-target`. The English around them, the
-  speaker labels and the controls keep their size; a learner's own line has
-  no language marks, so only its runs in a non-Latin script scale
-  (`scaledRuns`: a Spanish learner's lines stay as typed, English asked in a
-  Chinese scene stays 1×). The definition card's term scales with the line.
-  Scenes only: Practice and the Phrase bank keep their own sizes. Mandarin was the reason:
-  at the page's 14 px a character's strokes are hard to see.
   The readings come from the browser, not the dojo master or a model:
   `web/src/script/zh.ts` runs pinyin-pro word by word (so 銀行 reads yín
   háng, 長大 zhǎng dà) over the text spelled in simplified characters one
@@ -582,6 +569,30 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   pure helpers (which locales, the stored choice, splitting text, pinyin →
   zhuyin); Japanese furigana or Korean would be another entry there and
   another reader beside zh.ts.
+- **Text size** (ld-5qe). Beside the Readings switch, for every language, Size: four "A"s
+  (Normal, Large ×1.3, Larger ×1.65, Largest ×2.1; `web/src/textSize.ts`),
+  remembered per language profile (`text-size`, docs/DATA.md §Kept
+  choices), on the Go tab once a session has started and on a History
+  transcript. It scales only the target language's words, the readings over
+  them with them (their `<rt>` is in em), and the learner's own lines (the
+  phrase hints have their own size, below): one CSS variable `--target-scale` on `<html>`, set by
+  `ScriptProvider`, read by `.ld-target`. The English around them, the
+  speaker labels and the controls keep their size; a learner's own line has
+  no language marks, so only its runs in a non-Latin script scale
+  (`scaledRuns`: a Spanish learner's lines stay as typed, English asked in a
+  Chinese scene stays 1×). The definition card's term scales with the line.
+  Scenes only: Practice and the Phrase bank keep their own sizes. Mandarin was the reason:
+  at the page's 14 px a character's strokes are hard to see.
+- **Playback speed** (ld-j5q). Beside Size, Speed: 0.75×, 0.9×, 1×, 1.15×,
+  1.3× (`web/src/sceneSpeed.ts`), remembered per language profile
+  (`scene-speed`), on the Go tab once a session has started. The browser
+  plays each clip at that rate with its pitch kept (whether time-stretch bends
+  Mandarin tones is not yet checked by ear: §Pace), times
+  the rate the server asks for a slow piece a voice couldn't slow
+  (`X-Lingo-Playback-Rate`, §Pace; `clipRate`, held to 0.5–2×), and a change
+  reaches the clip already playing. Nothing fetched, cached or paid for
+  changes; the dojo master's `<slow>` still slows what it marks, on top. The
+  gaps between lines stretch with the speed (`pauseMs / speed`).
 - **Character card.** A tapped word's definition shows its term with each
   Chinese character as a tile; so does an opened phrase in the bank (and
   the card's own list). Tapping one opens the character card (a modal:
@@ -1466,7 +1477,8 @@ app honours.
   Where the voice can't slow down itself (**Eleven v4, the default model**,
   v3, an Azure HD voice) the clip is made at normal speed and the reply
   carries `X-Lingo-Playback-Rate: 0.8`; the Go tab plays that clip at that
-  rate with the pitch kept (`preservesPitch`). So a slow mark is always
+  rate times the learner's playback speed (§How a turn works, "Playback
+  speed") with the pitch kept (`preservesPitch`). So a slow mark is always
   heard and never applied twice. A normal piece's provider request is byte
   for byte what it was.
 - **ElevenLabs: the speed never goes alone.** A `voice_settings` holding
@@ -1502,7 +1514,8 @@ app honours.
   "Spoken slowly" tooltip.
 - **Not checked by ear yet**: Arabic, Spanish and Mandarin at 0.8, per
   provider, including whether either kind of slowing (the provider's, or
-  the browser's time-stretch) bends Mandarin tones.
+  the browser's time-stretch) bends Mandarin tones, now also at the
+  playback speed's 0.75× (0.6× on a slow piece).
 
 ## Saved conversations
 

@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
+import { SCENE_SPEEDS, clipRate, readSceneSpeed, speedLabel, type SceneSpeed } from "../sceneSpeed";
 import {
   ApiError, addLibraryVoice, createConversation, endConversation, getConversation, redrawConversation, getCast, getPageLearner, onBeforeSwitch, getVoiceSettings, listVoices, saveVoiceSettings, searchLibrary, speakLine,
   transcribe, voiceTurn, type VoiceLanguages,
@@ -607,6 +608,20 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // The rate a clip plays at when it isn't 1, by its object URL: a slow
   // piece from a voice that can't slow down itself (api.ts SpokenClip).
   const rates = useRef(new Map<string, number>());
+  // The learner's playback speed (src/sceneSpeed.ts): read by every clip as
+  // it starts, and pushed to the ones already playing when it changes, so a
+  // press is heard at once.
+  const [speed, setSpeedState] = useState<SceneSpeed>(() => readSceneSpeed(readPref(languageId, "scene-speed")));
+  const speedRef = useRef<number>(speed);
+  const setSpeed = (s: SceneSpeed) => {
+    speedRef.current = s;
+    setSpeedState(s);
+    keepPref(languageId, "scene-speed", String(s));
+    for (const a of audiosRef.current) a.playbackRate = clipRate(s, ownRates.current.get(a));
+  };
+  // Each playing clip's own rate (a slow piece's stretch), so a speed change
+  // mid-line keeps it.
+  const ownRates = useRef(new WeakMap<HTMLAudioElement, number>());
   // Segment keys already counted in "characters spoken".
   const counted = useRef(new Set<string>());
   const settingsRef = useRef<VoiceSettings | null>(null);
@@ -1254,11 +1269,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const a = new Audio(url);
       // A slow piece the voice couldn't slow: stretched here, pitch kept
       // (the browser's default; said outright because tones depend on it).
-      const rate = rates.current.get(url);
-      if (rate) {
-        a.preservesPitch = true;
-        a.playbackRate = rate;
-      }
+      // Times the learner's speed (src/sceneSpeed.ts); the clip keeps its
+      // own rate so a speed change mid-line can be applied to it.
+      const own = rates.current.get(url);
+      if (own) ownRates.current.set(a, own);
+      a.preservesPitch = true;
+      a.playbackRate = clipRate(speedRef.current, own);
       audiosRef.current.add(a);
       let poll = 0;
       let settled = false;
@@ -1404,7 +1420,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const next = queue[q + 1];
       if (next && !pending(next.line)) void audioFor(next.key, next.line, next.seg, signal, speakAs(personFor(notes(), next.line), next.line)).catch(() => {});
       if (signal.aborted) return;
-      if (cur.pauseMs > 0) await pause(cur.pauseMs, signal);
+      // A gap between lines stretches with the speed as the speech does
+      // (0.75×: longer, 1.3×: shorter), so the scene keeps its rhythm.
+      if (cur.pauseMs > 0) await pause(Math.round(cur.pauseMs / speedRef.current), signal);
       if (signal.aborted) return;
       setPlaying(cur.lineKey);
       // An overlapping next line starts this far before this clip ends.
@@ -2420,6 +2438,25 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           )}
           {started && <RubyToggle locale={locale} />}
           {started && <TextSizeControl />}
+          {started && (
+            <div role="group" aria-label="Playback speed" className="flex flex-wrap items-center gap-1" data-testid="scene-speed">
+              <span className="text-sm text-fg-3 sm:text-xs" aria-hidden="true">
+                Speed
+              </span>
+              {SCENE_SPEEDS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={speed === s}
+                  className={`min-h-7 rounded-full border px-2 py-0.5 text-sm tabular-nums sm:text-xs ${speed === s ? "border-accent bg-accent-soft text-accent" : "border-line text-fg-2 hover:bg-raised"}`}
+                  onClick={() => setSpeed(s)}
+                  data-testid={`scene-speed-${s}`}
+                >
+                  {speedLabel(s)}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {started && (
@@ -2754,7 +2791,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     {live && showHints && (
       // Its own column, as the timeline's, only where a screen has the room
       // for three (below that it is a row of the talk dock).
-      <aside className="shrink-0 max-xl:hidden xl:sticky xl:top-(--below-bars) xl:flex xl:max-h-[calc(100dvh-var(--below-bars)-var(--below-session))] xl:w-60 xl:flex-col xl:has-data-folded:w-auto">
+      <aside className="shrink-0 max-xl:hidden xl:sticky xl:top-(--below-bars) xl:flex xl:max-h-[calc(100dvh-var(--below-bars)-var(--below-session))] xl:w-60 xl:flex-col xl:has-data-folded:w-8">
         <PhraseHints hints={hints} locale={locale} veiled={veiled > 0} onShow={() => setLiftedIn(stage)} />
       </aside>
     )}
