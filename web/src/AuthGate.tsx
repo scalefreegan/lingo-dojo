@@ -123,7 +123,10 @@ export default function AuthGate() {
     }
   }
 
-  const choose = (id: string | null) => switchTo(() => pickLearner(id), () => setPicking(false), picking && id === me?.learner?.id);
+  // A stamp names the language too (ld-hyl). The same learner on the same
+  // language (or on whichever, from the card) stays: a session goes on.
+  const choose = (id: string | null, languageId?: string) =>
+    switchTo(() => pickLearner(id, languageId), () => setPicking(false), picking && id === me?.learner?.id && (!languageId || languageId === me?.language?.id));
   const chooseLanguage = (id: string) => switchTo(() => pickLanguage(id));
 
   if (error && !me) {
@@ -162,7 +165,7 @@ export default function AuthGate() {
       <LearnerPicker
         me={me}
         error={switchError ?? error}
-        onPick={(id) => void choose(id)}
+        onPick={(id, languageId) => void choose(id, languageId)}
         onChanged={refresh}
         onCancel={me.learner ? () => setPicking(false) : undefined}
         onLogout={() => void signOut()}
@@ -196,7 +199,7 @@ export default function AuthGate() {
         <LearnerPicker
           me={me}
           error={switchError ?? error}
-          onPick={(id) => void choose(id)}
+          onPick={(id, languageId) => void choose(id, languageId)}
           onChanged={refresh}
           onCancel={closePicker}
           onLogout={() => void signOut()}

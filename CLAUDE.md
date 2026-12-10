@@ -287,7 +287,10 @@ or an id of the fixed set in `web/shared/avatars.ts` (drawn inline in
 shows the initial (`LearnerAvatar`). Switching is the menu's **Switch
 learner** (under the name; ld-8eq), which opens Who's practicing rather
 than listing the learners; its cards lift and ring on hover or focus, with
-a →, to say they can be chosen. The account bubble's menu is the app's
+a →, to say they can be chosen. A card's languages are flag stamps with their
+level (ld-7tm); a stamp is its own press, picking that learner on that
+language (`PUT /api/auth/learner`'s optional `languageId`, one of the
+learner's live languages else 404; ld-hyl), and the session's is ringed. The account bubble's menu is the app's
 only menu: the pages, the library tools (New pack, Reload content, the
 content agent for an admin, no edge tab), Appearance; the bar has no ⋯ or
 light/dark button.
