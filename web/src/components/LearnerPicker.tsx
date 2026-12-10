@@ -144,13 +144,23 @@ export default function LearnerPicker({
                       <span
                         key={g.id}
                         title={languageLine(g)}
-                        className="inline-flex size-10 items-center justify-center rounded-lg border border-line-strong bg-raised text-2xl leading-none shadow-sm"
+                        className="inline-flex min-w-12 flex-col items-center gap-0.5 rounded-lg border border-line-strong bg-raised px-1 pt-1.5 pb-1 leading-none shadow-sm"
                       >
+                        <span className="text-2xl leading-none">
                         {flagFor(g.locale) ? (
                           <Flag locale={g.locale} />
                         ) : (
                           <span aria-hidden="true" className="text-xs font-semibold text-fg-2 uppercase">
                             {(g.target_language || "?").slice(0, 2)}
+                          </span>
+                        )}
+                        </span>
+                        {/* The level in sight, for touch and keyboard where no
+                            title shows (PR #117 review); the name stays in
+                            the title and the screen reader's text. */}
+                        {g.level && (
+                          <span aria-hidden="true" className="px-0.5 text-[0.625rem] font-medium whitespace-nowrap text-fg-3">
+                            {g.level}
                           </span>
                         )}
                         <span className="sr-only">{languageLine(g)}</span>
