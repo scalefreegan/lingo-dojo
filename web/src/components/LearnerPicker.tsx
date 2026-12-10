@@ -159,7 +159,7 @@ export default function LearnerPicker({
                         aria-current={current || undefined}
                         onClick={() => onPick(l.id, g.id)}
                         data-testid={`pick-${l.name}-${g.target_language}`}
-                        className={`inline-flex min-w-12 cursor-pointer flex-col items-center gap-0.5 rounded-lg border bg-raised px-1 pt-1.5 pb-1 leading-none shadow-sm transition-[border-color,translate,box-shadow] duration-100 outline-none hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:ring-2 focus-visible:ring-accent motion-reduce:hover:translate-y-0 ${current ? "border-accent ring-1 ring-accent" : "border-line-strong"}`}
+                        className={`inline-flex min-w-12 cursor-pointer flex-col items-center gap-0.5 rounded-lg border bg-raised px-1 pt-1.5 pb-1 leading-none shadow-sm transition-[border-color,translate,box-shadow] duration-100 outline-none hover:-translate-y-0.5 hover:border-accent hover:shadow-md focus-visible:ring-2 focus-visible:ring-fg focus-visible:ring-offset-2 focus-visible:ring-offset-(--ground) motion-reduce:hover:translate-y-0 ${current ? "border-accent ring-1 ring-accent" : "border-line-strong"}`}
                       >
                         <span aria-hidden="true" className="text-2xl leading-none">
                           {flagFor(g.locale) ? (

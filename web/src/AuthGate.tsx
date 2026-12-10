@@ -125,8 +125,16 @@ export default function AuthGate() {
 
   // A stamp names the language too (ld-hyl). The same learner on the same
   // language (or on whichever, from the card) stays: a session goes on.
-  const choose = (id: string | null, languageId?: string) =>
-    switchTo(() => pickLearner(id, languageId), () => setPicking(false), picking && id === me?.learner?.id && (!languageId || languageId === me?.language?.id));
+  // The card of the learner already practising names the session's own
+  // language, so the server can't land elsewhere (a last-used one another
+  // tab set) under a going scene. A stay from over the app hands focus back
+  // to the account bubble (closePicker), as Back does. PR #120 review.
+  const choose = (id: string | null, languageId?: string) => {
+    const same = id !== null && id === me?.learner?.id;
+    const lang = languageId ?? (same ? me?.language?.id : undefined);
+    const stays = picking && same && lang === me?.language?.id;
+    return switchTo(() => pickLearner(id, lang), stays ? closePicker : () => setPicking(false), stays);
+  };
   const chooseLanguage = (id: string) => switchTo(() => pickLanguage(id));
 
   if (error && !me) {
