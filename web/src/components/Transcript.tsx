@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { scaledRuns } from "../textSize";
 import { Glossed } from "./Glossed";
 import { GlossStar } from "./GlossStar";
 import { CharTerm } from "./Ruby";
@@ -311,7 +312,10 @@ const TranscriptRow = memo(function TranscriptRow({
             {directText(m.text)}
           </>
         ) : (
-          (pickText(m.text) ?? m.text)
+          // What the learner said: only its non-Latin runs at the text
+          // size (src/textSize.ts), so English asked of the dojo master
+          // stays the size of the dojo master's English.
+          scaledRuns(pickText(m.text) ?? m.text).map((r, k) => (r.scaled ? <span key={k} className="ld-target">{r.text}</span> : r.text))
         )}
       </div>
     );
@@ -341,7 +345,7 @@ const TranscriptRow = memo(function TranscriptRow({
                   its own left the words a third of the screen. */}
               <span className="block font-[family-name:var(--font-display)] text-xs text-fg-3 sm:hidden">{lineLabel(l)}</span>
               {(l.segments?.length ? l.segments : [{ lang: "native" as const, text: l.text }]).map((g, k) => (
-                <span key={k} className={g.lang === "target" ? "font-medium text-accent" : ""} lang={g.lang === "target" ? (locale ?? undefined) : undefined} data-pace={g.slow ? "slow" : undefined} title={g.slow ? "Spoken slowly" : undefined}>
+                <span key={k} className={g.lang === "target" ? "ld-target font-medium text-accent" : ""} lang={g.lang === "target" ? (locale ?? undefined) : undefined} data-pace={g.slow ? "slow" : undefined} title={g.slow ? "Spoken slowly" : undefined}>
                   {k > 0 && !/^[.,;:!?)\]»…]/.test(g.text) ? " " : ""}
                   {g.lang === "target" ? <Glossed text={g.text} glosses={glosses} hints={m.role === "master" ? m.glosses : undefined} locale={locale ?? undefined} picked={picked?.at === `${i}:${j}` ? picked.gloss : null} onPick={(gl) => onPick(`${i}:${j}`, gl)} /> : g.text}
                 </span>
@@ -390,7 +394,7 @@ const TranscriptRow = memo(function TranscriptRow({
                 {/* accent-hover, not accent: accent on accent-soft is 4.34:1 in
                     the adult dark theme; hover is 5.47:1 there and no lower
                     in the others. */}
-                <CharTerm text={picked.gloss.term} locale={locale} reading={picked.gloss.reading} className="font-medium text-accent-hover" />
+                <CharTerm text={picked.gloss.term} locale={locale} reading={picked.gloss.reading} className="ld-target font-medium text-accent-hover" />
                 <span className="text-fg-3"> — </span>
                 {picked.gloss.meaning}
               </span>

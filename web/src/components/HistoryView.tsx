@@ -3,7 +3,7 @@ import { ApiError, deleteConversation, getConversation, getOverview, listConvers
 import { sessionGlosses, useLineTranslations } from "../transcript";
 import type { ConversationSummary, ConversationTurnsReply, OverviewReply, SceneGroup, VoiceGloss, VoiceHistoryItem } from "../types";
 import { inBankLanguage } from "./shared";
-import { RubyToggle } from "./Ruby";
+import { RubyToggle, TextSizeControl } from "./Ruby";
 import { SessionRecap } from "./SessionRecap";
 import { ToneTrendCard } from "./ToneTrend";
 import { Transcript } from "./Transcript";
@@ -511,7 +511,12 @@ function ConversationView({ id, bankLanguage, onBack, onDelete, onPracticeAgain 
               {!c.endedAt && " · still open"}
             </p>
           </div>
-          {entries.length > 0 && <RubyToggle locale={locale} className="self-end" />}
+          {entries.length > 0 && (
+            <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 self-end">
+              <RubyToggle locale={locale} />
+              <TextSizeControl />
+            </div>
+          )}
           {entries.length === 0 ? (
             <p className="text-sm text-fg-3">No turns were saved in this one.</p>
           ) : (

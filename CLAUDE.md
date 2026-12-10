@@ -176,6 +176,12 @@ the two idle hours do). `web/src/keepPage.ts` holds back Vite's own reloads
 /api/prefs`, sent with `GET /api/auth/me`), `localStorage` only its cache: a
 new remembered choice goes through `readPref`/`keepPref` (`web/src/prefs.ts`),
 never `localStorage` alone.
+Text size (ld-5qe, docs/VOICE.md §How a turn works, "Text size"; no
+migration): the kept choice `text-size` (Normal, Large, Larger, Largest;
+`web/src/textSize.ts`) scales a scene's target-language words, their
+readings, the learner's lines and the phrase hints through `--target-scale`
+on `<html>` (`ScriptProvider`) and `.ld-target`; the control
+`TextSizeControl` (Ruby.tsx) sits beside Readings on Go and in History.
 Progress and flags (ld-j09.1, docs/DATA.md §Progress and belts; no
 migration): the menu's **Progress** (adults only: no menu entry for a kids learner, and the route answers
 one 403; `ProgressView.tsx`; `GET /api/progress?tz=`, `learner: true`, a bad `tz` 400)

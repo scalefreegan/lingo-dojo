@@ -276,6 +276,13 @@ h3 {
    selected or copied, so copying a line copies its characters only, and
    the rt is aria-hidden, so a screen reader reads the characters once. */
 @layer components {
+  /* The target language's words at the learner's text size (src/textSize.ts,
+     set on <html> by ScriptProvider). In em, so it scales whatever the
+     line's own size; the readings over Chinese scale with it (their rt is
+     0.62em of this). */
+  .ld-target {
+    font-size: calc(1em * var(--target-scale, 1));
+  }
   ruby.ld-ruby {
     ruby-position: over;
     ruby-align: center;
