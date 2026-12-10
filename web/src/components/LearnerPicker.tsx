@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, archiveLearner, createLearner, getContent, updateLearner } from "../api";
 import { AVATARS, AVATAR_GROUPS, isAvatarId } from "../../shared/avatars";
 import type { ContentReply, LearnerInfo, MeReply, Mode } from "../types";
@@ -36,6 +36,25 @@ export default function LearnerPicker({
   const [message, setMessage] = useState<string | null>(null);
   /** The learner whose name and picture are being edited, one at a time. */
   const [editing, setEditing] = useState<string | null>(null);
+  // Opened from the app (Switch learner, which has Back): focus lands on
+  // the heading, not on <body>, and Escape is Back (ld-8eq).
+  // Once per opening: `onCancel` is a new function each render, so the
+  // effect keys on whether there is a Back and reads the latest through a ref.
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const cancelRef = useRef(onCancel);
+  useEffect(() => {
+    cancelRef.current = onCancel;
+  });
+  const canCancel = !!onCancel;
+  useEffect(() => {
+    if (!canCancel) return;
+    headingRef.current?.focus();
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) cancelRef.current?.();
+    };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [canCancel]);
 
   async function archive(l: LearnerInfo) {
     if (!window.confirm(`Archive ${l.name}? They leave this list; their profile is kept.`)) return;
@@ -52,7 +71,9 @@ export default function LearnerPicker({
     <main className="flex min-h-screen flex-col items-center gap-6 p-4 pt-16">
       <div className="flex flex-col items-center gap-2 text-center">
         <Mochi size={64} mood="happy" />
-        <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold text-fg">Who's practicing?</h1>
+        <h1 ref={headingRef} tabIndex={-1} className="font-[family-name:var(--font-display)] text-2xl font-semibold text-fg outline-none">
+          Who's practicing?
+        </h1>
         <p className="text-sm text-fg-3">
           Logged in as {me.user?.username}.{" "}
           <button type="button" className="underline hover:text-fg-2" onClick={onLogout}>
@@ -87,7 +108,7 @@ export default function LearnerPicker({
               // The card says it can be chosen (ld-8eq): hovering or focusing
               // its pick button lifts the whole card, rings it and moves the
               // →; Edit and Archive below are their own presses.
-              <Card className="relative flex h-full flex-col gap-2 transition-[border-color,box-shadow,transform] duration-100 has-[[data-pick]:hover]:-translate-y-0.5 has-[[data-pick]:hover]:border-accent has-[[data-pick]:hover]:bg-raised has-[[data-pick]:hover]:shadow-md has-[[data-pick]:focus-visible]:border-accent has-[[data-pick]:focus-visible]:ring-2 has-[[data-pick]:focus-visible]:ring-accent motion-reduce:has-[[data-pick]:hover]:translate-y-0">
+              <Card className="relative flex h-full flex-col gap-2 transition-[border-color,box-shadow,background-color,translate] duration-100 has-[[data-pick]:hover]:-translate-y-0.5 has-[[data-pick]:hover]:border-accent has-[[data-pick]:hover]:bg-raised has-[[data-pick]:hover]:shadow-md has-[[data-pick]:focus-visible]:border-accent has-[[data-pick]:focus-visible]:ring-2 has-[[data-pick]:focus-visible]:ring-accent motion-reduce:has-[[data-pick]:hover]:translate-y-0">
                 <button
                   type="button"
                   data-pick
