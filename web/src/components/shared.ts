@@ -6,9 +6,16 @@ import type { Pack } from "../types";
 export type Tab =
   // Where a page load lands: the welcome screen (ld-h47.3).
   | "home"
-  | "scene" | "customize" | "go" | "library" | "practice" | "pictures" | "readings" | "progress"
+  // The live session (and the pack's notes, save and export) on a page of
+  // its own. The scene picker and Customize are Home's panels, not tabs
+  // (ld-8fh): HomePanel.
+  | "go" | "library" | "practice" | "pictures" | "readings" | "progress"
   // A kids learner's sticker book (ld-j09.2).
   | "stickers";
+
+/** Which of Home's panels is open under its cards: the scene picker,
+ *  Customize, or neither. One at a time. */
+export type HomePanel = "scene" | "customize" | null;
 
 /** The Go tab's session as the page's buttons need it: not begun (or
  *  closed), going, or over with its recap showing. */

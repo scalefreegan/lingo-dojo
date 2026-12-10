@@ -968,7 +968,7 @@ async function defaultPlanFor(provider: TtsProvider, locale: string, gender: Voi
   if (provider === "system") {
     throw new HttpError(400, `no macOS voice is installed for ${locale}: add one in System Settings → Accessibility → Spoken Content, or pick another voice provider`);
   }
-  throw new HttpError(400, `${NAMES[provider]} has no voice for ${locale} to default to: pick one in the Go tab's voice settings`);
+  throw new HttpError(400, `${NAMES[provider]} has no voice for ${locale} to default to: pick one in the voice settings (the menu under your picture, then Voice settings)`);
 }
 
 /**
@@ -1067,10 +1067,10 @@ export async function voiceNote(settings: VoiceSettings, locale: string): Promis
   if (provider === "system" || voiceFor(settings.voices[provider]?.[locale] ?? {}, "narrator", null)) return null;
   const plan = await defaultPlanFor(provider, locale, null, true).catch(() => null);
   if (plan?.native && plan.fallback && refusedNow(provider, plan.voice)) {
-    return `${NAMES[provider]} refused the native ${locale} voice (the plan may not allow library voices), so words are said in a premade voice that isn't native: use a plan that allows library voices, or save a voice in the Go tab's voice settings`;
+    return `${NAMES[provider]} refused the native ${locale} voice (the plan may not allow library voices), so words are said in a premade voice that isn't native: use a plan that allows library voices, or save a voice in the voice settings (the menu under your picture, then Voice settings)`;
   }
   if (!plan || plan.native) return null;
-  return `${NAMES[provider]} has no native ${locale} voice on this account, so words are said in another language's voice: add one in the Go tab's voice settings`;
+  return `${NAMES[provider]} has no native ${locale} voice on this account, so words are said in another language's voice: add one in the voice settings (the menu under your picture, then Voice settings)`;
 }
 
 /**

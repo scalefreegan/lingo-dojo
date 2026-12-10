@@ -6,7 +6,7 @@ import { issuesByUnit, unitIssues } from "../../shared/unit-rules";
 import { Badge, Button, Card, Chevron } from "./ui";
 import { EditFile } from "../viewer";
 
-/* Customize tab: every slot collapsed to one row — title, current choice,
+/* Customize (Home's Adjust this scene panel, ld-8fh): every slot collapsed to one row — title, current choice,
  * a dot when it differs from the defaults — grouped the way
  * content/schema.yaml orders its `group`s. Click a row to expand it; only
  * one is open at a time. This is the tab the owner called "text heavy", so
@@ -95,7 +95,8 @@ export default function CustomizeTab({
           Reset to defaults
         </button>
         {/* The choices are made: this starts the scene, it doesn't stop at
-            Go for another button. (Go's own tab is the way to look first.) */}
+            Go for another button. (Home's "Voice settings, notes and
+            export" is the way to look first.) */}
         <Button variant="primary" onClick={onStart} data-testid="customize-start">
           {live ? "Back to the scene →" : "Start the scene →"}
         </Button>

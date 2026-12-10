@@ -187,18 +187,21 @@ apps you trust with it there. Details: [`docs/DATA.md`](docs/DATA.md#hosting-on-
 
 - **Home** is where the app opens: who is practising and in which language, then
   two cards. **Jump into a scene** shows the scene that is up next, asks how long
-  you have, and starts it in one press (or picks another); **Practice what you know** opens the Practice tab
+  you have, and starts it in one press; **Practice what you know** opens the Practice tab
   and says what is ready. The app's name in the top bar leads back to it.
-- **Scene** tab: pick a scenario (search, category filters, collapsible collections)
-  or write a quick one. The top bar's account bubble (your face and name, top right) sets the target language, variant,
-  and level.
-- **Customize** tab: one expandable card per slot. Radios for pick-one slots,
-  checkboxes for pick-any. Units marked `default: true` start selected.
-- **Start the scene** (on the bar under the tabs, at the end of Customize, and on
-  the **Go** tab) runs the pack as a spoken session in the app, in one press. The dojo
+- **Pick a scene** (on Home's scene card) opens the scene picker under the cards:
+  search, category filters, collapsible collections, or a quick scene of your own.
+  The top bar's account bubble (your face and name, top right) sets the target
+  language, variant and level.
+- **Adjust this scene** opens Customize there instead: one expandable card per slot.
+  Radios for pick-one slots, checkboxes for pick-any. Units marked `default: true`
+  start selected.
+- **Start the scene** (on Home's card, at the end of Customize, and on the scene's
+  own page, Go) runs the pack as a spoken session in the app, in one press. The dojo
   master and each character speak in their own native voice, you answer with
   push-to-talk or by typing, and a session timeline tracks the parts (setup and keys:
-  [`docs/VOICE.md`](docs/VOICE.md)). The Go tab also shows the assembled prompt with a
+  [`docs/VOICE.md`](docs/VOICE.md)). Go (Home's **Voice settings, notes and export** before a scene, or the account
+  menu's Voice settings) also shows the assembled prompt with a
   word/token readout and a note box for the dojo master. **Copy** puts it on the
   clipboard for any other voice agent. **Export file** writes `exports/<id>.md`.
   **Save pack** stores it in the Library of the active learner's current language (the database), named

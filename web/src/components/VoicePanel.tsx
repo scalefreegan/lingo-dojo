@@ -96,6 +96,7 @@ export default function VoicePanel({
   pack,
   langs,
   startSeq = 0,
+  settingsSeq = 0,
   onStatus,
   active = true,
   minutesPick = 0,
@@ -139,9 +140,13 @@ export default function VoicePanel({
   /** False while the Go tab is hidden: nothing plays or listens then. */
   active?: boolean;
   /** Start the scene now: bumped by every press of the page's Start the
-   *  scene (the sticky bar, Customize's last button). One press opens the
+   *  scene (Home's card, Customize's last button). One press opens the
    *  session and asks for its opening; there is no second button. */
   startSeq?: number;
+  /** Bumped by the account menu's Voice settings: the session opens with
+   *  the settings showing and nothing started, as the card's own Voice
+   *  settings button does (ld-8fh: Go has no tab to reach it by). */
+  settingsSeq?: number;
   /** Whether a session is going, over, or not begun, for those buttons. A
    *  state setter: stable. */
   onStatus?: (status: SceneStatus) => void;
@@ -159,6 +164,7 @@ export default function VoicePanel({
   // Opened by "Voice settings" rather than a start: they show at once.
   const [settingsFirst, setSettingsFirst] = useState(false);
   const [seenSeq, setSeenSeq] = useState(startSeq);
+  const [seenSettingsSeq, setSeenSettingsSeq] = useState(settingsSeq);
   // This language's session as it was kept before a reload. App remounts on
   // a switch, so the language is this panel's for good.
   const [keeper] = useState(() => liveKeeper(getPageLearner()?.languageId ?? ""));
@@ -207,6 +213,15 @@ export default function VoicePanel({
       setSettingsFirst(false);
       setOpen(true);
       setStarting(true);
+    }
+  }
+  // Voice settings from the menu: taken up the same way, never starting
+  // anything; a session already open shows its own settings toggle.
+  if (settingsSeq !== seenSettingsSeq) {
+    setSeenSettingsSeq(settingsSeq);
+    if (!open && kept !== "found") {
+      setSettingsFirst(true);
+      setOpen(true);
     }
   }
   const startHandled = useCallback(() => setStarting(false), []);
@@ -2343,7 +2358,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       {loadError && <p className="text-sm text-err">Could not load voice settings: {loadError}</p>}
       {reply && !locale && (
         <p className="rounded-md bg-warn-soft p-3 text-sm text-warn">
-          No voice locale is known for “{langs.variant || langs.target || "no target language"}”. Pick a target language on the Scene tab.
+          No voice locale is known for “{langs.variant || langs.target || "no target language"}”. Pick a target language in the menu under your picture.
         </p>
       )}
 

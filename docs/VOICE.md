@@ -40,8 +40,9 @@ elevenlabs.io.
 
 ## Starting the scene
 
-One press starts a session (ld-h47.1): **Start the scene**, on the bar under
-the tabs, at the end of Customize, and on the Go tab's card. There is no
+One press starts a session (ld-h47.1): **Start the scene**, on Home's scene
+card, at the end of Home's Adjust this scene panel (Customize), and on the
+Go tab's card. There is no
 second button: the press opens the session and asks for the dojo master's
 opening as soon as the voice settings are in.
 
@@ -50,15 +51,16 @@ opening as soon as the voice settings are in.
   on it in one effect. The Go tab's card sets the same flag itself.
 - **Never over a session that is going.** While one is (the opening on its
   way counts), the page's buttons read **Back to the scene** and only show
-  Go; on Go itself the bar has no button. The session reports which it is
+  Go; anywhere but Go the top bar shows a **Back to the scene** pill
+  (ld-8fh, in place of the strip that sat under the tabs). The session reports which it is
   (`SceneStatus`: `idle`, `live`, `ended`).
 - **After one has ended** the press makes way for the next as Restart does
   (the ended one is in History) and starts it. The recap card's **New
   session** is the same press.
 - **A reload's session** is gone on with, not started over: a press waits
   until it is known whether one was kept.
-- **A session open in another tab** of this browser: a press on the bar or
-  in Customize starts nothing; the Go tab's card says so, and its own button
+- **A session open in another tab** of this browser: a press on Home or in
+  Customize starts nothing; the Go tab's card says so, and its own button
   starts a new one here.
 - **Where it can't start** (no voice provider set up, no locale for the
   language, the settings failing to load) the request is dropped and the
@@ -70,7 +72,9 @@ opening as soon as the voice settings are in.
 - **A press while a reload's session is being picked up** follows the rules
   above once it is: a session still going is left alone, an ended one makes
   way.
-- **Looking first.** The Go tab reached by its tab starts nothing. Its card
+- **Looking first.** Go reached by Home's **Voice settings, notes and
+  export**, or by the account menu's **Voice settings** (which opens the
+  settings too, `settingsSeq`), starts nothing. Its card
   has **Voice settings** under the button, which opens the session with the
   settings showing and a Start of its own. History's Play again and
   Clone still land on Go without starting.
@@ -85,9 +89,21 @@ active language, then two cards.
   **Start the scene**, the same one press as everywhere else (above). While a
   session is going the card says so and its button is **Back to the scene**.
   With no scene picked the button is **Pick a scene**; with an empty random
-  pool it is off and the card says why. **Pick another scene** leads to the
-  Scene tab, and after a scene has ended **See your last recap** leads to
-  Go, where its recap stays until the next one starts.
+  pool it is off and the card says why. After a scene has ended **See your
+  last recap** leads to Go, where its recap stays until the next one starts.
+- **Setting the scene up, here** (ld-8fh). Scene and Customize are not tabs
+  any more. **Pick a scene** / **Pick another scene** opens the scene picker
+  (`SceneTab.tsx`) as a panel under the cards, **Adjust this scene** opens
+  Customize (`CustomizeTab.tsx`) there instead: one at a time (App's
+  `homePanel`), scrolled into view, closed with **Done**; the picker's
+  **Next** moves on to Adjust. New pack and loading a pack open Home with
+  the picker. **Voice settings, notes and export** (kids: **Voice settings**)
+  leads to Go before a scene starts, with or without a scene picked (the
+  voices, the dojo master's note, Save, Export and Copy prompt are there);
+  the setup's warnings show as a count on the card. Home scrolls to a panel
+  only when one opens, never on coming back to it, and a started scene
+  closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
+  "the Customize tab" mean these panels.
 - **Practice what you know** (kids: Play the word game): the Practice tab.
   For an adult the card says what is waiting, in one sentence from the counts
   of `GET /api/practice` (`practiceLine` in `web/src/home.ts`), asked for the
@@ -98,9 +114,8 @@ active language, then two cards.
   the picture game as the kept drill there is no sentence and no read. That
   read is the one the Practice tab opens with and starts no generation call.
   A kids learner's card has no numbers and makes no call.
-- **Getting there.** The app's name in the top bar, and Home in the account
-  menu's Go to.
-  The bar under the tabs is not shown on Home (the scene card says the same).
+- **Getting there.** The app's name in the top bar, Home in the account
+  menu's Go to, and Go's **← Home**.
 - **Landing.** The last tab is no longer remembered between loads. The one
   exception is a session this browser keeps that is still going
   (`sessionGoingOn`, `web/src/liveSession.ts`): a reload goes on with it, so

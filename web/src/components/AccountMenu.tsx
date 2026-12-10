@@ -15,8 +15,6 @@ export interface MenuLink {
   /** A page that is showing now (marked, and `aria-current`). */
   active?: boolean;
   disabled?: boolean;
-  /** Only below `md`, where the bar has no room for its tab (Practice, Library). */
-  narrowOnly?: boolean;
   testId: string;
 }
 
@@ -251,7 +249,7 @@ export default function AccountMenu({
             )}
 
             <section className="flex flex-col gap-1.5 border-t border-line pt-3">
-              <SectionTitle>Library tools</SectionTitle>
+              <SectionTitle>Settings and tools</SectionTitle>
               <div className="grid grid-cols-2 gap-1.5">
                 {tools.map((t) => (
                   <MenuButton key={t.testId} link={t} close={close} />
@@ -290,7 +288,7 @@ function MenuButton({ link, close }: { link: MenuLink; close: () => void }) {
       type="button"
       disabled={link.disabled}
       aria-current={link.active ? "page" : undefined}
-      className={`rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors disabled:opacity-50 sm:text-xs ${link.narrowOnly ? "md:hidden" : ""} ${
+      className={`rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors disabled:opacity-50 sm:text-xs ${
         link.active ? "border-accent bg-accent-soft font-medium text-accent" : "border-line text-fg-2 hover:bg-raised hover:text-fg"
       }`}
       onClick={() => {

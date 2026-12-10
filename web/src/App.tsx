@@ -11,7 +11,6 @@ import {
 import { keepPref, readPref } from "./prefs";
 import { hiddenSetOf, type HiddenKind } from "../shared/scenes.ts";
 import TopBar from "./components/TopBar";
-import SummaryBar from "./components/SummaryBar";
 import SceneTab from "./components/SceneTab";
 import CustomizeTab from "./components/CustomizeTab";
 import GoTab from "./components/GoTab";
@@ -27,7 +26,7 @@ import SharedReadingsView from "./components/SharedReadingsView";
 import StickerBookView from "./components/StickerBookView";
 import AgentDrawer from "./components/AgentDrawer";
 import ScriptProvider from "./components/ScriptProvider";
-import type { PackStatus, SaveOutcome, SceneStatus, Tab } from "./components/shared";
+import type { HomePanel, PackStatus, SaveOutcome, SceneStatus, Tab } from "./components/shared";
 import { EditFile, IsAdmin } from "./viewer";
 import FileEditor from "./components/FileEditor";
 
@@ -103,7 +102,7 @@ export default function App({
   // only ever sets state from its async callbacks.
   const [settled, setSettled] = useState<{ pack: PackInput; version: number } | null>(null);
   const [saveRequest, setSaveRequest] = useState<{ title: string; folder: string; seq: number } | null>(null);
-  // Start the scene (the sticky bar, Customize's last button): the Go tab,
+  // Start the scene (Home's card, Customize's last button): the Go tab,
   // with the session started. One press is one bump; the session takes each
   // up once (VoicePanel), so a later visit to Go starts nothing.
   const [startSeq, setStartSeq] = useState(0);
@@ -112,11 +111,21 @@ export default function App({
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("idle");
   const [tab, setTab] = useState<Tab>(() => landingTab(language.id));
   const [agentOpen, setAgentOpen] = useState(false);
+  const [settingsSeq, setSettingsSeq] = useState(0);
   /** Close the agent and hand focus back to where it was opened from: the
    *  account bubble (the menu that opened it has closed). */
   const closeAgent = useCallback(() => {
     setAgentOpen(false);
     document.querySelector<HTMLElement>("[data-testid=account-bubble]")?.focus();
+  }, []);
+  /** Home's open panel (the scene picker or Customize), kept while another
+   *  page is visited so coming back finds it as it was. */
+  const [homePanel, setHomePanel] = useState<HomePanel>(null);
+  /** Home with one of its panels open: where Pick a scene, New pack and a
+   *  loaded pack lead, now that Scene and Customize aren't tabs. */
+  const openHome = useCallback((panel: HomePanel) => {
+    setHomePanel(panel);
+    setTab("home");
   }, []);
 
   // "In the bank" from a session recap on the Go tab (bankLink.ts): the
@@ -490,14 +499,14 @@ export default function App({
     setTab("go");
   }
 
-  /** Load jumps to Scene: that's where the loaded pack's scenario shows up. */
+  /** Load opens Home's scene picker: that's where the loaded pack's scenario shows up. */
   function load(p: Pack) {
     setRevisit(null);
     // A pack saved before a slot was added (recall) plays its default: shown
     // ticked in Customize, saved only if the learner saves.
     setDraft(content ? withBackfill(content, packToDraft(p)) : packToDraft(p));
     setSaveRequest(null);
-    setTab("scene");
+    openHome("scene");
   }
 
   /** Clone = load under a new title, with the save form open so the copy
@@ -524,14 +533,22 @@ export default function App({
     setRevisit(null);
     setDraft(newDraft(content));
     setSaveRequest(null);
-    setTab("scene");
+    openHome("scene");
   }
 
   /** Start the scene: one press from anywhere. With nothing to draw from
    *  (an empty random pool) it only shows Go, whose card says why: a press
    *  that can't start must not clear an ended session's recap on the way. */
+  /** The account menu's Voice settings: Go, with the settings open. */
+  function openVoiceSettings() {
+    setSettingsSeq((n) => n + 1);
+    setTab("go");
+  }
+
   function startScene() {
     if (sceneStatus !== "live" && !randomBlock) setStartSeq((n) => n + 1);
+    // The setup is done: Home comes back with its cards, not Customize.
+    setHomePanel(null);
     setTab("go");
   }
 
@@ -569,6 +586,8 @@ export default function App({
         onSaveLevel={saveLanguageLevel}
         packLevel={draft && draft.sourceId != null && draft.overrides.level ? draft.overrides.level : null}
         onAgent={user.isAdmin ? () => setAgentOpen(true) : undefined}
+        sceneLive={sceneStatus === "live"}
+        onVoiceSettings={openVoiceSettings}
       />
       {switchError && (
         <p className="flex items-start justify-between gap-3 bg-err-soft px-4 py-2 text-sm text-err" role="alert" data-testid="switch-error">
@@ -578,33 +597,36 @@ export default function App({
           </button>
         </p>
       )}
-      {/* Not on Home: its scene card says the same, and has the same button. */}
-      {ready && draft && pack && tab !== "home" && (
-        <SummaryBar content={ready} draft={draft} pack={pack} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock} result={shownResult} pending={assembling} onTab={setTab}
-          onStart={startScene} live={sceneStatus === "live"} onGo={tab === "go"}
-        />
-      )}
 
       {loadError && <p className="bg-err-soft px-4 py-2 text-sm text-err">Could not load content: {loadError}</p>}
       {ready && ready.problems.length > 0 && <ProblemsStrip problems={ready.problems} root={ready.root} />}
 
       {ready && draft && pack ? (
         <main className="flex-1 p-4 pb-[calc(1rem+var(--dock))]">
-          <div className={`mx-auto flex w-full flex-col ${tab === "scene" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
+          <div className={`mx-auto flex w-full flex-col ${tab === "home" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
             {tab === "home" && (
               <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
-                ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
-                onStart={startScene} onTab={setTab} />
+                warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
+                onStart={startScene} onTab={setTab} panel={homePanel} onPanel={setHomePanel}>
+                {/* Home's panels (ld-8fh): what were the Scene and Customize
+                    tabs, opened under the cards one at a time. */}
+                {homePanel === "scene" && (
+                  <SceneTab key={mode} languageId={language.id} content={ready} draft={draft} hidden={hiddenScenes} hiddenRows={hiddenRows} onHide={setSceneHidden}
+                    onChange={setDraft} onNext={() => setHomePanel("customize")} />
+                )}
+                {homePanel === "customize" && <CustomizeTab key={mode} content={ready} draft={draft} onChange={setDraft} onStart={startScene} live={sceneStatus === "live"} />}
+              </HomeView>
             )}
-            {tab === "scene" && (
-              <SceneTab key={mode} languageId={language.id} content={ready} draft={draft} hidden={hiddenScenes} hiddenRows={hiddenRows} onHide={setSceneHidden}
-                onChange={setDraft} onNext={() => setTab("customize")} />
-            )}
-            {tab === "customize" && <CustomizeTab key={mode} content={ready} draft={draft} onChange={setDraft} onStart={startScene} live={sceneStatus === "live"} />}
             {/* Go stays mounted while another tab is open, so a practice
                 session survives a look at Scene or a word with the content
                 agent; leaving Go stops its audio and mic (`active`). */}
             <div hidden={tab !== "go"}>
+              {/* Go has no tab of its own any more: Home is the way back. */}
+              <div className="mx-auto mb-2 w-full max-w-3xl">
+                <button type="button" className="rounded-md text-sm text-fg-3 hover:text-fg hover:underline" onClick={() => setTab("home")} data-testid="go-home">
+                  ← Home
+                </button>
+              </div>
               <GoTab
                 key={mode}
                 active={tab === "go"}
@@ -632,6 +654,7 @@ export default function App({
                 onSave={save}
                 langs={voiceLangs}
                 startSeq={startSeq}
+                settingsSeq={settingsSeq}
                 onSceneStatus={setSceneStatus}
                 revisit={revisit && revisit.scene === draftScene(draft) ? revisit : null}
                 onRevisitUsed={revisitUsed}

@@ -178,7 +178,7 @@ export default function PictureGameView({
       await Promise.all([worker(), worker()]);
       const loaded = out.filter((x): x is Loaded => !!x);
       if (!loaded.length) {
-        setError(`The rounds couldn't be loaded${failure ? `: ${failure}` : ""}. ${r.status.audio ? `Words can't be played aloud: ${r.status.audio}` : "Check the voice settings on the Go tab, then try again."}`);
+        setError(`The rounds couldn't be loaded${failure ? `: ${failure}` : ""}. ${r.status.audio ? `Words can't be played aloud: ${r.status.audio}` : "Check the voice settings (the menu under your picture, then Voice settings), then try again."}`);
         return setPhase({ kind: "home" });
       }
       submitIds.current.clear();
@@ -387,7 +387,7 @@ export default function PictureGameView({
         {status && !status.ready && <NotReady status={status} busy={busy} onDraw={() => void drawPictures()} />}
         {status?.ready && status.audio && (
           <p className="rounded-md bg-warn-soft p-3 text-sm text-fg" role="status">
-            Words can't be played aloud: {status.audio} The voice provider is chosen in the Go tab's voice settings.
+            Words can't be played aloud: {status.audio} The voice provider is chosen in the voice settings (the menu under your picture, then Voice settings).
           </p>
         )}
         {status?.ready && !status.audio && status.audioNote && (

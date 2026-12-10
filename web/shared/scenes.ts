@@ -284,8 +284,8 @@ export function emptyPoolMessage(random: RandomScene, target: string, byHides = 
   const fit = target ? `that fit ${target}` : "that fit the target language";
   if (byHides) {
     return random.collections.length
-      ? `The random scene's pool is empty: every scene ${fit} in the chosen collections is hidden. Restore some from "hidden" at the bottom of the Scene tab, or choose other collections.`
-      : `The random scene's pool is empty: every scene ${fit} is hidden. Restore some from "hidden" at the bottom of the Scene tab, or pick a scene instead.`;
+      ? `The random scene's pool is empty: every scene ${fit} in the chosen collections is hidden. Restore some from "hidden" at the bottom of the scene picker (Home, Pick a scene), or choose other collections.`
+      : `The random scene's pool is empty: every scene ${fit} is hidden. Restore some from "hidden" at the bottom of the scene picker (Home, Pick a scene), or pick a scene instead.`;
   }
   return random.collections.length
     ? `The random scene's pool is empty: none of the chosen collections has scenes ${fit}. Choose other collections, or none for every scene.`

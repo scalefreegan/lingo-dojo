@@ -212,8 +212,7 @@ export function toggleAny(draft: Draft, unitId: string, on: boolean): Draft {
 
 /** Slot ids whose current selection differs from a fresh pack's for this
  *  content — order within the slot doesn't count, only which units are
- *  chosen. Drives the Customize tab row's dot and the summary bar's "N
- *  changed from defaults". */
+ *  chosen. Drives the Customize row's dot. */
 export function changedSlots(content: ContentReply, draft: Draft): Set<string> {
   const fresh = newDraft(content).units;
   const changed = new Set<string>();

@@ -38,6 +38,7 @@ export default function GoTab({
   onSave,
   langs,
   startSeq = 0,
+  settingsSeq = 0,
   active = true,
   onSceneStatus,
   revisit = null,
@@ -76,6 +77,8 @@ export default function GoTab({
   /** Bumped by each press of the page's Start the scene: the session opens
    *  and starts, with no button of its own to press (VoicePanel). */
   startSeq?: number;
+  /** Bumped by the account menu's Voice settings (VoicePanel). */
+  settingsSeq?: number;
   /** False while another tab is showing (Go stays mounted, hidden). */
   active?: boolean;
   /** Whether the session is going, over or not begun. A state setter: stable. */
@@ -233,7 +236,7 @@ export default function GoTab({
       {/* The main event: the session here, with native voices. */}
       {/* A random scene's conversation is named after the scene drawn
           (the server's), not "Random scene". */}
-      <VoicePanel mode={content.mode} pack={pack} langs={langs} active={active} startSeq={startSeq} onStatus={onSceneStatus} minutesPick={minutesPick} title={title || (random ? "" : sceneTitle)} canStar={inBankLanguage(content.profile?.target_language, langs.target)} onReview={onReview} blocked={blocked} onDrawn={setDrawnId} previous={revisit?.id ?? null} onBuildsOn={onBuildsOn} drill={drill} minutesReady={minutesReady} />
+      <VoicePanel mode={content.mode} pack={pack} langs={langs} active={active} startSeq={startSeq} settingsSeq={settingsSeq} onStatus={onSceneStatus} minutesPick={minutesPick} title={title || (random ? "" : sceneTitle)} canStar={inBankLanguage(content.profile?.target_language, langs.target)} onReview={onReview} blocked={blocked} onDrawn={setDrawnId} previous={revisit?.id ?? null} onBuildsOn={onBuildsOn} drill={drill} minutesReady={minutesReady} />
 
       <div className={narrow}>
 
