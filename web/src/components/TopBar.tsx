@@ -41,6 +41,7 @@ export default function TopBar({
   packLevel,
   onAgent,
   sceneLive = false,
+  onVoiceSettings,
 }: {
   tab: Tab;
   onTab: (t: Tab) => void;
@@ -72,6 +73,9 @@ export default function TopBar({
   onAgent?: () => void;
   /** A scene is going on Go: anywhere else the bar offers the way back. */
   sceneLive?: boolean;
+  /** Go with its voice settings open: the voices, speech-to-text and the
+   *  provider, reachable with no scene picked (PR #111 review). */
+  onVoiceSettings: () => void;
 }) {
   const go = (t: Tab) => () => onTab(t);
   // The bubble's pages, in the order they are reached for; a page that
@@ -88,6 +92,7 @@ export default function TopBar({
     ...(user.isAdmin ? [{ label: "Shared readings", active: tab === "readings", onSelect: go("readings"), testId: "menu-readings" }] : []),
   ];
   const tools: MenuLink[] = [
+    { label: "Voice settings", onSelect: onVoiceSettings, testId: "menu-voice" },
     { label: "New pack", onSelect: onNewPack, disabled: !ready, testId: "menu-new-pack" },
     { label: reloading ? "Reloading…" : "Reload content", onSelect: onReload, disabled: reloading, testId: "menu-reload" },
     ...(onAgent ? [{ label: "Content agent", onSelect: onAgent, testId: "menu-agent" }] : []),
@@ -116,9 +121,10 @@ export default function TopBar({
           data-testid="home-link"
         >
           <Mochi size={30} />
-          {/* Kids mode's tag takes the room the name needs below lg, where
-              the bar would otherwise clip Go. */}
-          <span className={mode === "kids" ? "sr-only lg:not-sr-only" : "sr-only sm:not-sr-only"}>Lingo Dojo</span>
+          {/* The name only where the bar has room for it beside Practice,
+              Library, the bubble's name and, during a scene, Back to the
+              scene (from md; lg for kids, whose tag takes room too). */}
+          <span className={mode === "kids" ? "sr-only lg:not-sr-only" : "sr-only md:not-sr-only"}>Lingo Dojo</span>
           {mode === "kids" && (
             <span className="rounded-full bg-accent-soft px-1 py-0.5 text-[10px] font-medium leading-none text-accent sm:px-1.5 sm:text-[11px]" data-testid="mode-tag">
               Kids
@@ -134,12 +140,19 @@ export default function TopBar({
         <button
           type="button"
           onClick={() => onTab("go")}
-          className="flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 py-1 font-[family-name:var(--font-display)] text-sm font-medium text-accent-ink hover:bg-accent-hover"
+          className="flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-2 py-1 font-[family-name:var(--font-display)] text-sm font-medium text-accent-ink hover:bg-accent-hover sm:px-3"
+          aria-label="Back to the scene"
           data-testid="bar-back-to-scene"
         >
           <Mochi size={18} mood="talking" />
-          <span className="max-sm:hidden">Back to the scene</span>
-          <span className="sm:hidden">Back</span>
+          {/* A phone's bar has room for the face alone (the label is the
+              button's aria-label); a small tablet's for "Back". */}
+          <span aria-hidden="true" className="hidden md:inline">
+            Back to the scene
+          </span>
+          <span aria-hidden="true" className="hidden sm:inline md:hidden">
+            Back
+          </span>
         </button>
       )}
       <div className="ml-auto flex h-full shrink-0 items-center gap-1">
@@ -159,7 +172,7 @@ function TabButton({ label, active, onClick, className = "" }: { label: string; 
       type="button"
       aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className={`flex shrink-0 items-center rounded-full px-2.5 py-1 font-[family-name:var(--font-display)] text-sm font-medium transition-colors sm:px-3.5 ${
+      className={`flex shrink-0 items-center rounded-full px-2 py-1 font-[family-name:var(--font-display)] text-sm font-medium transition-colors sm:px-3.5 ${
         active ? "bg-panel text-accent shadow-[0_1px_2px_rgb(26_28_58/0.12)]" : "text-fg-3 hover:text-fg"
       } ${className}`}
     >

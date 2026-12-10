@@ -178,7 +178,7 @@ export default function HistoryView({ bankLanguage, kids = false, onPracticeAgai
       <h2 className="text-sm font-medium text-fg">Past sessions</h2>
       {error && <p className="rounded-md bg-err-soft p-3 text-sm text-err">{error}</p>}
       {!loading && !error && groups.length === 0 ? (
-        <p className="text-sm text-fg-3">None yet. Each scene you play on the Go tab is saved here.</p>
+        <p className="text-sm text-fg-3">None yet. Each scene you play is saved here.</p>
       ) : (
         <ul className="overflow-hidden rounded-lg border border-line" aria-label="Past sessions">
           {groups.map((g) => (

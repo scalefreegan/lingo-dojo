@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 export type CopyStatus = "idle" | "copied" | "failed";
 
 /** Copies text to the clipboard and reports a transient status (back to
- *  "idle" after 2s) — shared by the summary bar's and the Go tab's Copy
- *  buttons, each with its own status so they can show independent feedback.
+ *  "idle" after 2s) — used by the Go tab's Copy buttons, each with its
+ *  own status so they can show independent feedback.
  *  `copyLater` is for text that has to be fetched first: the clipboard write
  *  starts inside the click (a ClipboardItem takes the promise), because
  *  Safari rejects a write that begins after the gesture has gone. */

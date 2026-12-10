@@ -139,8 +139,11 @@ scene is set up (ld-8fh, docs/VOICE.md §Home): Scene and Customize are not
 tabs but Home's panels (`homePanel` in App.tsx, type `HomePanel`; the
 components are still `SceneTab.tsx` and `CustomizeTab.tsx`, and docs saying
 "the Scene tab" mean that panel), one open at a time under the cards; Go is
-reached by Start or "Notes, save and export"; the strip under the tabs is
-gone, and the top bar shows Back to the scene while one is going elsewhere.
+reached by Start, Home's "Voice settings, notes and export" (shown with no
+scene picked too) or the account menu's Voice settings (`settingsSeq`: Go
+with the settings open, nothing started); the strip under the tabs is gone
+(Home's card shows the warnings count), and the top bar shows Back to the
+scene while one is going elsewhere.
 Scene and Practice, the two words (ld-h47.2): the live voice session is a
 **scene** (Start the scene, Back to the scene, History's Play again, "Your
 scene"); one run of it is still a session. **Practice** in the UI means only

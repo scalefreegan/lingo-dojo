@@ -102,7 +102,7 @@ export default function App({
   // only ever sets state from its async callbacks.
   const [settled, setSettled] = useState<{ pack: PackInput; version: number } | null>(null);
   const [saveRequest, setSaveRequest] = useState<{ title: string; folder: string; seq: number } | null>(null);
-  // Start the scene (the sticky bar, Customize's last button): the Go tab,
+  // Start the scene (Home's card, Customize's last button): the Go tab,
   // with the session started. One press is one bump; the session takes each
   // up once (VoicePanel), so a later visit to Go starts nothing.
   const [startSeq, setStartSeq] = useState(0);
@@ -111,6 +111,7 @@ export default function App({
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("idle");
   const [tab, setTab] = useState<Tab>(() => landingTab(language.id));
   const [agentOpen, setAgentOpen] = useState(false);
+  const [settingsSeq, setSettingsSeq] = useState(0);
   /** Close the agent and hand focus back to where it was opened from: the
    *  account bubble (the menu that opened it has closed). */
   const closeAgent = useCallback(() => {
@@ -538,8 +539,16 @@ export default function App({
   /** Start the scene: one press from anywhere. With nothing to draw from
    *  (an empty random pool) it only shows Go, whose card says why: a press
    *  that can't start must not clear an ended session's recap on the way. */
+  /** The account menu's Voice settings: Go, with the settings open. */
+  function openVoiceSettings() {
+    setSettingsSeq((n) => n + 1);
+    setTab("go");
+  }
+
   function startScene() {
     if (sceneStatus !== "live" && !randomBlock) setStartSeq((n) => n + 1);
+    // The setup is done: Home comes back with its cards, not Customize.
+    setHomePanel(null);
     setTab("go");
   }
 
@@ -578,6 +587,7 @@ export default function App({
         packLevel={draft && draft.sourceId != null && draft.overrides.level ? draft.overrides.level : null}
         onAgent={user.isAdmin ? () => setAgentOpen(true) : undefined}
         sceneLive={sceneStatus === "live"}
+        onVoiceSettings={openVoiceSettings}
       />
       {switchError && (
         <p className="flex items-start justify-between gap-3 bg-err-soft px-4 py-2 text-sm text-err" role="alert" data-testid="switch-error">
@@ -593,10 +603,10 @@ export default function App({
 
       {ready && draft && pack ? (
         <main className="flex-1 p-4 pb-[calc(1rem+var(--dock))]">
-          <div className={`mx-auto flex w-full flex-col ${tab === "home" && homePanel === "scene" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
+          <div className={`mx-auto flex w-full flex-col ${tab === "home" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
             {tab === "home" && (
               <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
-                ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
+                warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
                 onStart={startScene} onTab={setTab} panel={homePanel} onPanel={setHomePanel}>
                 {/* Home's panels (ld-8fh): what were the Scene and Customize
                     tabs, opened under the cards one at a time. */}
@@ -644,6 +654,7 @@ export default function App({
                 onSave={save}
                 langs={voiceLangs}
                 startSeq={startSeq}
+                settingsSeq={settingsSeq}
                 onSceneStatus={setSceneStatus}
                 revisit={revisit && revisit.scene === draftScene(draft) ? revisit : null}
                 onRevisitUsed={revisitUsed}

@@ -72,8 +72,9 @@ opening as soon as the voice settings are in.
 - **A press while a reload's session is being picked up** follows the rules
   above once it is: a session still going is left alone, an ended one makes
   way.
-- **Looking first.** Go reached by Home's **Notes, save and export** starts
-  nothing. Its card
+- **Looking first.** Go reached by Home's **Voice settings, notes and
+  export**, or by the account menu's **Voice settings** (which opens the
+  settings too, `settingsSeq`), starts nothing. Its card
   has **Voice settings** under the button, which opens the session with the
   settings showing and a Start of its own. History's Play again and
   Clone still land on Go without starting.
@@ -96,9 +97,12 @@ active language, then two cards.
   Customize (`CustomizeTab.tsx`) there instead: one at a time (App's
   `homePanel`), scrolled into view, closed with **Done**; the picker's
   **Next** moves on to Adjust. New pack and loading a pack open Home with
-  the picker. **Notes, save and export** leads to Go before a scene starts
-  (the dojo master's note, Save, Export and Copy prompt are on its card),
-  and Go's **← Home** leads back. Older docs that say "the Scene tab" or
+  the picker. **Voice settings, notes and export** (kids: **Voice settings**)
+  leads to Go before a scene starts, with or without a scene picked (the
+  voices, the dojo master's note, Save, Export and Copy prompt are there);
+  the setup's warnings show as a count on the card. Home scrolls to a panel
+  only when one opens, never on coming back to it, and a started scene
+  closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
   "the Customize tab" mean these panels.
 - **Practice what you know** (kids: Play the word game): the Practice tab.
   For an adult the card says what is waiting, in one sentence from the counts

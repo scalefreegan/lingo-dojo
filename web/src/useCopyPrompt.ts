@@ -3,7 +3,7 @@ import { assemblePack } from "./api";
 import type { Mode, PackInput } from "./types";
 import { useCopyStatus, type CopyStatus } from "./useCopyStatus";
 
-/** Copy prompt for the summary bar and the Go tab (ld-mdz). A picked scene
+/** Copy prompt for the Go tab (ld-mdz). A picked scene
  *  copies the preview's markdown as is. A random scene has none until one is
  *  drawn, so Copy asks the server for one (`draw: true`, as an export does;
  *  nothing is recorded) and copies that prompt, and `note` says which scene

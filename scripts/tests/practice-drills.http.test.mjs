@@ -518,7 +518,7 @@ test("no native voice on the account (ld-pqy): the status warns and still plays,
     await sam.call("PUT", "/api/voice/settings", { tts: "elevenlabs", stt: "elevenlabs" });
     const stats = await sam.call("GET", `/api/practice?tz=${TZ}&mode=listening`);
     assert.equal(stats.body.setup.audio, null, "a warning, not a block");
-    assert.match(stats.body.setup.audioNote, /no native es-\w+ voice on this account.*Go tab's voice settings/);
+    assert.match(stats.body.setup.audioNote, /no native es-\w+ voice on this account.*voice settings \(the menu under your picture/);
     const p = await add(sam, PAIRS.slice(0, 1));
     const one = await sam.call("GET", `/api/practice/audio/${p["la vuelta"].id}`);
     assert.equal(one.status, 200, "still plays");
@@ -557,7 +557,7 @@ test("a refused native voice (ld-pqy): replays make no refused call, and the sta
     assert.equal(synths.length, n1, "the replay made no call");
     const note = (await sam.call("GET", "/api/practice?tz=" + TZ + "&mode=listening")).body.setup;
     assert.equal(note.audio, null);
-    assert.match(note.audioNote, /refused the native es-\w+ voice.*library voices.*Go tab's voice settings/);
+    assert.match(note.audioNote, /refused the native es-\w+ voice.*library voices.*voice settings \(the menu under your picture/);
   } finally {
     refuse.on = false;
     clearRefusals();

@@ -249,7 +249,7 @@ export default function AccountMenu({
             )}
 
             <section className="flex flex-col gap-1.5 border-t border-line pt-3">
-              <SectionTitle>Library tools</SectionTitle>
+              <SectionTitle>Settings and tools</SectionTitle>
               <div className="grid grid-cols-2 gap-1.5">
                 {tools.map((t) => (
                   <MenuButton key={t.testId} link={t} close={close} />

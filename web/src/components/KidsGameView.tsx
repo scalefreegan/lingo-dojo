@@ -353,7 +353,7 @@ export function GrownUpNote({ status }: { status: PictureStatus }) {
     else if (status.drawing) lines.push(`Pictures are being drawn for the word game (${status.pictured} ready so far). The game opens once there are at least 3.`);
     else if (status.limited) lines.push(`Today's pictures for this language are used up; more are drawn tomorrow. ${status.pictured} ready so far.`);
     else if (status.waiting > 0) lines.push(`${status.waiting} word(s) are waiting for pictures. They are drawn after each session, or from Library → Phrase bank → Draw pictures.`);
-    else lines.push("The word game needs at least 3 words with pictures. Words come from sessions on the Go tab; pictures are drawn after each one.");
+    else lines.push("The word game needs at least 3 words with pictures. Words come from the scenes you play; pictures are drawn after each one.");
   } else if (status.problem) lines.push(status.problem);
   if (status.audio) lines.push(`Words can't be played aloud: ${status.audio}`);
   if (!lines.length) return null;

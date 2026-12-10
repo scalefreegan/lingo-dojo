@@ -30,6 +30,7 @@ export default function HomeView({
   sceneTitle,
   poolSize = null,
   blocked = null,
+  warnings = 0,
   ready,
   status,
   minutes,
@@ -49,6 +50,8 @@ export default function HomeView({
   poolSize?: number | null;
   /** Why the scene can't start (an empty random pool), or null. */
   blocked?: string | null;
+  /** The assembled pack's warnings (shown in full on Go). */
+  warnings?: number;
   /** The pack has been assembled: there is something to start. */
   ready: boolean;
   /** The Go tab's session: one that is going is gone back to. */
@@ -67,19 +70,35 @@ export default function HomeView({
   children?: ReactNode;
 }) {
   const kids = learner.mode === "kids";
-  const panelRef = useRef<HTMLDivElement>(null);
-  // A panel opened by a press here (or by New pack, or a loaded pack) is
-  // below the fold on most screens: bring its top into view, once per open.
+  const panelRef = useRef<HTMLElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  // The panel as it was when Home last drew: a panel already open when Home
+  // mounts (come back from Practice, say) is left where it is, not scrolled
+  // to; only a change (a press here, Next, New pack, a loaded pack) brings
+  // the new panel into view, with focus on its heading so a keyboard user
+  // lands in it. PR #111 review.
+  const shownPanel = useRef(panel);
   useEffect(() => {
-    if (panel) panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (panel === shownPanel.current) return;
+    const was = shownPanel.current;
+    shownPanel.current = panel;
+    if (panel) {
+      panelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      headingRef.current?.focus({ preventScroll: true });
+    } else if (was) {
+      // Done: back to the press that opened it (gone while a scene is going).
+      document.querySelector<HTMLElement>(`[data-testid=${was === "scene" ? "home-pick" : "home-adjust"}]`)?.focus();
+    }
   }, [panel]);
   const toggle = (p: Exclude<HomePanel, null>) => onPanel(panel === p ? null : p);
   const live = status === "live";
   const where = [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");
 
   return (
+    // App gives Home the picker's width (1200px); everything but the picker
+    // keeps the reading width, so the cards don't jump as panels open.
     <div className="flex flex-col gap-6 py-2 sm:py-6" data-testid="home">
-      <header className="flex flex-col items-center gap-2 text-center">
+      <header className="mx-auto flex w-full max-w-3xl flex-col items-center gap-2 text-center">
         <Mochi size={kids ? 104 : 84} mood="happy" />
         <h2 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-3xl" : "text-2xl"}`} data-testid="home-greeting">
           {kids ? `Hi, ${learner.name}!` : `Hi, ${learner.name}.`}
@@ -93,7 +112,7 @@ export default function HomeView({
         )}
       </header>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="mx-auto grid w-full max-w-3xl gap-4 sm:grid-cols-2">
         {/* The live session. The mat, as on the Go tab's own card. */}
         <section className="tatami flex flex-col gap-3 rounded-2xl border border-line-strong/60 p-5" data-testid="home-scene">
           <div className="flex items-center gap-3">
@@ -113,6 +132,14 @@ export default function HomeView({
               <span className="text-sm text-err" role="alert">
                 {blocked}
               </span>
+            )}
+            {/* Start here begins at once: what the strip under the tabs
+                used to warn about is said before the press. */}
+            {/* With no scene picked that is the warning, and Pick a scene says it. */}
+            {warnings > 0 && !live && sceneTitle && (
+              <button type="button" className="self-start text-sm text-warn hover:underline" onClick={() => onTab("go")} data-testid="home-warnings">
+                {warnings} warning{warnings === 1 ? "" : "s"} about this setup
+              </button>
             )}
           </div>
           {/* Picked here, before Start, so the scene opens already paced for
@@ -144,11 +171,13 @@ export default function HomeView({
                 </button>
               </>
             )}
-            {/* The pack's note for the dojo master, Save, Export and Copy
-                prompt live on Go's card: reachable before a scene starts. */}
-            {sceneTitle && !live && status !== "ended" && (
+            {/* Go's page before a scene starts: the voice settings, the note
+                for the dojo master, Save, Export and Copy prompt. Shown with
+                no scene picked too: the voice settings are needed first
+                (PR #111 review). */}
+            {!live && status !== "ended" && (
               <button type="button" className={QUIET} onClick={() => onTab("go")} data-testid="home-go">
-                {kids ? "More" : "Notes, save and export"}
+                {kids ? "Voice settings" : "Voice settings, notes and export"}
               </button>
             )}
             {/* A finished scene's recap is still on the Go tab until the next
@@ -180,9 +209,16 @@ export default function HomeView({
       </div>
 
       {panel && (
-        <section ref={panelRef} className="flex scroll-mt-16 flex-col gap-3 border-t border-line pt-5" aria-label={panel === "scene" ? "Pick a scene" : "Adjust this scene"} data-testid={`home-panel-${panel}`}>
+        // The picker uses the page's full width (its grid of cards); the
+        // cards above, and Customize, keep Home's reading width.
+        <section
+          ref={panelRef}
+          className={`mx-auto flex w-full scroll-mt-[var(--below-bars)] flex-col gap-3 border-t border-line pt-5 ${panel === "scene" ? "" : "max-w-3xl"}`}
+          aria-labelledby="home-panel-title"
+          data-testid={`home-panel-${panel}`}
+        >
           <div className="flex items-center justify-between gap-3">
-            <h3 className="font-[family-name:var(--font-display)] text-xl font-semibold text-fg">{panel === "scene" ? "Pick a scene" : "Adjust this scene"}</h3>
+            <h3 ref={headingRef} tabIndex={-1} id="home-panel-title" className="font-[family-name:var(--font-display)] text-xl font-semibold text-fg focus:outline-none">{panel === "scene" ? "Pick a scene" : "Adjust this scene"}</h3>
             <Button variant="ghost" onClick={() => onPanel(null)} data-testid="home-panel-close">
               Done
             </Button>
@@ -191,7 +227,7 @@ export default function HomeView({
         </section>
       )}
 
-      <nav className="flex flex-wrap justify-center gap-x-5 gap-y-1 text-sm" aria-label="More">
+      <nav className="mx-auto flex w-full max-w-3xl flex-wrap justify-center gap-x-5 gap-y-1 text-sm" aria-label="More">
         <button type="button" className={QUIET} onClick={() => onTab("library")}>
           {kids ? "Library" : "History and phrase bank"}
         </button>

@@ -214,7 +214,7 @@ function PacksView({
       )}
 
       {packs.length === 0 && names.length === 0 ? (
-        <p className="text-sm text-fg-3">None yet. Save one on the Go tab to reopen it later.</p>
+        <p className="text-sm text-fg-3">None yet. Save one from Home (Voice settings, notes and export) to reopen it later.</p>
       ) : (
         <div className="overflow-hidden rounded-lg border border-line" aria-label="Saved packs">
           {groups.map(
