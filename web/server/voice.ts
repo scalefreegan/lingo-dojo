@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { nativeOf } from "../../scripts/db/accounts.ts";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -1212,7 +1213,7 @@ export async function handleVoiceCast(req: IncomingMessage, res: ServerResponse,
   // The learner's own language, from the session's learner (the body's
   // only when the learner has none on file): an old tab that doesn't send
   // it still never draws a third language's voice.
-  const nativeLocale = localeFor(ctx.learner.nativeLanguage) ?? (typeof body?.nativeLocale === "string" && LOCALE_RE.test(body.nativeLocale) ? body.nativeLocale : "");
+  const nativeLocale = localeFor(nativeOf(ctx.learner, ctx.language)) ?? (typeof body?.nativeLocale === "string" && LOCALE_RE.test(body.nativeLocale) ? body.nativeLocale : "");
   const all: string[] = voiceSlots(mode, { drill: body?.drill === true });
   const slots = Array.isArray(body?.slots) ? all.filter((x) => (body.slots as unknown[]).includes(x)) : all;
   const ages: Record<string, VoiceAge> = {};

@@ -205,7 +205,7 @@ export function learnerProfile(learner: Learner | null, language: LanguageProfil
 
 export function languageInfo(p: LanguageProfile): LanguageInfo {
   return {
-    id: p.id, learner_id: p.learnerId, target_language: p.targetLanguage, target_variant: p.targetVariant,
+    id: p.id, learner_id: p.learnerId, target_language: p.targetLanguage, target_variant: p.targetVariant, native_language: p.nativeLanguage,
     locale: localeFor(p.targetLanguage, p.targetVariant) ?? "", level: p.level, goals: p.goals, notes: p.notes,
   };
 }
@@ -395,6 +395,7 @@ const LEARNER_KEYS: Record<"name" | "native_language", { col: "name" | "nativeLa
 const LANGUAGE_KEYS: Record<keyof LanguageRequest, { col: keyof LanguageProfilePatch; max: number }> = {
   target_language: { col: "targetLanguage", max: MAX_SHORT },
   target_variant: { col: "targetVariant", max: MAX_SHORT },
+  native_language: { col: "nativeLanguage", max: MAX_SHORT },
   level: { col: "level", max: MAX_SHORT },
   goals: { col: "goals", max: MAX_LONG },
   notes: { col: "notes", max: MAX_LONG },
@@ -458,7 +459,10 @@ export function learnerPatch(body: unknown, creating: boolean): { patch: Learner
       mode = value;
       continue;
     }
-    if (Object.hasOwn(LANGUAGE_KEYS, key)) {
+    // native_language is the learner's own (the default for a language
+    // added later); a new learner's first language takes it too
+    // (splitLearnerValues). A language's own is set on its route (ld-6uq).
+    if (Object.hasOwn(LANGUAGE_KEYS, key) && key !== "native_language") {
       if (!creating) throw new HttpError(400, `${key} belongs to a language: edit it with PATCH /api/learners/:id/languages/:languageId`);
       languageBody[key] = value;
       continue;
@@ -544,7 +548,10 @@ async function handleLanguages(req: IncomingMessage, res: ServerResponse, ctx: C
     }
     if (req.method === "POST") {
       const patch = languagePatch(await readJsonBody<unknown>(req));
-      const language = await createLanguageProfile(db, learner.id, { ...patch, level: patch.level || DEFAULT_LEVEL_BY_MODE[learner.mode] }).catch((e) =>
+      // Learned from the learner's native language unless the request names
+      // another (ld-6uq).
+      const values = { ...patch, nativeLanguage: patch.nativeLanguage || learner.nativeLanguage, level: patch.level || DEFAULT_LEVEL_BY_MODE[learner.mode] };
+      const language = await createLanguageProfile(db, learner.id, values).catch((e) =>
         languageWriteError(e, learner.name),
       );
       return sendJson(res, 200, { language: languageInfo(language) } satisfies LanguageReply);

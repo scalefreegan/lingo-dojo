@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { nativeOf } from "../../scripts/db/accounts.ts";
 import fs from "node:fs";
 import os from "node:os";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -206,7 +207,7 @@ const targetOf = (ctx: LearnerCtx): FillTarget => ({
   profile: profileOf(ctx),
   userId: ctx.user.id,
   targetLanguage: ctx.language.targetVariant || ctx.language.targetLanguage || "the target language",
-  nativeLanguage: ctx.learner.nativeLanguage || "English",
+  nativeLanguage: nativeOf(ctx.learner, ctx.language) || "English",
   locale: targetLocale(ctx),
 });
 

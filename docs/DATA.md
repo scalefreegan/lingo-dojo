@@ -239,8 +239,9 @@ auth_sessions   id (sha256 of the cookie token), user_id, learner_id (active;
                 composite key), created_at, expires_at, last_seen_at
 learners        id, user_id, name, mode (adult|kids), native_language,
                 created_at, archived_at; unique (id, user_id)
-language_profiles id, learner_id, target_language, target_variant, level,
-                goals, notes, created_at, last_used_at, archived_at;
+language_profiles id, learner_id, target_language, target_variant,
+                native_language (0028), level, goals, notes, created_at,
+                last_used_at, archived_at;
                 unique (id, learner_id); index (learner_id)
 user_settings   user_id (pk), model, voice jsonb (today's data/voice.json shape)
 agent_messages  id, user_id, seq (bigserial: order by it), role
@@ -250,7 +251,16 @@ agent_messages  id, user_id, seq (bigserial: order by it), role
 A learner and its active language profile hold between them exactly the
 profile keys `profile.yaml` has: the learner the person's (`learner_name`,
 `native_language`), the language the rest (`target_language`,
-`target_variant`, `level`, `goals`, `notes`). The `profile.yaml` files stay
+`target_variant`, `level`, `goals`, `notes`). Since migration 0028 (ld-6uq)
+a language has its own `native_language` too, the one it is learned from
+(Chinese from English, Arabic from German): it outranks the learner's in
+the profile (`profileFromLearner`; `nativeOf` in `scripts/db/accounts.ts`
+for the server's own reads, blank meaning the learner's), and the learner's
+stays as the default for a new language (a new learner's first language
+copies it; `POST /api/learners/:id/languages` takes it unless the body names
+`native_language`, the Add form's **Learned from**). 0028 filled every
+existing profile from its learner. The picker's "Speaks" line lists each
+distinct one (`speaks`, `web/src/learners.ts`). The `profile.yaml` files stay
 as seeds for a fresh install and for the offline `npm run export` CLI. As
 built, `assemble()`'s signature is unchanged: the server hands it the
 library with `profile` replaced by the learner and its language as profile
@@ -339,8 +349,10 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   (`LearnerInfo.languages`), and `/api/auth/me` the session's
   (`MeReply.language`). `PATCH /api/learners/:id` takes only `name` and
   `native_language` (and `avatar`, ld-9sp); a language key there is a 400 naming the language
-  route. `PUT /api/profile` ("Save as my defaults") writes the learner's keys
-  to the learner and the rest to the active language, in one transaction:
+  route (its `native_language` is the learner's default, not any language's).
+  `PUT /api/profile` ("Save as my defaults") writes the learner's keys
+  (`learner_name` only, since 0028) to the learner and the rest, `native_language`
+  included, to the active language, in one transaction:
   a language archived meanwhile throws inside it (409 `stale_learner`), so
   the learner's half rolls back too.
 - **The UI.** The top bar's account bubble (the learner's face and name,

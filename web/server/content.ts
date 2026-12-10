@@ -144,7 +144,9 @@ export function handleContent(req: IncomingMessage, res: ServerResponse, ctx: Ct
  *  updateLanguageProfile, never a rename of this profile and its packs. */
 const PICKER_COLUMNS: Record<PickerKey, { learner: keyof LearnerPatch } | { language: keyof LanguageProfilePatch }> = {
   learner_name: { learner: "name" },
-  native_language: { learner: "nativeLanguage" },
+  // The active language's own (ld-6uq): changing it for Chinese leaves
+  // Arabic, and the learner's default for a new language, as they were.
+  native_language: { language: "nativeLanguage" },
   target_language: { language: "targetLanguage" },
   target_variant: { language: "targetVariant" },
   level: { language: "level" },

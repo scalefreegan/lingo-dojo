@@ -443,6 +443,8 @@ export interface LanguageInfo {
   learner_id: string;
   target_language: string;
   target_variant: string;
+  /** The language this one is learned from (ld-6uq); blank: the learner's. */
+  native_language: string;
   /** The BCP-47 locale the language and variant name (scripts/voice.mjs
    *  localeFor, e.g. "es-MX"), "" when the language is unknown: the page
    *  shows its region's flag (web/shared/flags.ts). Set by the server only. */

@@ -1,4 +1,5 @@
 import os from "node:os";
+import { nativeOf } from "../../scripts/db/accounts.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
 import { clozeKey, gapped } from "../../scripts/cloze.mjs";
@@ -76,14 +77,14 @@ async function op<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export const targetLocale = (ctx: LearnerCtx) => localeFor(ctx.language.targetLanguage, ctx.language.targetVariant) ?? "";
-export const nativeLocale = (ctx: LearnerCtx) => localeFor(ctx.learner.nativeLanguage, "") ?? "";
+export const nativeLocale = (ctx: LearnerCtx) => localeFor(nativeOf(ctx.learner, ctx.language), "") ?? "";
 
 function languageOf(ctx: LearnerCtx): PracticeStatsReply["language"] {
   return {
     targetLanguage: ctx.language.targetLanguage,
     targetVariant: ctx.language.targetVariant,
     locale: localeFor(ctx.language.targetLanguage, ctx.language.targetVariant),
-    nativeLanguage: ctx.learner.nativeLanguage,
+    nativeLanguage: nativeOf(ctx.learner, ctx.language),
   };
 }
 
@@ -229,7 +230,7 @@ async function answer(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx
       check = await runGrader(res, {
         ...graderQuestion({ skill: a.skill, ...graded, drill: a.drill, spoken: a.spoken, gapped: gap, full }),
         answer: a.answer,
-        nativeLanguage: ctx.learner.nativeLanguage || "English",
+        nativeLanguage: nativeOf(ctx.learner, ctx.language) || "English",
         targetVariant: ctx.language.targetVariant || ctx.language.targetLanguage,
       });
     }
