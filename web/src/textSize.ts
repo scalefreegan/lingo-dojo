@@ -16,6 +16,10 @@ export const TEXT_SIZES = [
 
 export type TextSize = (typeof TEXT_SIZES)[number]["id"];
 
+/* The phrase hints have their own size (`hints-size`), starting at Normal:
+ * they sit in a side column or the talk dock, and at the dialogue's
+ * Largest they crowded it (user, 2026-12-10). Same steps, own choice. */
+
 /** A kept value as a size: anything this build doesn't know is Normal. */
 export function readTextSize(raw: string | null | undefined): TextSize {
   return TEXT_SIZES.find((s) => s.id === raw)?.id ?? "normal";

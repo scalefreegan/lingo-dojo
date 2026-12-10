@@ -163,7 +163,14 @@ that; `PhraseHints.tsx`), built in the browser from the turns' GLOSS entries
 by the pure `sessionHints` (`web/src/hints.ts`: a teaching part's glosses up
 to 8 words, elsewhere up to 3): no prompt change, no call, nothing stored.
 Veiled with the lines in a practice part. On/off is the kept choice
-`phrase-hints` (adults on by default, kids off).
+`phrase-hints` (adults on by default, kids off). The hints have their own
+size, `hints-size` (A− / A+, Normal by default, apart from the dialogue's
+`text-size`; `.ld-hint`, `--hints-scale`), and the wide screen's column folds
+to its heading, `hints-folded` (the dock row folds as before); ld-00y.
+The top bar's **Scene** (ld-00y): Home with this scene's setup open
+(Customize; the picker while none is picked; `App.openSceneSetup`, a
+`homeJump` bump so Home scrolls to it even when already open), in the slot
+Back to the scene takes while one is going.
 Reload and kept choices (ld-ch4, migration 0023, docs/VOICE.md §Reload,
 docs/DATA.md §Kept choices): a reload goes on with the Go tab's session,
 kept in the browser per language profile (`web/src/liveSession.ts`, one tab
@@ -179,7 +186,7 @@ never `localStorage` alone.
 Text size (ld-5qe, docs/VOICE.md §How a turn works, "Text size"; no
 migration): the kept choice `text-size` (Normal, Large, Larger, Largest;
 `web/src/textSize.ts`) scales a scene's target-language words, their
-readings, the learner's lines and the phrase hints through `--target-scale`
+readings and the learner's lines (the phrase hints have their own) through `--target-scale`
 on `<html>` (`ScriptProvider`) and `.ld-target`; the control
 `TextSizeControl` (Ruby.tsx) sits beside Readings on Go and in History.
 Progress and flags (ld-j09.1, docs/DATA.md §Progress and belts; no

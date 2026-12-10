@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Hint } from "../hints.ts";
-import { CharTerm } from "./Ruby";
+import { CharTerm, HintsSizeControl } from "./Ruby";
+import { useScript } from "../script/ruby.tsx";
+import { keepPref, readPref } from "../prefs";
 
 /* Phrase hints (ld-uvj, docs/VOICE.md §Phrase hints): the session's taught
  * phrases kept in view while the scene goes on, for a learner who has met
@@ -27,7 +29,7 @@ function HintList({ hints, locale, veiled, className }: { hints: Hint[]; locale:
     <ul ref={ref} className={`relative flex min-h-0 flex-col gap-1 overflow-y-auto ${veiled ? VEIL : ""} ${className}`} inert={veiled} data-veiled={veiled || undefined}>
       {hints.map((h) => (
         <li key={h.term} className="rounded-lg px-1.5 py-1 text-sm leading-snug">
-          <CharTerm text={h.term} locale={locale} reading={h.reading} className="ld-target font-medium text-fg" />
+          <CharTerm text={h.term} locale={locale} reading={h.reading} className="ld-hint font-medium text-fg" />
           <span className="block text-fg-3">{h.meaning}</span>
         </li>
       ))}
@@ -52,6 +54,16 @@ export function PhraseHints({
   dock?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // The wide screen's column folds to its heading (ld-00y), remembered per
+  // language (`hints-folded`): the hints stay on, out of the way, one press
+  // from back. The phone's dock row folds already (`open`).
+  const { languageId } = useScript();
+  const [folded, setFolded] = useState(() => (languageId ? readPref(languageId, "hints-folded") === "1" : false));
+  const fold = () => {
+    const next = !folded;
+    setFolded(next);
+    if (languageId) keepPref(languageId, "hints-folded", next ? "1" : "0");
+  };
   const show = veiled && (
     <button type="button" className="rounded-full border border-line bg-panel px-2 py-0.5 text-xs text-fg-2 hover:bg-raised hover:text-fg" onClick={onShow} data-testid={dock ? "hints-dock-show" : "hints-show"}>
       Show
@@ -78,6 +90,7 @@ export function PhraseHints({
             <span aria-hidden="true">{open ? "▾" : "▸"}</span>
           </button>
           {open && show}
+          {open && <HintsSizeControl className="ml-auto" />}
         </div>
         {open && (
           <div id="hints-dock-list">
@@ -89,15 +102,26 @@ export function PhraseHints({
   }
 
   return (
-    <section aria-label="Phrase hints" className="flex min-h-0 flex-col gap-1 rounded-2xl border border-line bg-panel/80 p-2" data-testid="hints-side">
+    <section aria-label="Phrase hints" className="flex min-h-0 flex-col gap-1 rounded-2xl border border-line bg-panel/80 p-2" data-testid="hints-side" data-folded={folded || undefined}>
       <div className="flex items-center justify-between gap-2 px-1">
         <h3 className="font-[family-name:var(--font-display)] text-sm text-fg-2">
-          <span aria-hidden="true">💡 </span>Phrases{hints.length > 0 ? ` (${hints.length})` : ""}
+          <button type="button" className="inline-flex min-h-7 items-center gap-1 rounded hover:text-fg" aria-expanded={!folded} aria-controls="hints-side-list" onClick={fold} data-testid="hints-fold">
+            <span aria-hidden="true">💡</span>
+            Phrases{hints.length > 0 ? ` (${hints.length})` : ""}
+            <span aria-hidden="true">{folded ? "▸" : "▾"}</span>
+          </button>
         </h3>
-        {show}
+        {!folded && (
+          <span className="flex items-center gap-1">
+            {show}
+            {hints.length > 0 && <HintsSizeControl />}
+          </span>
+        )}
       </div>
-      {hints.length ? (
-        <HintList hints={hints} locale={locale} veiled={veiled} className="xl:flex-1" />
+      {folded ? null : hints.length ? (
+        <div id="hints-side-list" className="flex min-h-0 flex-col xl:flex-1">
+          <HintList hints={hints} locale={locale} veiled={veiled} className="xl:flex-1" />
+        </div>
       ) : (
         <p className="px-1.5 py-1 text-sm text-fg-3">The phrases you learn in this scene collect here, to glance at while you talk.</p>
       )}

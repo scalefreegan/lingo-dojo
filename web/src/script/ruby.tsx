@@ -20,6 +20,9 @@ export interface ScriptState {
   /** How big the target language's words are drawn (src/textSize.ts). */
   textSize: TextSize;
   setTextSize: (size: TextSize) => void;
+  /** The phrase hints' own size, apart from the dialogue's. */
+  hintsSize: TextSize;
+  setHintsSize: (size: TextSize) => void;
   /** Kids mode: the character card is sized and worded for a child. */
   kids: boolean;
   /** Open the character card for `ch`, read for `locale`; `from` is the
@@ -48,7 +51,7 @@ export interface CharContext {
   grownUp?: boolean;
 }
 
-const NONE: ScriptState = { stored: null, setMode: () => undefined, textSize: "normal", setTextSize: () => undefined, kids: false, openChar: () => undefined, languageId: null };
+const NONE: ScriptState = { stored: null, setMode: () => undefined, textSize: "normal", setTextSize: () => undefined, hintsSize: "normal", setHintsSize: () => undefined, kids: false, openChar: () => undefined, languageId: null };
 export const ScriptContext = createContext<ScriptState>(NONE);
 export const useScript = () => useContext(ScriptContext);
 

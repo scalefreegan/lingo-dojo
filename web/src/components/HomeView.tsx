@@ -24,6 +24,9 @@ import type { HomePanel, SceneStatus, Tab } from "./shared";
  * drill the Practice tab will open on: the same read that tab opens with,
  * which never starts a generation call.
  * A kids learner gets no numbers (and the route is not theirs). */
+// The last Scene-link press Home has taken up (see `jump`).
+let jumpSeen = 0;
+
 export default function HomeView({
   learner,
   language,
@@ -40,6 +43,7 @@ export default function HomeView({
   onTab,
   panel,
   onPanel,
+  jump = 0,
   children,
 }: {
   learner: LearnerInfo;
@@ -67,6 +71,9 @@ export default function HomeView({
   /** The open panel; App renders it as `children`. */
   panel: HomePanel;
   onPanel: (p: HomePanel) => void;
+  /** Bumped by the bar's Scene link: bring the panel into view even when
+   *  it was open already or Home is just mounting. */
+  jump?: number;
   children?: ReactNode;
 }) {
   const kids = learner.mode === "kids";
@@ -79,7 +86,11 @@ export default function HomeView({
   // lands in it. PR #111 review.
   const shownPanel = useRef(panel);
   useEffect(() => {
-    if (panel === shownPanel.current) return;
+    // A Scene-link press not yet taken up (module-level: it outlives a
+    // remount, which is exactly when it arrives from another tab).
+    const jumped = jump > jumpSeen;
+    jumpSeen = jump;
+    if (panel === shownPanel.current && !(jumped && panel)) return;
     const was = shownPanel.current;
     shownPanel.current = panel;
     if (panel) {
@@ -89,7 +100,7 @@ export default function HomeView({
       // Done: back to the press that opened it (gone while a scene is going).
       document.querySelector<HTMLElement>(`[data-testid=${was === "scene" ? "home-pick" : "home-adjust"}]`)?.focus();
     }
-  }, [panel]);
+  }, [panel, jump]);
   const toggle = (p: Exclude<HomePanel, null>) => onPanel(panel === p ? null : p);
   const live = status === "live";
   const where = [language.target_language, language.target_variant, language.level].filter(Boolean).join(" · ");

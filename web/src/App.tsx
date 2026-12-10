@@ -312,6 +312,15 @@ export default function App({
     if (pack.quick_scenario.trim()) return "Quick scenario";
     return content.scenarios.find((s) => s.id === pack.scenario)?.title ?? "";
   }, [content, pack]);
+  // The bar's Scene link (ld-00y): Home with this scene's setup open, or the
+  // picker while none is picked. Each press is a jump (`homeJump`), so Home
+  // brings the panel into view even when it was already open or Home is
+  // mounting, which a plain panel change wouldn't (HomeView).
+  const [homeJump, setHomeJump] = useState(0);
+  const openSceneSetup = useCallback(() => {
+    openHome(scenarioTitle ? "customize" : "scene");
+    setHomeJump((n) => n + 1);
+  }, [openHome, scenarioTitle]);
   // A random scene's pool as the Scene tab counts it (null when the draft
   // isn't random): the summary bar shows its size, and an empty one blocks
   // Start with the card's message.
@@ -587,6 +596,8 @@ export default function App({
         packLevel={draft && draft.sourceId != null && draft.overrides.level ? draft.overrides.level : null}
         onAgent={user.isAdmin ? () => setAgentOpen(true) : undefined}
         sceneLive={sceneStatus === "live"}
+        onSceneSetup={openSceneSetup}
+        sceneSetupOpen={tab === "home" && homePanel !== null}
         onVoiceSettings={openVoiceSettings}
       />
       {switchError && (
@@ -607,7 +618,7 @@ export default function App({
             {tab === "home" && (
               <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
                 warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
-                onStart={startScene} onTab={setTab} panel={homePanel} onPanel={setHomePanel}>
+                onStart={startScene} onTab={setTab} panel={homePanel} onPanel={setHomePanel} jump={homeJump}>
                 {/* Home's panels (ld-8fh): what were the Scene and Customize
                     tabs, opened under the cards one at a time. */}
                 {homePanel === "scene" && (

@@ -117,6 +117,25 @@ export function TextSizeControl({ className = "" }: { className?: string }) {
   );
 }
 
+/** Smaller / bigger for the phrase hints alone (`hints-size`): two steps
+ *  fit their narrow column and the dock, where four "A"s wouldn't. */
+export function HintsSizeControl({ className = "" }: { className?: string }) {
+  const { hintsSize, setHintsSize } = useScript();
+  const at = TEXT_SIZES.findIndex((s) => s.id === hintsSize);
+  const step = (d: number) => setHintsSize(TEXT_SIZES[Math.min(TEXT_SIZES.length - 1, Math.max(0, at + d))].id);
+  const btn = "grid size-7 place-items-center rounded-full border border-line text-fg-2 leading-none hover:bg-raised disabled:opacity-40 disabled:hover:bg-transparent";
+  return (
+    <span role="group" aria-label={`Phrase size: ${TEXT_SIZES[at]?.label ?? "Normal"}`} className={`flex items-center gap-1 ${className}`} data-testid="hints-size">
+      <button type="button" className={btn} aria-label="Smaller phrases" title="Smaller phrases" disabled={at <= 0} onClick={() => step(-1)} data-testid="hints-size-down">
+        <span aria-hidden="true" className="text-[11px]">A−</span>
+      </button>
+      <button type="button" className={btn} aria-label="Bigger phrases" title="Bigger phrases" disabled={at >= TEXT_SIZES.length - 1} onClick={() => step(1)} data-testid="hints-size-up">
+        <span aria-hidden="true" className="text-[14px]">A+</span>
+      </button>
+    </span>
+  );
+}
+
 /** `text` (a gloss's term, a bank phrase) with every Chinese character a
  *  button that opens the character card, readings over them as chosen.
  *  These are the character taps: a transcript line's own taps stay on its

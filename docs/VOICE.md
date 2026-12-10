@@ -273,7 +273,12 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   transcript's words stay the place to tap for a definition or a star (a
   Chinese character still opens its card, as anywhere). In a practice part with the
   veil on, the list is blurred and inert with the lines, and either
-  **Show** lifts both. **Phrase hints: on/off** above the transcript is the
+  **Show** lifts both. The hints have their own size (A− / A+, the kept
+  choice `hints-size`, Normal by default), apart from the dialogue's Size:
+  at the dialogue's Largest they crowded the column. On a wide screen the
+  column folds to its "💡 Phrases ▸" heading (`hints-folded`, remembered per
+  language; the column then shrinks to it); the dock's row folds as it did.
+  **Phrase hints: on/off** above the transcript is the
   learner's choice per language (`phrase-hints`, docs/DATA.md §Kept
   choices): on for an adult until turned off, off for a kids learner until
   turned on (the same button; there is no grown-up gate).
@@ -393,8 +398,8 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   remembered per language profile (`text-size`, docs/DATA.md §Kept
   choices), on the Go tab once a session has started and on a History
   transcript. It scales only the target language's words, the readings over
-  them with them (their `<rt>` is in em), the learner's own lines and the
-  phrase hints: one CSS variable `--target-scale` on `<html>`, set by
+  them with them (their `<rt>` is in em), the learner's own lines and (until ld-00y) the
+  phrase hints, which now have their own size: one CSS variable `--target-scale` on `<html>`, set by
   `ScriptProvider`, read by `.ld-target`. The English around them, the
   speaker labels and the controls keep their size; a learner's own line has
   no language marks, so only its runs in a non-Latin script scale

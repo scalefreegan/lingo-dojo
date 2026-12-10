@@ -283,6 +283,10 @@ h3 {
   .ld-target {
     font-size: calc(1em * var(--target-scale, 1));
   }
+  /* The phrase hints' own size (`hints-size`), apart from the dialogue's. */
+  .ld-hint {
+    font-size: calc(1em * var(--hints-scale, 1));
+  }
   ruby.ld-ruby {
     ruby-position: over;
     ruby-align: center;
