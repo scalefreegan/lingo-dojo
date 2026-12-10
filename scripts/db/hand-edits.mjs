@@ -460,21 +460,31 @@ function nativeEdits(generated) {
 }
 
 // 0029_cloze_translation_lang (ld-rzu): every gap sentence's translation
-// already there was written while its language had one native language
-// (0028 filled it from the learner, and nothing could differ before), so
-// each is marked with that language's native language now: the language's
-// own, else its learner's.
+// already there is marked with the language it was written in, as well as
+// the rows can tell:
+//  1. Every translated row: its language's native language now (the
+//     profile's own, else its learner's), else "English", the language the
+//     app asks in when none is set (web/server/cloze.ts `|| "English"`), so
+//     a learner who never set one keeps their translations.
+//  2. Then a session line's (origin 'example'): the native language its
+//     session recorded (conversations.native_language, the effective one
+//     then, a pack's override included), where it recorded one. A
+//     generated row has no such record; 1 is the best there is.
 const MARK_0029 = "-- 0029 backfill:";
-const BACKFILL_0029 = `${MARK_0029} each translation is in its language's
--- native language.
-UPDATE "cloze_items" AS c SET "translation_lang" = coalesce(nullif(btrim(p."native_language"), ''), l."native_language")
+const BACKFILL_0029 = `${MARK_0029} each translation is marked with the language
+-- it is in: its language's native language now, else English ...
+UPDATE "cloze_items" AS c SET "translation_lang" = coalesce(nullif(btrim(p."native_language"), ''), nullif(btrim(l."native_language"), ''), 'English')
 FROM "language_profiles" AS p JOIN "learners" AS l ON l."id" = p."learner_id"
 WHERE p."id" = c."language_profile_id" AND c."translation" IS NOT NULL;`;
+const BACKFILL_0029_EXAMPLES = `-- 0029 backfill, session lines: the native language their session recorded.
+UPDATE "cloze_items" AS c SET "translation_lang" = btrim(v."native_language")
+FROM "phrase_examples" AS e JOIN "turns" AS t ON t."id" = e."turn_id" JOIN "conversations" AS v ON v."id" = t."conversation_id"
+WHERE e."id" = c."example_id" AND c."origin" = 'example' AND c."translation" IS NOT NULL AND btrim(v."native_language") <> '';`;
 
 function clozeLangEdits(generated) {
   if (generated.includes(MARK_0029)) return generated; // already applied
   const stmts = generated.split(BREAK).map((s) => s.trim()).filter(Boolean);
-  return joinStatements([...stmts, BACKFILL_0029]);
+  return joinStatements([...stmts, BACKFILL_0029, BACKFILL_0029_EXAMPLES]);
 }
 
 /* ---------------------------------- all ------------------------------------ */
