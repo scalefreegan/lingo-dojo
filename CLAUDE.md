@@ -291,6 +291,15 @@ a →, to say they can be chosen. The account bubble's menu is the app's
 only menu: the pages, the library tools (New pack, Reload content, the
 content agent for an admin, no edge tab), Appearance; the bar has no ⋯ or
 light/dark button.
+Native language per language (ld-6uq, migration 0028, docs/DATA.md
+§Language profiles): `language_profiles.native_language` is the language
+that one is learned from (Chinese from English, Arabic from German), 0028
+filled from the learner's. It outranks the learner's in the profile
+(`profileFromLearner`) and in every server read (`nativeOf` in
+`scripts/db/accounts.ts`; blank is the learner's); the learner's own is the
+default a new language starts from (Add a language's **Learned from**).
+`PUT /api/profile`'s `native_language` writes the active language only.
+The picker's "Speaks" lists every one (`speaks`, `web/src/learners.ts`).
 Pace (ld-9gz, docs/VOICE.md §Pace; no migration): the dojo master wraps
 what it says slowly in `<slow>…</slow>` (outside `<t>`), the only thing that
 slows a voice; a slow piece is a segment with `slow: true`, kept by the

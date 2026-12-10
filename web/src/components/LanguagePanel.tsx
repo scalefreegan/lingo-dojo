@@ -145,6 +145,7 @@ export function LanguagePanel({
                 levels={levels}
                 defaultLevel={defaultLevel}
                 taken={learner.languages.map((l) => l.target_language)}
+                native={learner.native_language}
                 onCancel={() => setAdding(false)}
                 onAdded={(l) => {
                   close();
@@ -290,6 +291,7 @@ function AddLanguage({
   levels,
   defaultLevel,
   taken,
+  native,
   onCancel,
   onAdded,
 }: {
@@ -301,10 +303,17 @@ function AddLanguage({
    *  language; a variant is a setting inside it). Typed in, the server
    *  refuses one with a 409 that says so. */
   taken: string[];
+  /** The learner's native language: the "Learned from" a new one starts at. */
+  native: string;
   onCancel: () => void;
   onAdded: (l: LanguageInfo) => void;
 }) {
   const [value, setValue] = useState({ target_language: "", target_variant: "", level: defaultLevel || (levels[0] ?? "") });
+  // Each language has its own native language (ld-6uq): Arabic may be
+  // learned from German while Chinese is learned from English.
+  const [from, setFrom] = useState(native || "English");
+  // The learner's own stays offered even when the library doesn't list it.
+  const fromOptions = [...new Set([native, from, ...languages.map((l) => l.name)])].filter(Boolean);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const offered = languages.filter((l) => !taken.some((t) => t.trim().toLowerCase() === l.name.toLowerCase()));
@@ -314,7 +323,7 @@ function AddLanguage({
     setBusy(true);
     setError(null);
     try {
-      const { language } = await createLanguage(learnerId, value);
+      const { language } = await createLanguage(learnerId, { ...value, native_language: from });
       onAdded(language);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -326,6 +335,18 @@ function AddLanguage({
     <form className="flex flex-col gap-2.5 rounded-md border border-line p-3" onSubmit={(e) => void submit(e)} data-testid="add-language-form">
       <h3 className="text-sm font-medium text-fg">Add a language</h3>
       <LanguageFields languages={offered} levels={levels} value={value} onChange={setValue} />
+      <label className="flex flex-col gap-1 text-sm text-fg-2 sm:text-xs">
+        Learned from
+        {languages.length > 0 ? (
+          <select className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} data-testid="language-native">
+            {fromOptions.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        ) : (
+          <input className={inputClass} maxLength={80} value={from} onChange={(e) => setFrom(e.target.value)} data-testid="language-native" />
+        )}
+      </label>
       {error && <p className="text-sm text-err sm:text-xs">{error}</p>}
       <div className="flex items-center gap-2">
         <Button type="submit" variant="primary" disabled={busy || !value.target_language}>

@@ -443,6 +443,22 @@ function revisitEdits(generated) {
   return joinStatements([...stmts.map((s) => setNull(s, s.includes("conversations_previous_fk") ? REVISIT_SET_NULL : {})), BACKFILL_0008]);
 }
 
+// 0028_native_per_language (ld-6uq: each language a learner practises has
+// its own native language): the new column is filled from the learner's
+// own native_language for every profile already there (archived too), so
+// nothing anyone sees or the dojo master is told changes.
+const MARK_0028 = "-- 0028 backfill:";
+const BACKFILL_0028 = `${MARK_0028} each existing language is learned from its
+-- learner's native language.
+UPDATE "language_profiles" AS p SET "native_language" = l."native_language"
+FROM "learners" AS l WHERE l."id" = p."learner_id";`;
+
+function nativeEdits(generated) {
+  if (generated.includes(MARK_0028)) return generated; // already applied
+  const stmts = generated.split(BREAK).map((s) => s.trim()).filter(Boolean);
+  return joinStatements([...stmts, BACKFILL_0028]);
+}
+
 /* ---------------------------------- all ------------------------------------ */
 
 const EDITS = {
@@ -453,6 +469,7 @@ const EDITS = {
   "0006_cloze": clozeEdits,
   "0008_revisit": revisitEdits,
   "0025_stickers": (generated) => setNull(generated, STICKER_SET_NULL),
+  "0028_native_per_language": nativeEdits,
 };
 
 /** The migration `tag` as committed, from drizzle-kit's output for it. */

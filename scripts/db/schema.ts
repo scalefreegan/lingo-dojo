@@ -142,6 +142,11 @@ export const languageProfiles = pgTable(
       .references(() => learners.id, { onDelete: "cascade" }),
     targetLanguage: text("target_language").notNull().default(""),
     targetVariant: text("target_variant").notNull().default(""),
+    /** The language this one is learned from (ld-6uq, migration 0028): a
+     *  learner may learn Chinese from English and Arabic from German. Blank:
+     *  the learner's own native_language, which stays as the default for a
+     *  new language; 0028 copied it onto every profile there. */
+    nativeLanguage: text("native_language").notNull().default(""),
     level: text("level").notNull().default(""),
     goals: text("goals").notNull().default(""),
     notes: text("notes").notNull().default(""),

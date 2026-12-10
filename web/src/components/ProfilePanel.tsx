@@ -10,8 +10,9 @@ import { Button, inputClass } from "./ui";
  * pickers, collapsed until opened (open at once when this pack overrides
  * something). Picking the profile's own value clears the override (see
  * draft.ts), so a saved pack carries only what differs from the active
- * learner's profile. "Save as my defaults" writes the name and native
- * language to the learner and the variant and level to the active language
+ * learner's profile. "Save as my defaults" writes the name to the
+ * learner and the native language, variant and level to the active language
+ * (each language has its own native language since ld-6uq)
  * (the languages section above picks which). The target language is the
  * language profile's identity (its packs and History are in it), so picking
  * another one here is this pack's override only; to make it the default the
@@ -79,13 +80,14 @@ export function ProfilePanel({
   }
 
   /** Add the pack's language as a new profile of the learner, at the shown
-   *  variant and level, and switch to it. */
+   *  variant, level and native language, and switch to it. */
   async function addTarget() {
     setAdding(true);
     setSaveMessage(null);
     try {
       const { language: made } = await createLanguage(learner.id, {
         target_language: session.target_language, target_variant: session.target_variant, level: session.level,
+        native_language: session.native_language,
       });
       switchTo(made.id);
     } catch (e) {

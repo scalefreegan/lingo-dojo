@@ -26,7 +26,7 @@ export type Session = typeof authSessions.$inferSelect;
 /** A learner's values on insert: the owner comes from the scope. */
 export type NewLearner = Omit<typeof learners.$inferInsert, "userId" | "id" | "createdAt" | "archivedAt">;
 /** A language profile's values on insert (the learner comes from the scope). */
-export type NewLanguageProfile = Partial<Pick<LanguageProfile, "targetLanguage" | "targetVariant" | "level" | "goals" | "notes">>;
+export type NewLanguageProfile = Partial<Pick<LanguageProfile, "targetLanguage" | "targetVariant" | "nativeLanguage" | "level" | "goals" | "notes">>;
 /** A new learner with its first language: both rows' values in one object. */
 export type NewLearnerWithLanguage = NewLearner & NewLanguageProfile;
 /** A learner with the language profile it was made with. */
@@ -47,6 +47,9 @@ export function splitLearnerValues(values: NewLearnerWithLanguage): { learner: N
     if (values[k] !== undefined) language[k] = values[k];
     delete learner[k];
   }
+  // The native language is both: the learner's default for languages added
+  // later, and the one this first language is learned from (ld-6uq).
+  if (values.nativeLanguage !== undefined) language.nativeLanguage = values.nativeLanguage;
   return { learner: learner as NewLearner, language };
 }
 export type AgentRole = "user" | "assistant" | "commit";
@@ -387,11 +390,27 @@ export async function languageProfileOwner(
   ref: { id: string; learnerId: string },
 ): Promise<{ userId: string; nativeLanguage: string; mode: Learner["mode"]; targetLanguage: string; targetVariant: string } | undefined> {
   const [row] = await db
-    .select({ userId: learners.userId, nativeLanguage: learners.nativeLanguage, mode: learners.mode, targetLanguage: languageProfiles.targetLanguage, targetVariant: languageProfiles.targetVariant })
+    .select({
+      userId: learners.userId,
+      learnerNative: learners.nativeLanguage,
+      profileNative: languageProfiles.nativeLanguage,
+      mode: learners.mode,
+      targetLanguage: languageProfiles.targetLanguage,
+      targetVariant: languageProfiles.targetVariant,
+    })
     .from(languageProfiles)
     .innerJoin(learners, eq(learners.id, languageProfiles.learnerId))
     .where(forLearner(db, ref.learnerId).where(languageProfiles, eq(languageProfiles.id, ref.id)));
-  return row;
+  if (!row) return undefined;
+  const { learnerNative, profileNative, ...rest } = row;
+  // This language's own native language, else the learner's (ld-6uq).
+  return { ...rest, nativeLanguage: nativeOf({ nativeLanguage: learnerNative }, { nativeLanguage: profileNative }) };
+}
+
+/** The language a language profile is learned from: its own (ld-6uq),
+ *  else its learner's (a profile left blank). The one rule for it. */
+export function nativeOf(learner: { nativeLanguage: string } | null | undefined, language: { nativeLanguage: string } | null | undefined): string {
+  return language?.nativeLanguage.trim() ? language.nativeLanguage : (learner?.nativeLanguage ?? "");
 }
 
 /** Two target languages are the same language when they match ignoring

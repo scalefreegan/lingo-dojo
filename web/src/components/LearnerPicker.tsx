@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { speaks } from "../learners";
 import { flagFor } from "../../shared/flags";
 import { ApiError, archiveLearner, createLearner, getContent, updateLearner } from "../api";
 import { AVATARS, AVATAR_GROUPS, isAvatarId } from "../../shared/avatars";
@@ -125,10 +126,10 @@ export default function LearnerPicker({
                         {l.mode === "kids" && <Badge tone="accent">Kids</Badge>}
                         {me.learner?.id === l.id && <Badge>Now</Badge>}
                       </span>
-                      {/* The native language once, under the name (it is the
-                          same for every language a learner practises), not
-                          "English →" on each line (ld-7tm). */}
-                      {l.native_language && <span className="text-xs text-fg-3">Speaks {l.native_language}</span>}
+                      {/* What the learner speaks, once, under the name: every
+                          language their languages are learned from (ld-6uq),
+                          not "English →" on each stamp (ld-7tm). */}
+                      {speaks(l) && <span className="text-xs text-fg-3">Speaks {speaks(l)}</span>}
                     </span>
                     <span aria-hidden="true" className="pl-2 text-xl text-fg-3 transition-transform duration-100 group-hover:translate-x-0.5 group-hover:text-accent group-focus-visible:text-accent motion-reduce:group-hover:translate-x-0">
                       →

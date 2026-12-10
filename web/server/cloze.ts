@@ -1,4 +1,5 @@
 import os from "node:os";
+import { nativeOf } from "../../scripts/db/accounts.ts";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
 import { CLOZE_BATCH, CLOZE_DAILY_CALLS, clozeKey, clozePrompt, clozeWritable, parseClozeReply } from "../../scripts/cloze.mjs";
 import { clozeCallDone, clozeCallStarted, clozeCallsSince, clozeStates, storeGenerated } from "../../scripts/db/cloze.ts";
@@ -127,7 +128,7 @@ export async function fillCloze(ctx: LearnerCtx, wanted: CandidatePhrase[]): Pro
     locale: targetLocale(ctx),
     level: ctx.language.level,
     targetVariant: ctx.language.targetVariant || ctx.language.targetLanguage || "the target language",
-    nativeLanguage: ctx.learner.nativeLanguage || "English",
+    nativeLanguage: nativeOf(ctx.learner, ctx.language) || "English",
   };
   const run = (async () => {
     for (let i = 0; i < list.length; i += CLOZE_BATCH) {

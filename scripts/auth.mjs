@@ -327,5 +327,9 @@ export function profileFromLearner(learner, language) {
   };
   take(learner, LEARNER_COLUMNS);
   take(language, LANGUAGE_COLUMNS);
+  // The language's own native language wins over the learner's default
+  // (ld-6uq: one learner may learn Chinese from English, Arabic from German).
+  const own = language?.nativeLanguage;
+  if (typeof own === "string" && own.trim()) out.native_language = own;
   return out;
 }
