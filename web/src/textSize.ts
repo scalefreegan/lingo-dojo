@@ -1,5 +1,6 @@
 /* How big the target language's words are drawn in a scene (the dojo
- * master's and characters' lines, the learner's own, the phrase hints):
+ * master's and characters' lines, the learner's own; the phrase hints have
+ * their own, below):
  * one kept choice per language profile (`text-size`, docs/DATA.md §Kept
  * choices), because the need is the language's: Mandarin characters at the
  * page's 14px hide their strokes, Spanish at that size reads fine. Only the

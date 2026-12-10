@@ -121,15 +121,22 @@ export function TextSizeControl({ className = "" }: { className?: string }) {
  *  fit their narrow column and the dock, where four "A"s wouldn't. */
 export function HintsSizeControl({ className = "" }: { className?: string }) {
   const { hintsSize, setHintsSize } = useScript();
-  const at = TEXT_SIZES.findIndex((s) => s.id === hintsSize);
-  const step = (d: number) => setHintsSize(TEXT_SIZES[Math.min(TEXT_SIZES.length - 1, Math.max(0, at + d))].id);
-  const btn = "grid size-7 place-items-center rounded-full border border-line text-fg-2 leading-none hover:bg-raised disabled:opacity-40 disabled:hover:bg-transparent";
+  const at = Math.max(0, TEXT_SIZES.findIndex((s) => s.id === hintsSize));
+  const now = TEXT_SIZES[at].label;
+  // aria-disabled, not disabled: a focused button that turns disabled
+  // drops focus to <body>, where Go's Space is the talk key (PR #113
+  // review). The size is in each label, so a press is heard.
+  const btn = "grid size-7 place-items-center rounded-full border border-line text-fg-2 leading-none hover:bg-raised aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
+  const step = (d: number) => {
+    const next = at + d;
+    if (next >= 0 && next < TEXT_SIZES.length) setHintsSize(TEXT_SIZES[next].id);
+  };
   return (
-    <span role="group" aria-label={`Phrase size: ${TEXT_SIZES[at]?.label ?? "Normal"}`} className={`flex items-center gap-1 ${className}`} data-testid="hints-size">
-      <button type="button" className={btn} aria-label="Smaller phrases" title="Smaller phrases" disabled={at <= 0} onClick={() => step(-1)} data-testid="hints-size-down">
+    <span role="group" aria-label="Phrase size" className={`flex items-center gap-1 ${className}`} data-testid="hints-size">
+      <button type="button" className={btn} aria-label={`Smaller phrases (now ${now})`} title="Smaller phrases" aria-disabled={at <= 0 || undefined} onClick={() => step(-1)} data-testid="hints-size-down">
         <span aria-hidden="true" className="text-[11px]">A−</span>
       </button>
-      <button type="button" className={btn} aria-label="Bigger phrases" title="Bigger phrases" disabled={at >= TEXT_SIZES.length - 1} onClick={() => step(1)} data-testid="hints-size-up">
+      <button type="button" className={btn} aria-label={`Bigger phrases (now ${now})`} title="Bigger phrases" aria-disabled={at >= TEXT_SIZES.length - 1 || undefined} onClick={() => step(1)} data-testid="hints-size-up">
         <span aria-hidden="true" className="text-[14px]">A+</span>
       </button>
     </span>

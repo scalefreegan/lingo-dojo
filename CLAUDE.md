@@ -168,8 +168,9 @@ size, `hints-size` (A− / A+, Normal by default, apart from the dialogue's
 `text-size`; `.ld-hint`, `--hints-scale`), and the wide screen's column folds
 to its heading, `hints-folded` (the dock row folds as before); ld-00y.
 The top bar's **Scene** (ld-00y): Home with this scene's setup open
-(Customize; the picker while none is picked; `App.openSceneSetup`, a
-`homeJump` bump so Home scrolls to it even when already open), in the slot
+(Customize; the picker while none is picked; `App.openSceneSetup` through
+`openHome`, whose `panelFocus` has Home scroll to and focus the panel even
+when already open, as New pack and a loaded pack do), in the slot
 Back to the scene takes while one is going.
 Reload and kept choices (ld-ch4, migration 0023, docs/VOICE.md §Reload,
 docs/DATA.md §Kept choices): a reload goes on with the Go tab's session,
