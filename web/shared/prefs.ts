@@ -22,6 +22,7 @@ export const PREFS = {
   "phrase-hints": { base: "lingo-dojo.phrase-hints.v1", rule: "latest", max: 64 },
   coaching: { base: "lingo-dojo.coaching.v1", rule: "latest", max: 64 },
   "text-size": { base: "lingo-dojo.text-size.v1", rule: "latest", max: 64 },
+  "scene-speed": { base: "lingo-dojo.scene-speed.v1", rule: "latest", max: 64 },
   "hints-folded": { base: "lingo-dojo.hints-folded.v1", rule: "latest", max: 64 },
   "hints-size": { base: "lingo-dojo.hints-size.v1", rule: "latest", max: 64 },
 } as const satisfies Record<string, { base: string; rule: "latest" | "fallback"; max: number }>;

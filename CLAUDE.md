@@ -190,6 +190,11 @@ migration): the kept choice `text-size` (Normal, Large, Larger, Largest;
 readings and the learner's lines (the phrase hints have their own) through `--target-scale`
 on `<html>` (`ScriptProvider`) and `.ld-target`; the control
 `TextSizeControl` (Ruby.tsx) sits beside Readings on Go and in History.
+Playback speed (ld-j5q, docs/VOICE.md "Playback speed"; no migration): the
+kept choice `scene-speed` (0.75× to 1.3×, `web/src/sceneSpeed.ts`) is each
+scene clip's browser playback rate, pitch kept, times a slow piece's own
+(`clipRate`); the Speed buttons sit beside Size on Go. The phrase hints'
+column folds to a slim right-hand rail (`hints-folded`).
 Progress and flags (ld-j09.1, docs/DATA.md §Progress and belts; no
 migration): the menu's **Progress** (adults only: no menu entry for a kids learner, and the route answers
 one 403; `ProgressView.tsx`; `GET /api/progress?tz=`, `learner: true`, a bad `tz` 400)

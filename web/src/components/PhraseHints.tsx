@@ -101,24 +101,43 @@ export function PhraseHints({
     );
   }
 
+  // Folded, the column is a slim rail on the right edge (the timeline's
+  // twin on the left): the light bulb and the count, one press to open it.
+  if (folded) {
+    return (
+      <section aria-label="Phrase hints" className="flex flex-col items-center gap-1 pt-1" data-testid="hints-side" data-folded>
+        <button
+          type="button"
+          className="flex flex-col items-center gap-0.5 rounded-md px-1 py-1 text-fg-3 hover:bg-raised hover:text-fg"
+          aria-expanded={false}
+          aria-label={`Show the phrases${hints.length ? ` (${hints.length})` : ""}`}
+          title="Show the phrases"
+          onClick={fold}
+          data-testid="hints-fold"
+        >
+          <span aria-hidden="true">💡</span>
+          {hints.length > 0 && <span className="text-xs tabular-nums">{hints.length}</span>}
+          <span aria-hidden="true" className="text-xs">◂</span>
+        </button>
+      </section>
+    );
+  }
   return (
-    <section aria-label="Phrase hints" className="flex min-h-0 flex-col gap-1 rounded-2xl border border-line bg-panel/80 p-2" data-testid="hints-side" data-folded={folded || undefined}>
+    <section aria-label="Phrase hints" className="flex min-h-0 flex-col gap-1 rounded-2xl border border-line bg-panel/80 p-2" data-testid="hints-side">
       <div className="flex items-center justify-between gap-2 px-1">
         <h3 className="font-[family-name:var(--font-display)] text-sm text-fg-2">
-          <button type="button" className="inline-flex min-h-7 items-center gap-1 rounded hover:text-fg" aria-expanded={!folded} aria-controls="hints-side-list" onClick={fold} data-testid="hints-fold">
+          <button type="button" className="inline-flex min-h-7 items-center gap-1 rounded hover:text-fg" aria-expanded aria-controls="hints-side-list" title="Tuck the phrases away to the right" onClick={fold} data-testid="hints-fold">
             <span aria-hidden="true">💡</span>
             Phrases{hints.length > 0 ? ` (${hints.length})` : ""}
-            <span aria-hidden="true">{folded ? "▸" : "▾"}</span>
+            <span aria-hidden="true">▸</span>
           </button>
         </h3>
-        {!folded && (
-          <span className="flex items-center gap-1">
-            {show}
-            {hints.length > 0 && <HintsSizeControl />}
-          </span>
-        )}
+        <span className="flex items-center gap-1">
+          {show}
+          {hints.length > 0 && <HintsSizeControl />}
+        </span>
       </div>
-      {folded ? null : hints.length ? (
+      {hints.length ? (
         <div id="hints-side-list" className="flex min-h-0 flex-col xl:flex-1">
           <HintList hints={hints} locale={locale} veiled={veiled} className="xl:flex-1" />
         </div>

@@ -4522,8 +4522,9 @@ enough: it is per origin (a changed port is a new one), and iOS may clear it.
 - **Which:** `PREFS` in `web/shared/prefs.ts`, each with a rule and a size
   limit: the draft, the reading aid, the Scene filter and folders, Practice's
   choices and speed, the recall veil, phrase hints, the picture game's level,
-  the coaching dial, the scene's text size (`text-size`), and the phrase
-  hints' own size and fold (`hints-size`, `hints-folded`). A value is the browser's own string; the page checks it as
+  the coaching dial, the scene's text size (`text-size`) and playback speed
+  (`scene-speed`), and the phrase hints' own size and fold (`hints-size`,
+  `hints-folded`). A value is the browser's own string; the page checks it as
   it reads it, the server only its key and size.
 - **Coming together.** `GET /api/auth/me` carries the active language's, so
   a page has them before it shows anything (`hydratePrefs`,

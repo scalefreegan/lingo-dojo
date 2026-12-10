@@ -280,8 +280,9 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   **Show** lifts both. The hints have their own size (A− / A+, the kept
   choice `hints-size`, Normal by default), apart from the dialogue's Size:
   at the dialogue's Largest they crowded the column. On a wide screen the
-  column folds to its "💡 Phrases ▸" heading (`hints-folded`, remembered per
-  language; the column then shrinks to it); the dock's row folds as it did.
+  column tucks away to the right (its heading's ▸) into a slim rail like the
+  timeline's on the left: 💡, the count and ◂ to open it again
+  (`hints-folded`, remembered per language); the dock's row folds as it did.
   **Phrase hints: on/off** above the transcript is the
   learner's choice per language (`phrase-hints`, docs/DATA.md §Kept
   choices): on for an adult until turned off, off for a kids learner until
@@ -397,6 +398,14 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   the phrase bank and Practice (over the target words only where a card
   already shows them: a recognize prompt, the answer once it is out), and
   nothing shows for a language without a reading aid.
+- **Playback speed** (ld-j5q). Beside Size, Speed: 0.75×, 0.9×, 1×, 1.15×,
+  1.3× (`web/src/sceneSpeed.ts`), remembered per language profile
+  (`scene-speed`), on the Go tab once a session has started. The browser
+  plays each clip at that rate with its pitch kept (tones stay tones), times
+  the rate the server asks for a slow piece a voice couldn't slow
+  (`X-Lingo-Playback-Rate`, §Pace; `clipRate`, held to 0.5–2×), and a change
+  reaches the clip already playing. Nothing fetched, cached or paid for
+  changes; the dojo master's `<slow>` still slows what it marks, on top.
 - **Text size** (ld-5qe). Beside it, for every language, Size: four "A"s
   (Normal, Large ×1.3, Larger ×1.65, Largest ×2.1; `web/src/textSize.ts`),
   remembered per language profile (`text-size`, docs/DATA.md §Kept
