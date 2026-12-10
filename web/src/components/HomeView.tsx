@@ -313,15 +313,19 @@ function MochiSays({ locale, languageId, kids }: { locale: string | null | undef
     <div className="flex flex-col items-center gap-1" data-testid="home-mochi-says">
       <div
         aria-hidden="true"
-        className="relative max-w-[18rem] rounded-2xl border border-line bg-panel px-4 py-2 text-center shadow-sm"
-        onMouseEnter={() => setHeld(true)}
-        onMouseLeave={() => setHeld(false)}
+        // A fixed size, every phrase clamped to it: a bubble that grew and
+        // shrank would move the greeting and both cards under the pointer.
+        className="relative flex h-[5.25rem] w-[18rem] max-w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-line bg-panel px-4 py-1.5 text-center shadow-sm"
+        // A mouse pauses it; a tap would never send the leave.
+        onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)}
+        onPointerLeave={() => setHeld(false)}
       >
-        <span key={p.id} className="ld-pop block">
-          <span className="block text-lg font-medium text-accent" lang={locale ?? undefined}>
+        <span key={p.id} className="ld-pop block w-full">
+          <span className="line-clamp-1 block text-lg font-medium text-accent" lang={locale ?? undefined}>
             <RubyText text={p.text} locale={locale} reading={p.reading ?? null} />
           </span>
-          {p.meaning && <span className="block text-sm text-fg-3">{p.meaning}</span>}
+          {/* Kids: the word alone; the meaning would answer the word game's by-ear question. */}
+          {!kids && p.meaning && <span className="line-clamp-1 block text-sm text-fg-3">{p.meaning}</span>}
         </span>
         {/* The bubble's tail, pointing down at Mochi. */}
         <span className="absolute -bottom-[7px] left-1/2 size-3 -translate-x-1/2 rotate-45 border-r border-b border-line bg-panel" />
@@ -357,7 +361,8 @@ function PracticeSetup({ languageId, onStart, onMore }: { languageId: string; on
   const askKey = `${prefs.mode}:${prefs.direction}`;
   const [read, setRead] = useState<{ key: string; line: string | null } | null>(null);
   useEffect(() => {
-    const ask = practiceAsk(JSON.stringify({ mode: askKey.split(":")[0], direction: askKey.split(":")[1] }));
+    const [mode, direction] = askKey.split(":");
+    const ask = practiceAsk(JSON.stringify({ mode, direction }));
     if (!ask) return;
     const ctrl = new AbortController();
     practiceStats(ask.mode, ask.direction, ctrl.signal).then(

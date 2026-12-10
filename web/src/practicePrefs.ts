@@ -47,7 +47,10 @@ export function readPracticePrefs(kept: string | null): PracticePrefs {
  *  start screen, which says why, rather than asking for a queue that
  *  answers with an error. Gap sentences still waiting to be written are the
  *  exception: a started session is what writes them. */
-export function startsOnArrival(a: { mode: UiMode; ready: number; blocked: boolean; clozeWaiting: number }): boolean {
+export function startsOnArrival(a: { mode: UiMode; ready: number; blocked: boolean; clozeWaiting: number; clozeHeld?: boolean }): boolean {
   if (a.blocked || a.mode === "pictures") return false;
-  return a.ready > 0 || ((a.mode === "cloze" || a.mode === "mixed") && a.clozeWaiting > 0);
+  // `clozeWaiting` is the server's for Fill the gap only; held (today's
+  // writing used, or a batch being written now) would start into an empty
+  // queue, which the start screen already explains.
+  return a.ready > 0 || (a.mode === "cloze" && a.clozeWaiting > 0 && !a.clozeHeld);
 }

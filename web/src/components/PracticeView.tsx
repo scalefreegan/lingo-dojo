@@ -220,7 +220,7 @@ export default function PracticeView({ autoStart = false, onAutoStarted }: AutoS
     }
     if (prefs.mode === "pictures" || !s0 || loading) return;
     arrival.current = false;
-    if (startsOnArrival({ mode: prefs.mode, ready: s0.ready, blocked: blockedNow, clozeWaiting: info?.cloze?.waiting ?? 0 })) void start();
+    if (startsOnArrival({ mode: prefs.mode, ready: s0.ready, blocked: blockedNow, clozeWaiting: info?.cloze?.waiting ?? 0, clozeHeld: !!(info?.cloze?.limited || info?.cloze?.writing) })) void start();
     // start() reads the current prefs; it is not a dependency to rerun on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s0, going, loading, blockedNow, prefs.mode, error]);

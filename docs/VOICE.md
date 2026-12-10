@@ -107,10 +107,12 @@ active language, then two cards.
   scene closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
   "the Customize tab" mean these panels.
 - **Mochi says your phrases** (ld-o5a). Above the greeting, Mochi shows
-  one of the learner's own bank phrases in a speech bubble (the 30 most
-  recent with words, shuffled; its meaning under it, pinyin over Chinese),
+  one of the learner's own bank phrases in a speech bubble (from the 30
+  most recent, those with words and not suspended, shuffled; its meaning
+  under it for an adult, never for kids; pinyin over Chinese; a fixed size,
+  so nothing below moves),
   a new one every 4.5 s with a hop (9 s and no hop with reduced motion),
-  paused while hovered or the page is hidden. One read of `GET
+  paused while a mouse is over it or the page is hidden. One read of `GET
   /api/phrases`, nothing spoken, hidden from screen readers; an empty bank
   shows Mochi as before. Practice's card has its own mascot, Kame the turtle.
 - **Practice what you know** (kids: Play the word game): the Practice tab,
@@ -121,7 +123,8 @@ active language, then two cards.
   reads (`web/src/practicePrefs.ts`), and **Start practice** (Play pictures
   for the picture game) opens the tab and starts the session as soon as its
   counts are in, and only when that would get cards (`startsOnArrival`:
-  something ready, or gap sentences waiting to be written); otherwise the
+  something ready, or for Fill the gap sentences waiting to be written
+  while today's writing isn't used up or under way); otherwise the
   tab's start screen says why. The tab takes the request as it opens and
   drops it on a failed read, a changed choice or a round already going, so
   it never starts later. A round left going shows on the card ("Going

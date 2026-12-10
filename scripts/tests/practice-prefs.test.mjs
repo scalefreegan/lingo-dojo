@@ -29,6 +29,6 @@ test("practice prefs: Start practice from Home starts only when it would get car
   assert.equal(startsOnArrival({ ...base, blocked: true }), false, "a setup that can't run the drill");
   assert.equal(startsOnArrival({ ...base, mode: "pictures" }), false, "the picture game decides for itself");
   assert.equal(startsOnArrival({ ...base, mode: "cloze", ready: 0, clozeWaiting: 4 }), true, "a start writes the waiting sentences");
-  assert.equal(startsOnArrival({ ...base, mode: "mixed", ready: 0, clozeWaiting: 2 }), true);
+  assert.equal(startsOnArrival({ ...base, mode: "cloze", ready: 0, clozeWaiting: 4, clozeHeld: true }), false, "today's writing used or under way");
   assert.equal(startsOnArrival({ ...base, mode: "speak", ready: 0, clozeWaiting: 2 }), false, "only gap drills write sentences");
 });
