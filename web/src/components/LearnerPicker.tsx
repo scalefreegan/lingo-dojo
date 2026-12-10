@@ -1,14 +1,17 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, archiveLearner, createLearner, getContent } from "../api";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { ApiError, archiveLearner, createLearner, getContent, updateLearner } from "../api";
+import { AVATARS, AVATAR_GROUPS, isAvatarId } from "../../shared/avatars";
 import type { ContentReply, LearnerInfo, MeReply, Mode } from "../types";
 import { languageLine } from "../draft";
+import { LearnerAvatar } from "./Avatar";
+import { AvatarPicture } from "./Avatars";
 import { Flag } from "./Flag";
 import { LanguageFields } from "./LanguagePanel";
 import { Mochi } from "./Mascots";
 import { Badge, Button, Card, inputClass } from "./ui";
 
 /* "Who's practicing?" — after login, whenever the session has no learner,
- * and from the app's menu to add or archive one. A learner is adult or kids;
+ * and from the app's menu to add, edit (the name and the picture) or archive one. A learner is adult or kids;
  * picking one opens the app in that mode, on the language it practised last
  * (each card lists its languages; the app's account menu adds more). A
  * user the CLI made starts with none, so this opens straight on Add. */
@@ -31,6 +34,8 @@ export default function LearnerPicker({
 }) {
   const [adding, setAdding] = useState(me.learners.length === 0);
   const [message, setMessage] = useState<string | null>(null);
+  /** The learner whose name and picture are being edited, one at a time. */
+  const [editing, setEditing] = useState<string | null>(null);
 
   async function archive(l: LearnerInfo) {
     if (!window.confirm(`Archive ${l.name}? They leave this list; their profile is kept.`)) return;
@@ -66,31 +71,53 @@ export default function LearnerPicker({
       {(error || message) && <p className="text-sm text-err">{message ?? error}</p>}
       <ul className="grid w-full max-w-2xl grid-cols-1 gap-3 sm:grid-cols-2" data-testid="learner-list">
         {me.learners.map((l) => (
-          <li key={l.id}>
-            <Card className="flex h-full flex-col gap-2">
-              <button type="button" className="flex flex-col items-start gap-1 text-left" onClick={() => onPick(l.id)} data-testid={`pick-${l.name}`}>
-                <span className="flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-semibold text-fg">
-                  {l.name}
-                  {l.mode === "kids" && <Badge tone="accent">Kids</Badge>}
-                  {me.learner?.id === l.id && <Badge>Now</Badge>}
-                </span>
-                <span className="flex flex-col text-sm text-fg-2" data-testid={`languages-${l.name}`}>
-                  {l.languages.length === 0 && "No languages set yet"}
-                  {l.languages.map((g) => (
-                    <span key={g.id} className="flex items-center gap-1.5">
-                      {l.native_language ? `${l.native_language} → ` : ""}
-                      <Flag locale={g.locale} />
-                      {languageLine(g)}
+          <li key={l.id} className={editing === l.id ? "sm:col-span-2" : undefined}>
+            {editing === l.id ? (
+              <EditLearner
+                learner={l}
+                learners={me.learners}
+                onCancel={() => setEditing(null)}
+                onSaved={async () => {
+                  setEditing(null);
+                  setMessage(null);
+                  await onChanged();
+                }}
+              />
+            ) : (
+              <Card className="flex h-full flex-col gap-2">
+                <button type="button" className="flex items-start gap-3 text-left" onClick={() => onPick(l.id)} data-testid={`pick-${l.name}`}>
+                  <LearnerAvatar learner={l} learners={me.learners} size={48} />
+                  <span className="flex min-w-0 flex-col items-start gap-1">
+                    <span className="flex flex-wrap items-center gap-2 font-[family-name:var(--font-display)] text-lg font-semibold text-fg">
+                      {l.name}
+                      {l.mode === "kids" && <Badge tone="accent">Kids</Badge>}
+                      {me.learner?.id === l.id && <Badge>Now</Badge>}
                     </span>
-                  ))}
-                </span>
-              </button>
-              <div className="mt-auto flex justify-end">
-                <button type="button" className="text-sm text-fg-3 hover:text-err hover:underline sm:text-xs" onClick={() => void archive(l)}>
-                  Archive
+                    <span className="flex flex-col text-sm text-fg-2" data-testid={`languages-${l.name}`}>
+                      {l.languages.length === 0 && "No languages set yet"}
+                      {l.languages.map((g) => (
+                        <span key={g.id} className="flex flex-wrap items-center gap-x-1.5">
+                          {l.native_language ? `${l.native_language} → ` : ""}
+                          {/* The flag stays with its language when the line wraps. */}
+                          <span className="inline-flex items-center gap-1.5">
+                            <Flag locale={g.locale} />
+                            {languageLine(g)}
+                          </span>
+                        </span>
+                      ))}
+                    </span>
+                  </span>
                 </button>
-              </div>
-            </Card>
+                <div className="mt-auto flex justify-end gap-4">
+                  <button type="button" className="text-sm text-fg-3 hover:text-fg hover:underline sm:text-xs" onClick={() => setEditing(l.id)} data-testid={`edit-${l.name}`}>
+                    Edit name or picture
+                  </button>
+                  <button type="button" className="text-sm text-fg-3 hover:text-err hover:underline sm:text-xs" onClick={() => void archive(l)}>
+                    Archive
+                  </button>
+                </div>
+              </Card>
+            )}
           </li>
         ))}
         <li>
@@ -116,6 +143,86 @@ export default function LearnerPicker({
         </li>
       </ul>
     </main>
+  );
+}
+
+/** A learner's name and picture, edited in place of their card (the mode
+ *  can't change, and a language is edited from the account menu). */
+function EditLearner({ learner, learners, onSaved, onCancel }: { learner: LearnerInfo; learners: LearnerInfo[]; onSaved: () => void | Promise<void>; onCancel: () => void }) {
+  const [name, setName] = useState(learner.name);
+  const [avatar, setAvatar] = useState<string | null>(isAvatarId(learner.avatar) ? learner.avatar : null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      // The picture only when it changed: an id this build doesn't draw
+      // (shown as none) survives a name-only edit.
+      const start = isAvatarId(learner.avatar) ? learner.avatar : null;
+      await updateLearner(learner.id, avatar === start ? { name } : { name, avatar });
+      await onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <form className="flex flex-col gap-3" onSubmit={(e) => void submit(e)} data-testid="edit-learner-form">
+        <div className="flex items-center gap-3">
+          <LearnerAvatar learner={{ id: learner.id, name: name || learner.name, avatar }} learners={learners} size={56} />
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm text-fg-2 sm:text-xs">
+            Name
+            <input className={inputClass} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          </label>
+        </div>
+        <AvatarPicker value={avatar} onChange={setAvatar} initial={<LearnerAvatar learner={{ id: learner.id, name: name || learner.name, avatar: null }} learners={learners} size={40} />} />
+        {error && <p className="text-sm text-err">{error}</p>}
+        <div className="flex items-center gap-2">
+          <Button type="submit" variant="primary" disabled={busy || !name.trim()}>
+            {busy ? "Saving…" : "Save"}
+          </Button>
+          <Button variant="ghost" onClick={onCancel}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+/** The pictures on offer, by kind, with "no picture" (the initial) first.
+ *  One radio group: each picture is a 44 px target named for what it is. */
+function AvatarPicker({ value, onChange, initial }: { value: string | null; onChange: (id: string | null) => void; initial: ReactNode }) {
+  const option = (on: boolean) =>
+    `inline-flex size-11 items-center justify-center rounded-full transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+      on ? "ring-3 ring-accent ring-offset-2 ring-offset-panel" : "hover:ring-2 hover:ring-line-strong hover:ring-offset-2 hover:ring-offset-panel"
+    }`;
+  return (
+    <div role="radiogroup" aria-label="Picture" className="flex flex-col gap-2.5" data-testid="avatar-picker">
+      <div className="flex items-center gap-3">
+        <button type="button" role="radio" aria-checked={value === null} aria-label="No picture: the first letter of the name" title="No picture" className={option(value === null)} onClick={() => onChange(null)} data-testid="avatar-none">
+          {initial}
+        </button>
+        <span className="text-sm text-fg-3 sm:text-xs">No picture, or pick one:</span>
+      </div>
+      {AVATAR_GROUPS.map((group) => (
+        <div key={group} className="flex flex-col gap-1.5">
+          <span className="text-sm font-medium text-fg-2 sm:text-xs">{group}</span>
+          <div className="flex flex-wrap gap-2.5">
+            {AVATARS.filter((a) => a.group === group).map((a) => (
+              <button key={a.id} type="button" role="radio" aria-checked={value === a.id} aria-label={a.name} title={a.name} className={option(value === a.id)} onClick={() => onChange(a.id)} data-testid={`avatar-${a.id}`}>
+                <AvatarPicture id={a.id} size={40} />
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

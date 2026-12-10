@@ -7,6 +7,7 @@ import {
 } from "../../scripts/auth.mjs";
 import { MODES, isMode, DEFAULT_LEVEL_BY_MODE } from "../../scripts/content.mjs";
 import { localeFor } from "../../scripts/voice.mjs";
+import { isAvatarId } from "../shared/avatars.ts";
 import {
   LanguageIdentityError, LanguageTakenError, archiveLanguageProfile, archiveLearner, createFirstAdmin, createLanguageProfile, createLearner, createSession,
   deleteSession, findSession, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
@@ -33,7 +34,7 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./
 //   PUT    /api/auth/language     user    {languageId} → the session's active language (one of the active learner's) → MeReply
 //   GET    /api/learners          user    {learners} (this user's, not archived, each with its languages)
 //   POST   /api/learners          user    {name, mode, native_language, target_language, …} → {learner}, with that first language
-//   PATCH  /api/learners/:id      user    {name, native_language} → {learner}
+//   PATCH  /api/learners/:id      user    {name, native_language, avatar} → {learner}
 //   POST   /api/learners/:id/archive user → {learner}; sessions that had it go back to the picker
 //   GET    /api/learners/:id/languages                     user → {languages} (?archived=1: archived ones too)
 //   POST   /api/learners/:id/languages                     user {target_language, …} → {language}; 409 for a language it already has
@@ -210,7 +211,7 @@ export function languageInfo(p: LanguageProfile): LanguageInfo {
 }
 
 export function learnerInfo(l: Learner, languages: LanguageProfile[]): LearnerInfo {
-  return { id: l.id, name: l.name, mode: l.mode, native_language: l.nativeLanguage, languages: languages.map(languageInfo) };
+  return { id: l.id, name: l.name, mode: l.mode, native_language: l.nativeLanguage, avatar: l.avatar, languages: languages.map(languageInfo) };
 }
 
 /** learnerInfo with the learner's live languages read. */
@@ -386,7 +387,7 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, ctx:
 const MAX_SHORT = 80;
 const MAX_LONG = 2000;
 /** The learner's own fields (the person). */
-const LEARNER_KEYS: Record<"name" | "native_language", { col: keyof LearnerPatch; max: number }> = {
+const LEARNER_KEYS: Record<"name" | "native_language", { col: "name" | "nativeLanguage"; max: number }> = {
   name: { col: "name", max: MAX_SHORT },
   native_language: { col: "nativeLanguage", max: MAX_SHORT },
 };
@@ -442,7 +443,7 @@ export function languagePatch(body: unknown): LanguageProfilePatch {
 /**
  * A learner body → column values, or a 400 naming what is wrong. A new
  * learner (`creating`) takes its mode and its first language's fields too;
- * an edit takes only the learner's own (name, native language): its
+ * an edit takes only the learner's own (name, native language, avatar): its
  * languages change through their own route, and its mode never does.
  */
 export function learnerPatch(body: unknown, creating: boolean): { patch: LearnerPatch; language: LanguageProfilePatch; mode?: Mode } {
@@ -460,6 +461,14 @@ export function learnerPatch(body: unknown, creating: boolean): { patch: Learner
     if (Object.hasOwn(LANGUAGE_KEYS, key)) {
       if (!creating) throw new HttpError(400, `${key} belongs to a language: edit it with PATCH /api/learners/:id/languages/:languageId`);
       languageBody[key] = value;
+      continue;
+    }
+    if (key === "avatar") {
+      // One of the pictures the page draws, by id; null (or "") takes it
+      // off again. Never free text: the id is all that is stored.
+      if (value === null || value === "") patch.avatar = null;
+      else if (isAvatarId(value)) patch.avatar = value;
+      else throw new HttpError(400, "avatar must be one of the pictures on offer, or null for none");
       continue;
     }
     const spec = Object.hasOwn(LEARNER_KEYS, key) ? LEARNER_KEYS[key as keyof typeof LEARNER_KEYS] : undefined;

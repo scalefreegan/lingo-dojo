@@ -430,6 +430,9 @@ export interface LearnerInfo {
   name: string;
   mode: Mode;
   native_language: string;
+  /** The picture they picked (an id of web/shared/avatars.ts), null for
+   *  none: their initial on a colour. */
+  avatar: string | null;
   languages: LanguageInfo[];
 }
 
@@ -520,10 +523,10 @@ export interface LoginRequest {
 
 /** POST /api/learners: name and mode required, with the learner's first
  *  language (its target language, variant, level, goals and notes; a
- *  learner always has one). PATCH /api/learners/:id takes only name and
- *  native_language (the mode can't change; a language is edited on its own
- *  route). Strings of at most 80 characters, goals and notes up to 2000. */
-export type LearnerRequest = Partial<{ name: string; mode: Mode; native_language: string } & LanguageRequest>;
+ *  learner always has one). PATCH /api/learners/:id takes only name,
+ *  native_language and avatar (an id of web/shared/avatars.ts, or null for
+ *  none; the mode can't change; a language is edited on its own route). Strings of at most 80 characters, goals and notes up to 2000. */
+export type LearnerRequest = Partial<{ name: string; mode: Mode; native_language: string; avatar: string | null } & LanguageRequest>;
 
 /** POST /api/learners/:id/languages (a new language) and PATCH
  *  /api/learners/:id/languages/:languageId (any subset). */

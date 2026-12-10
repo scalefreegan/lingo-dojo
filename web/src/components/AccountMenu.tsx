@@ -6,6 +6,19 @@ import { Flag } from "./Flag";
 import { LanguagePanel } from "./LanguagePanel";
 import { ProfilePanel } from "./ProfilePanel";
 import { Badge, Button } from "./ui";
+import { useTheme, type ThemeChoice } from "../theme";
+
+/** One entry of the menu's Go to or Library tools section. */
+export interface MenuLink {
+  label: string;
+  onSelect: () => void;
+  /** A page that is showing now (marked, and `aria-current`). */
+  active?: boolean;
+  disabled?: boolean;
+  /** Only below `md`, where the bar has no room for its tab (Practice, Library). */
+  narrowOnly?: boolean;
+  testId: string;
+}
 
 /* Who is using the app, in one place at the top right: the active learner's
  * face and name, with the language and level they practise. Its menu reads
@@ -13,7 +26,10 @@ import { Badge, Button } from "./ui";
  * the account, adult or kids: a learner's mode and library come with them,
  * so a switch reloads everything), then that learner's languages and level,
  * then the profile and this pack's own settings, then the login itself
- * (the account's username and Log out). It replaced two pills, one for the
+ * (the account's username and Log out). Since the bar was cleared it also
+ * holds what the ⋯ menu, the light/dark button and the Agent tab on the
+ * page's edge did: the pages to go to (first, the most reached for), the
+ * library tools, and Appearance, each a section of its own. It replaced two pills, one for the
  * language and one for the profile, that never said who was practising.
  * The bubble says what the next session plays: when the loaded pack has its
  * own language or level (a French pack on a German profile) it shows those,
@@ -37,6 +53,8 @@ export default function AccountMenu({
   onSaveLanguageNotes,
   onSaveLevel,
   packLevel,
+  pages,
+  tools,
 }: {
   mode: Mode;
   user: AuthUser;
@@ -56,6 +74,10 @@ export default function AccountMenu({
   onSaveLanguageNotes: (values: { goals: string; notes: string }) => Promise<string | null>;
   onSaveLevel: (level: string) => Promise<string | null>;
   packLevel: string | null;
+  /** The pages to go to (TopBar's list for this learner). */
+  pages: MenuLink[];
+  /** New pack, Reload content, and the content agent for an admin. */
+  tools: MenuLink[];
 }) {
   const [open, setOpen] = useState(false);
   const bubbleRef = useRef<HTMLButtonElement>(null);
@@ -94,7 +116,7 @@ export default function AccountMenu({
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${learner.name}, ${kind.toLowerCase()}, practising ${practising || "no language yet"}${packOwn ? " (this pack's own settings)" : ""}. Switch learner or language`}
+        aria-label={`${learner.name}, ${kind.toLowerCase()}, practising ${practising || "no language yet"}${packOwn ? " (this pack's own settings)" : ""}. Menu: pages, learners, languages and settings`}
         title={`${learner.name} is practising ${practising || "no language yet"}${packOwn ? " · this pack's own settings" : ""}`}
         onClick={() => setOpen((o) => !o)}
         data-testid="account-bubble"
@@ -135,11 +157,11 @@ export default function AccountMenu({
       </button>
       {open && (
         <>
-          {/* Outside click closes: a full-screen catcher, like the ⋯ menu's; dimmed on a phone where the panel is a sheet. */}
+          {/* Outside click closes: a full-screen catcher; dimmed on a phone where the panel is a sheet. */}
           <button type="button" aria-hidden="true" tabIndex={-1} className="fixed inset-0 z-40 cursor-default max-sm:bg-black/40" onClick={close} />
           <div
             role="dialog"
-            aria-label="Who's practicing, and in which language"
+            aria-label="Menu: pages, who's practicing, languages and settings"
             className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col gap-4 overflow-y-auto rounded-t-xl border border-line bg-panel p-4 shadow-lg sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-1 sm:max-h-[calc(100vh-4rem)] sm:w-[22rem] sm:rounded-xl sm:shadow-md"
             data-testid="account-menu"
           >
@@ -155,6 +177,15 @@ export default function AccountMenu({
             </div>
 
             <section className="flex flex-col gap-1.5">
+              <SectionTitle>Go to</SectionTitle>
+              <div className="grid grid-cols-2 gap-1.5">
+                {pages.map((p) => (
+                  <MenuButton key={p.testId} link={p} close={close} />
+                ))}
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-1.5 border-t border-line pt-3">
               <SectionTitle>Who's practicing</SectionTitle>
               {/* Each learner is adult or kids, and its mode's library
                   (profile, scenes, units, packs) comes with it. Switching
@@ -202,7 +233,7 @@ export default function AccountMenu({
                 }}
                 data-testid="manage-learners"
               >
-                Add or manage learners
+                Add or edit learners
               </button>
             </section>
 
@@ -218,6 +249,17 @@ export default function AccountMenu({
               <ProfilePanel content={content} draft={draft} learner={learner} language={language} onSwitchLanguage={onSwitchLanguage} onChange={onChange}
                 onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onClose={close} />
             )}
+
+            <section className="flex flex-col gap-1.5 border-t border-line pt-3">
+              <SectionTitle>Library tools</SectionTitle>
+              <div className="grid grid-cols-2 gap-1.5">
+                {tools.map((t) => (
+                  <MenuButton key={t.testId} link={t} close={close} />
+                ))}
+              </div>
+            </section>
+
+            <ThemeChoices />
 
             <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
               <p className="min-w-0 truncate text-sm text-fg-3 sm:text-xs" data-testid="account-name">
@@ -238,6 +280,64 @@ export default function AccountMenu({
         </>
       )}
     </div>
+  );
+}
+
+/** A page or a tool: closes the menu, then does its thing. */
+function MenuButton({ link, close }: { link: MenuLink; close: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={link.disabled}
+      aria-current={link.active ? "page" : undefined}
+      className={`rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors disabled:opacity-50 sm:text-xs ${link.narrowOnly ? "md:hidden" : ""} ${
+        link.active ? "border-accent bg-accent-soft font-medium text-accent" : "border-line text-fg-2 hover:bg-raised hover:text-fg"
+      }`}
+      onClick={() => {
+        close();
+        link.onSelect();
+      }}
+      data-testid={link.testId}
+    >
+      {link.label}
+    </button>
+  );
+}
+
+const THEME_CHOICES: { value: ThemeChoice; label: string }[] = [
+  { value: "auto", label: "Auto" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+];
+
+/** Auto (follow the system), Light, Dark: one segmented control that stays
+ *  open on a pick, so the change is seen in place. */
+function ThemeChoices() {
+  const { choice, setChoice } = useTheme();
+  return (
+    <section className="flex flex-col gap-1.5 border-t border-line pt-3">
+      <SectionTitle>
+        <span id="appearance-label">Appearance</span>
+      </SectionTitle>
+      <div role="radiogroup" aria-labelledby="appearance-label" className="flex rounded-full bg-raised p-0.5">
+        {THEME_CHOICES.map((c) => (
+          <button
+            key={c.value}
+            type="button"
+            role="radio"
+            aria-checked={choice === c.value}
+            title={c.value === "auto" ? "Follow the system's light or dark setting" : undefined}
+            className={`flex-1 rounded-full px-1.5 py-1 text-sm transition-colors sm:text-xs ${
+              choice === c.value ? "bg-panel font-medium text-accent shadow-[0_1px_2px_rgb(26_28_58/0.12)]" : "text-fg-3 hover:text-fg"
+            }`}
+            onClick={() => setChoice(c.value)}
+            data-testid={`theme-${c.value}`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

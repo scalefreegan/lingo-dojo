@@ -232,7 +232,7 @@ apps you trust with it there. Details: [`docs/DATA.md`](docs/DATA.md#hosting-on-
   in a word's definition or in a bank phrase for its card: stroke order you can
   replay or trace, readings, meaning, radical, strokes, its simplified or
   traditional form, and your phrases that use it. All offline; see docs/VOICE.md.
-- **Agent drawer** (right edge): ask for new or revised units and scenarios in plain
+- **Content agent** (the account menu's Library tools, admins): ask for new or revised units and scenarios in plain
   language ("add a corrections unit that only flags gender agreement"). New files
   appear in the slots as soon as the commit lands. With a learner picked, the agent
   can also read that learner's phrase bank and past sessions in the active language

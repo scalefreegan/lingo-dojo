@@ -111,6 +111,13 @@ export default function App({
   // is going is gone back to, never started over from another tab.
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("idle");
   const [tab, setTab] = useState<Tab>(() => landingTab(language.id));
+  const [agentOpen, setAgentOpen] = useState(false);
+  /** Close the agent and hand focus back to where it was opened from: the
+   *  account bubble (the menu that opened it has closed). */
+  const closeAgent = useCallback(() => {
+    setAgentOpen(false);
+    document.querySelector<HTMLElement>("[data-testid=account-bubble]")?.focus();
+  }, []);
 
   // "In the bank" from a session recap on the Go tab (bankLink.ts): the
   // Library tab, whose Phrase bank view takes the search.
@@ -561,6 +568,7 @@ export default function App({
         onSaveLanguageNotes={saveLanguageNotes}
         onSaveLevel={saveLanguageLevel}
         packLevel={draft && draft.sourceId != null && draft.overrides.level ? draft.overrides.level : null}
+        onAgent={user.isAdmin ? () => setAgentOpen(true) : undefined}
       />
       {switchError && (
         <p className="flex items-start justify-between gap-3 bg-err-soft px-4 py-2 text-sm text-err" role="alert" data-testid="switch-error">
@@ -693,17 +701,15 @@ export default function App({
         !loadError && <p className="p-6 text-sm text-fg-3">Loading content…</p>
       )}
 
-      {/* Not on Home either, which only points the way. */}
-      {/* The content agent writes units and packs; on the Go tab it would only
-          sit over the scene being played, so it shows on the building tabs. */}
-      {/* Hidden, not unmounted: a turn in progress keeps streaming. Admins
-          only: it edits the library everyone shares (the server says 403 to
-          anyone else, so this is the courtesy, not the guard). */}
-      {user.isAdmin && (
-        <div hidden={tab === "go" || tab === "home"}>
-          <AgentDrawer mode={mode} onContentChanged={reloadContent} />
-        </div>
-      )}
+      {/* The content agent: opened only from the account menu. Never over
+          Go, the live scene's screen, where it would sit on the talk dock
+          and the phrase hints (Start the scene from Customize, say): hidden
+          there and back on leaving, as the old edge tab's drawer was (PR
+          #110 review). Hidden, not unmounted, when closed: a turn in
+          progress keeps streaming. Admins only: it edits
+          the library everyone shares (the server says 403 to anyone else,
+          so this is the courtesy, not the guard). */}
+      {user.isAdmin && <AgentDrawer mode={mode} open={agentOpen && tab !== "go"} onClose={closeAgent} onContentChanged={reloadContent} />}
       {/* The library editor: the page's library, the shown mode's. A save
           reloads it, as the agent's commits do. */}
       {user.isAdmin && editing && (

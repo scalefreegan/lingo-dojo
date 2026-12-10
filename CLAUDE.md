@@ -247,6 +247,16 @@ The big build and the prize shelf (ld-j09.3, migration 0026, docs/DATA.md
   can be sent. A prize only for a learner archived since keeps its
   `onlyFor` on Save (named "a learner who was removed"); a new one can't
   name them.
+A learner's name and picture (ld-9sp, migration 0027, docs/DATA.md §A
+learner's name and picture): Who's practicing edits a learner in place
+(`EditLearner` in `LearnerPicker.tsx`): the name, and `learners.avatar`, null
+or an id of the fixed set in `web/shared/avatars.ts` (drawn inline in
+`web/src/components/Avatars.tsx`; no upload, no image call), sent on `PATCH
+/api/learners/:id`. An id is never renamed; one the code no longer draws
+shows the initial (`LearnerAvatar`). The account bubble's menu is the app's
+only menu: the pages, the library tools (New pack, Reload content, the
+content agent for an admin, no edge tab), Appearance; the bar has no ⋯ or
+light/dark button.
 Pace (ld-9gz, docs/VOICE.md §Pace; no migration): the dojo master wraps
 what it says slowly in `<slow>…</slow>` (outside `<t>`), the only thing that
 slows a voice; a slow piece is a segment with `slow: true`, kept by the

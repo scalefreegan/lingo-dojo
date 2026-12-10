@@ -33,7 +33,7 @@ export type NewLearnerWithLanguage = NewLearner & NewLanguageProfile;
 export type LearnerWithLanguage = Learner & { language: LanguageProfile };
 /** What an edit of the learner may change: the person, not the mode or the
  *  owner (its languages change through LanguageProfilePatch). */
-export type LearnerPatch = Partial<Pick<Learner, "name" | "nativeLanguage">>;
+export type LearnerPatch = Partial<Pick<Learner, "name" | "nativeLanguage" | "avatar">>;
 /** What an edit of a language profile may change. */
 export type LanguageProfilePatch = NewLanguageProfile;
 

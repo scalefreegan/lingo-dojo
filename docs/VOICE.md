@@ -98,7 +98,8 @@ active language, then two cards.
   the picture game as the kept drill there is no sentence and no read. That
   read is the one the Practice tab opens with and starts no generation call.
   A kids learner's card has no numbers and makes no call.
-- **Getting there.** The app's name in the top bar, and Home in the "…" menu.
+- **Getting there.** The app's name in the top bar, and Home in the account
+  menu's Go to.
   The bar under the tabs is not shown on Home (the scene card says the same).
 - **Landing.** The last tab is no longer remembered between loads. The one
   exception is a session this browser keeps that is still going

@@ -111,11 +111,18 @@ export const learners = pgTable(
     // (target language, variant, level, goals, notes) moved to
     // language_profiles in migration 0002.
     nativeLanguage: text("native_language").notNull().default(""),
+    /** The picture the learner chose for themselves: an id from the fixed
+     *  set drawn in the page (web/shared/avatars.ts), null for none (their
+     *  initial on a colour). Only the id's shape is checked here: the set
+     *  is the code's, and an id it no longer draws falls back to the
+     *  initial rather than failing a migration. */
+    avatar: text("avatar"),
     createdAt: createdAt(),
     archivedAt: tz("archived_at"),
   },
   (t) => [
     check("learners_mode", sql`${t.mode} in ('adult', 'kids')`),
+    check("learners_avatar", sql`${t.avatar} ~ '^[a-z][a-z0-9-]{0,39}$'`),
     index("learners_user_idx").on(t.userId),
     unique("learners_id_user").on(t.id, t.userId),
   ],

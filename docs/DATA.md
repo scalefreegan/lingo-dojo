@@ -338,7 +338,7 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   `/api/auth/me` and `GET /api/learners` list each learner's languages
   (`LearnerInfo.languages`), and `/api/auth/me` the session's
   (`MeReply.language`). `PATCH /api/learners/:id` takes only `name` and
-  `native_language`; a language key there is a 400 naming the language
+  `native_language` (and `avatar`, ld-9sp); a language key there is a 400 naming the language
   route. `PUT /api/profile` ("Save as my defaults") writes the learner's keys
   to the learner and the rest to the active language, in one transaction:
   a language archived meanwhile throws inside it (409 `stale_learner`), so
@@ -347,7 +347,13 @@ conversations, and (phase 4, migration 0003) its own phrase bank.
   with "German · B1" under it; `AccountMenu.tsx`) lists the account's
   learners and, for the active one, switches between
   the learner's languages, adds one ("Add and switch") and archives the
-  active one. The learner picker lists each learner's languages, and its Add
+  active one. It is also the app's one menu (since ld-9sp's top-bar
+  tidy): Go to (Home, Progress, Picture library or Sticker book, Shared
+  readings for an admin; Practice and Library below `md`), the learners,
+  the languages, the profile, Library tools (New pack, Reload content, the
+  content agent for an admin), Appearance and Log out. The bar holds only
+  the name, the three flow tabs, Practice and Library from `md`, and the
+  bubble. The learner picker lists each learner's languages, and its Add
   form asks for the first (a free-text field when the library has no
   `languages.yaml`). A switch remounts the app like a learner switch. Before
   any switch (and before logging out) the page ends its open voice session's
@@ -1899,8 +1905,8 @@ the audio cache are later beads (`ld-7dr`, `ld-6a0`); the flashcard
 modes leave the `listen` skill's cards alone (listening and speak-it:
 §As built (phase 7b)).
 
-- **Where.** A **Practice** tab beside Library (in the "…" menu below
-  `md`, like Library), hidden for kids learners; its routes answer a kids
+- **Where.** A **Practice** tab beside Library (in the account menu's Go
+  to below `md`, like Library), hidden for kids learners; its routes answer a kids
   learner with 403. The pure rules (queue, day, limits, input checks, local
   match, verdicts, alternates) are `scripts/practice.mjs`; every query is in
   `scripts/db/practice.ts` (owner scoping through `forLanguageProfile`,
@@ -4854,6 +4860,27 @@ pops in (`ld-piece-pop`, none with reduced motion).
 Tests: `scripts/tests/rewards.test.mjs` (pure rules and PGlite queries),
 `scripts/tests/rewards.pg.test.mjs` (races on real Postgres, with
 `LINGO_TEST_PG_URL`) and `scripts/tests/rewards.http.test.mjs` (the routes).
+
+## A learner's name and picture (ld-9sp, migration 0027)
+
+Who's practicing (the account menu's **Add or edit learners**) edits a
+learner in place of their card: **Edit name or picture**.
+
+- **The name** is the `PATCH /api/learners/:id` that was always there; only
+  the form is new.
+- **The picture** is `learners.avatar`: null (the learner's initial on a
+  colour, as before) or the id of one of a fixed set of 24 drawings, in three
+  kinds: animals, robots, creatures. The list is `web/shared/avatars.ts`
+  (`AVATARS`, `isAvatarId`), the drawings inline SVG in
+  `web/src/components/Avatars.tsx`. Nothing is uploaded or generated, so a
+  child's picture is never a photo and no call is made.
+- **The route** takes `avatar` on the same PATCH (and on `POST
+  /api/learners`): an id of the list, or null or `""` for none; anything else
+  is a 400. `LearnerInfo.avatar` carries it wherever a learner is listed.
+- **The column's check** (`learners_avatar`) is the id's shape only. The set
+  belongs to the code: an id is never renamed (it is in people's rows), and
+  one taken out of the list shows the initial again (`LearnerAvatar`).
+- Not readable by the content agent's role (no grant on the column).
 
 ## Docs to update as phases land
 

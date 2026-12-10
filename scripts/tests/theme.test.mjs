@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { THEME_KEY, readChoice, resolveTheme, toggled } from "../../web/src/theme.ts";
+import { THEME_KEY, readChoice, resolveTheme } from "../../web/src/theme.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -25,11 +25,6 @@ test("auto resolves to the system's scheme; an explicit choice ignores it", () =
     assert.equal(resolveTheme("light", sys), "light");
     assert.equal(resolveTheme("dark", sys), "dark");
   }
-});
-
-test("the one-tap toggle always goes to the other scheme than the one showing", () => {
-  assert.equal(toggled("light"), "dark");
-  assert.equal(toggled("dark"), "light");
 });
 
 test("index.html's pre-paint script reads the same key, by the same rule", () => {
