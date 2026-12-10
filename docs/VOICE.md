@@ -106,6 +106,13 @@ active language, then two cards.
   focused even when it was open already (App's `panelFocus`). A started
   scene closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
   "the Customize tab" mean these panels.
+- **Mochi says your phrases** (ld-o5a). Above the greeting, Mochi shows
+  one of the learner's own bank phrases in a speech bubble (the 30 most
+  recent with words, shuffled; its meaning under it, pinyin over Chinese),
+  a new one every 4.5 s with a hop (9 s and no hop with reduced motion),
+  paused while hovered or the page is hidden. One read of `GET
+  /api/phrases`, nothing spoken, hidden from screen readers; an empty bank
+  shows Mochi as before. Practice's card has its own mascot, Kame the turtle.
 - **Practice what you know** (kids: Play the word game): the Practice tab,
   set up here like the scene beside it (ld-o5a): for an adult, the card
   shows what is ready for the drill picked, the **Drill** (Flashcards,

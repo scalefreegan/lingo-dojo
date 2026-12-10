@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { listPhrases } from "../api";
+import { RubyText } from "./Ruby";
 import { PRACTICE_LENGTHS, PRACTICE_MODES, readPracticePrefs, type PracticePrefs } from "../practicePrefs";
 import type { LanguageInfo, LearnerInfo } from "../types";
 import { practiceStats } from "../practiceApi";
@@ -115,7 +117,7 @@ export default function HomeView({
     // keeps the reading width, so the cards don't jump as panels open.
     <div className="flex flex-col gap-6 py-2 sm:py-6" data-testid="home">
       <header className="mx-auto flex w-full max-w-3xl flex-col items-center gap-2 text-center">
-        <Mochi size={kids ? 104 : 84} mood="happy" />
+        <MochiSays locale={language.locale} languageId={language.id} kids={kids} />
         <h2 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-3xl" : "text-2xl"}`} data-testid="home-greeting">
           {kids ? `Hi, ${learner.name}!` : `Hi, ${learner.name}.`}
         </h2>
@@ -261,6 +263,71 @@ export default function HomeView({
           </button>
         )}
       </nav>
+    </div>
+  );
+}
+
+/** Home's Mochi says the learner's own phrases, one at a time, in a speech
+ *  bubble, with a hop each time (ld-o5a): the bank's 30 most recent with
+ *  words, shuffled, a new one every few seconds, paused while the page is
+ *  hidden or the bubble is hovered. One read of the bank, no call, nothing
+ *  spoken. An empty bank: Mochi as before, no bubble. Reduced motion: no
+ *  hop, and the phrase changes less often. Kept out of the screen reader's
+ *  way (a phrase changing every few seconds is noise there). */
+function MochiSays({ locale, languageId, kids }: { locale: string | null | undefined; languageId: string; kids: boolean }) {
+  const [phrases, setPhrases] = useState<{ id: string; text: string; meaning: string | null; reading?: string }[]>([]);
+  const [at, setAt] = useState(0);
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    listPhrases({ sort: "recent", limit: 30 }, ctrl.signal).then(
+      (r) => {
+        const words = r.phrases
+          .filter((p) => p.text && !p.suspended)
+          .map((p) => ({ id: p.id, text: p.text as string, meaning: p.meaning, ...(p.reading ? { reading: p.reading } : {}) }));
+        for (let i = words.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [words[i], words[j]] = [words[j], words[i]];
+        }
+        setPhrases(words);
+      },
+      (e) => {
+        if (!ctrl.signal.aborted) console.warn("[lingo-dojo] home phrases:", (e as Error).message);
+      },
+    );
+    return () => ctrl.abort();
+  }, [languageId]);
+  useEffect(() => {
+    if (phrases.length < 2 || held) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const t = window.setInterval(() => {
+      if (!document.hidden) setAt((n) => (n + 1) % phrases.length);
+    }, calm ? 9000 : 4500);
+    return () => window.clearInterval(t);
+  }, [phrases.length, held]);
+  const p = phrases.length ? phrases[at % phrases.length] : null;
+  const size = kids ? 104 : 84;
+  if (!p) return <Mochi size={size} mood="happy" />;
+  return (
+    <div className="flex flex-col items-center gap-1" data-testid="home-mochi-says">
+      <div
+        aria-hidden="true"
+        className="relative max-w-[18rem] rounded-2xl border border-line bg-panel px-4 py-2 text-center shadow-sm"
+        onMouseEnter={() => setHeld(true)}
+        onMouseLeave={() => setHeld(false)}
+      >
+        <span key={p.id} className="ld-pop block">
+          <span className="block text-lg font-medium text-accent" lang={locale ?? undefined}>
+            <RubyText text={p.text} locale={locale} reading={p.reading ?? null} />
+          </span>
+          {p.meaning && <span className="block text-sm text-fg-3">{p.meaning}</span>}
+        </span>
+        {/* The bubble's tail, pointing down at Mochi. */}
+        <span className="absolute -bottom-[7px] left-1/2 size-3 -translate-x-1/2 rotate-45 border-r border-b border-line bg-panel" />
+      </div>
+      <span key={`m-${p.id}`} className="ld-hop inline-block">
+        <Mochi size={size} mood="talking" title="Sensei Mochi, saying your phrases" />
+      </span>
     </div>
   );
 }

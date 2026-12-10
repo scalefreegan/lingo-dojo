@@ -254,8 +254,16 @@ h3 {
 }
 .ld-pop { display: inline-block; animation: ld-pop 0.45s ease-out both; }
 .ld-cheer { animation: ld-cheer 0.7s ease-in-out 2; }
+/* Home's Mochi hops as it says each phrase (HomeView MochiSays). */
+@keyframes ld-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  20% { transform: translateY(0) scale(1.06, 0.92); }
+  50% { transform: translateY(-12px) scale(0.97, 1.04) rotate(-3deg); }
+  80% { transform: translateY(0) scale(1.04, 0.96); }
+}
+.ld-hop { animation: ld-hop 0.6s ease-out; transform-origin: 50% 100%; }
 @media (prefers-reduced-motion: reduce) {
-  .ld-pop, .ld-cheer { animation: none; }
+  .ld-pop, .ld-cheer, .ld-hop { animation: none; }
 }
 
 /* The big build (BuildPicture.tsx): a piece a sticker just filled drops
