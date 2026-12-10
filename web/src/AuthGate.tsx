@@ -165,7 +165,6 @@ export default function AuthGate() {
       learner={me.learner}
       language={me.language}
       learners={me.learners}
-      onSwitchLearner={(id) => void choose(id)}
       onSwitchLanguage={(id) => void chooseLanguage(id)}
       switchError={switchError}
       onDismissSwitchError={() => setSwitchError(null)}

@@ -11,7 +11,7 @@ import type { Tab } from "./shared";
  * Start. While a scene is going, a Back to the scene pill takes Scene's
  * place. Everything else lives behind the bubble
  * (AccountMenu), in sections: the pages (Home, Progress, the picture
- * library, the sticker book, shared readings), who is practising and in which language, the profile, the
+ * library, the sticker book, shared readings), who is practising (Switch learner) and in which language, the profile, the
  * library tools (New pack, Reload content, the content agent for an
  * admin), Appearance, and the login. One place to look, and a bar with
  * nothing in it but where to go. For a kids learner
@@ -28,7 +28,6 @@ export default function TopBar({
   learner,
   language,
   learners,
-  onSwitchLearner,
   onSwitchLanguage,
   onLanguagesChanged,
   onManageLearners,
@@ -57,7 +56,6 @@ export default function TopBar({
   learner: LearnerInfo;
   language: LanguageInfo;
   learners: LearnerInfo[];
-  onSwitchLearner: (id: string) => void;
   onSwitchLanguage: (id: string) => void;
   onLanguagesChanged: () => Promise<void> | void;
   onManageLearners: () => void;
@@ -170,7 +168,7 @@ export default function TopBar({
         {!sceneLive && <TabButton label="Scene" active={sceneSetupOpen} onClick={onSceneSetup} testId="bar-scene" />}
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} />
-        <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft} onSwitchLearner={onSwitchLearner}
+        <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
           onSwitchLanguage={onSwitchLanguage} onLanguagesChanged={onLanguagesChanged} onManageLearners={onManageLearners} onLogout={onLogout} onChange={onChange}
           onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} pages={pages} tools={tools} />
       </div>

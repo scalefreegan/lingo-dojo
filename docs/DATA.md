@@ -4866,7 +4866,8 @@ Tests: `scripts/tests/rewards.test.mjs` (pure rules and PGlite queries),
 
 ## A learner's name and picture (ld-9sp, migration 0027)
 
-Who's practicing (the account menu's **Add or edit learners**) edits a
+Who's practicing (the account menu's **Switch learner**, under the name at
+its top; ld-8eq: the menu no longer lists the learners) edits a
 learner in place of their card: **Edit name or picture**.
 
 - **The name** is the `PATCH /api/learners/:id` that was always there; only

@@ -84,8 +84,17 @@ export default function LearnerPicker({
                 }}
               />
             ) : (
-              <Card className="flex h-full flex-col gap-2">
-                <button type="button" className="flex items-start gap-3 text-left" onClick={() => onPick(l.id)} data-testid={`pick-${l.name}`}>
+              // The card says it can be chosen (ld-8eq): hovering or focusing
+              // its pick button lifts the whole card, rings it and moves the
+              // →; Edit and Archive below are their own presses.
+              <Card className="relative flex h-full flex-col gap-2 transition-[border-color,box-shadow,transform] duration-100 has-[[data-pick]:hover]:-translate-y-0.5 has-[[data-pick]:hover]:border-accent has-[[data-pick]:hover]:bg-raised has-[[data-pick]:hover]:shadow-md has-[[data-pick]:focus-visible]:border-accent has-[[data-pick]:focus-visible]:ring-2 has-[[data-pick]:focus-visible]:ring-accent motion-reduce:has-[[data-pick]:hover]:translate-y-0">
+                <button
+                  type="button"
+                  data-pick
+                  className="group flex cursor-pointer items-start gap-3 rounded-xl text-left outline-none"
+                  onClick={() => onPick(l.id)}
+                  data-testid={`pick-${l.name}`}
+                >
                   <LearnerAvatar learner={l} learners={me.learners} size={48} />
                   <span className="flex min-w-0 flex-col items-start gap-1">
                     <span className="flex flex-wrap items-center gap-2 font-[family-name:var(--font-display)] text-lg font-semibold text-fg">
@@ -106,6 +115,9 @@ export default function LearnerPicker({
                         </span>
                       ))}
                     </span>
+                  </span>
+                  <span aria-hidden="true" className="ml-auto self-center pl-2 text-xl text-fg-3 transition-transform duration-100 group-hover:translate-x-0.5 group-hover:text-accent group-focus-visible:text-accent motion-reduce:group-hover:translate-x-0">
+                    →
                   </span>
                 </button>
                 <div className="mt-auto flex justify-end gap-4">

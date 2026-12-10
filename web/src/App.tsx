@@ -48,7 +48,6 @@ export default function App({
   learner,
   language,
   learners,
-  onSwitchLearner,
   onSwitchLanguage,
   switchError,
   onDismissSwitchError,
@@ -62,7 +61,6 @@ export default function App({
   /** In which language: the session's active language profile, one of learner.languages. */
   language: LanguageInfo;
   learners: LearnerInfo[];
-  onSwitchLearner: (id: string) => void;
   onSwitchLanguage: (id: string) => void;
   /** Why the last learner or language switch failed, shown under the bar. */
   switchError: string | null;
@@ -590,7 +588,6 @@ export default function App({
         learner={learner}
         language={language}
         learners={learners}
-        onSwitchLearner={onSwitchLearner}
         onSwitchLanguage={onSwitchLanguage}
         onLanguagesChanged={onLearnerSaved}
         onManageLearners={onManageLearners}
