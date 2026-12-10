@@ -1,4 +1,5 @@
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { flagFor } from "../../shared/flags";
 import { ApiError, archiveLearner, createLearner, getContent, updateLearner } from "../api";
 import { AVATARS, AVATAR_GROUPS, isAvatarId } from "../../shared/avatars";
 import type { ContentReply, LearnerInfo, MeReply, Mode } from "../types";
@@ -112,33 +113,49 @@ export default function LearnerPicker({
                 <button
                   type="button"
                   data-pick
-                  className="group flex cursor-pointer items-start gap-3 rounded-xl text-left outline-none"
+                  className="group flex cursor-pointer flex-col gap-3 rounded-xl text-left outline-none"
                   onClick={() => onPick(l.id)}
                   data-testid={`pick-${l.name}`}
                 >
-                  <LearnerAvatar learner={l} learners={me.learners} size={48} />
-                  <span className="flex min-w-0 flex-col items-start gap-1">
-                    <span className="flex flex-wrap items-center gap-2 font-[family-name:var(--font-display)] text-lg font-semibold text-fg">
-                      {l.name}
-                      {l.mode === "kids" && <Badge tone="accent">Kids</Badge>}
-                      {me.learner?.id === l.id && <Badge>Now</Badge>}
+                  <span className="flex w-full items-center gap-3">
+                    <LearnerAvatar learner={l} learners={me.learners} size={48} />
+                    <span className="flex min-w-0 flex-1 flex-col items-start">
+                      <span className="flex flex-wrap items-center gap-2 font-[family-name:var(--font-display)] text-lg font-semibold text-fg">
+                        {l.name}
+                        {l.mode === "kids" && <Badge tone="accent">Kids</Badge>}
+                        {me.learner?.id === l.id && <Badge>Now</Badge>}
+                      </span>
+                      {/* The native language once, under the name (it is the
+                          same for every language a learner practises), not
+                          "English →" on each line (ld-7tm). */}
+                      {l.native_language && <span className="text-xs text-fg-3">Speaks {l.native_language}</span>}
                     </span>
-                    <span className="flex flex-col text-sm text-fg-2" data-testid={`languages-${l.name}`}>
-                      {l.languages.length === 0 && "No languages set yet"}
-                      {l.languages.map((g) => (
-                        <span key={g.id} className="flex flex-wrap items-center gap-x-1.5">
-                          {l.native_language ? `${l.native_language} → ` : ""}
-                          {/* The flag stays with its language when the line wraps. */}
-                          <span className="inline-flex items-center gap-1.5">
-                            <Flag locale={g.locale} />
-                            {languageLine(g)}
-                          </span>
-                        </span>
-                      ))}
+                    <span aria-hidden="true" className="pl-2 text-xl text-fg-3 transition-transform duration-100 group-hover:translate-x-0.5 group-hover:text-accent group-focus-visible:text-accent motion-reduce:group-hover:translate-x-0">
+                      →
                     </span>
                   </span>
-                  <span aria-hidden="true" className="ml-auto self-center pl-2 text-xl text-fg-3 transition-transform duration-100 group-hover:translate-x-0.5 group-hover:text-accent group-focus-visible:text-accent motion-reduce:group-hover:translate-x-0">
-                    →
+                  {/* The languages as stamps (ld-7tm): a flag each, the name
+                      and level on hover (title) and for a screen reader
+                      (the stamp's own text), no "English →" per line. A
+                      language with no flag shows its first two letters. */}
+                  <span className="flex flex-wrap gap-2 border-t border-line pt-3" data-testid={`languages-${l.name}`}>
+                    {l.languages.length === 0 && <span className="text-sm text-fg-3">No languages set yet</span>}
+                    {l.languages.map((g) => (
+                      <span
+                        key={g.id}
+                        title={languageLine(g)}
+                        className="inline-flex size-10 items-center justify-center rounded-lg border border-line-strong bg-raised text-2xl leading-none shadow-sm"
+                      >
+                        {flagFor(g.locale) ? (
+                          <Flag locale={g.locale} />
+                        ) : (
+                          <span aria-hidden="true" className="text-xs font-semibold text-fg-2 uppercase">
+                            {(g.target_language || "?").slice(0, 2)}
+                          </span>
+                        )}
+                        <span className="sr-only">{languageLine(g)}</span>
+                      </span>
+                    ))}
                   </span>
                 </button>
                 <div className="mt-auto flex justify-end gap-4">
