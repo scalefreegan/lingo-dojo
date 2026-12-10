@@ -459,6 +459,24 @@ function nativeEdits(generated) {
   return joinStatements([...stmts, BACKFILL_0028]);
 }
 
+// 0029_cloze_translation_lang (ld-rzu): every gap sentence's translation
+// already there was written while its language had one native language
+// (0028 filled it from the learner, and nothing could differ before), so
+// each is marked with that language's native language now: the language's
+// own, else its learner's.
+const MARK_0029 = "-- 0029 backfill:";
+const BACKFILL_0029 = `${MARK_0029} each translation is in its language's
+-- native language.
+UPDATE "cloze_items" AS c SET "translation_lang" = coalesce(nullif(btrim(p."native_language"), ''), l."native_language")
+FROM "language_profiles" AS p JOIN "learners" AS l ON l."id" = p."learner_id"
+WHERE p."id" = c."language_profile_id" AND c."translation" IS NOT NULL;`;
+
+function clozeLangEdits(generated) {
+  if (generated.includes(MARK_0029)) return generated; // already applied
+  const stmts = generated.split(BREAK).map((s) => s.trim()).filter(Boolean);
+  return joinStatements([...stmts, BACKFILL_0029]);
+}
+
 /* ---------------------------------- all ------------------------------------ */
 
 const EDITS = {
@@ -470,6 +488,7 @@ const EDITS = {
   "0008_revisit": revisitEdits,
   "0025_stickers": (generated) => setNull(generated, STICKER_SET_NULL),
   "0028_native_per_language": nativeEdits,
+  "0029_cloze_translation_lang": clozeLangEdits,
 };
 
 /** The migration `tag` as committed, from drizzle-kit's output for it. */

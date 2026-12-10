@@ -2390,6 +2390,15 @@ this adds **Fill the gap** to the mode picker and to Mixed.
     its meaning), through the same `checkTranslation`; a line glossed
     only word by word has none. It is read when the item is made from the
     example (`checkExample`).
+  Each translation names the language it is in (`translation_lang`,
+  migration 0029, ld-rzu): a generated one the native language its call
+  asked for, a session line's that session's (`conversations.native_language`;
+  blank: the language's now). The queue shows one only while that is the
+  language's native language now (`shownTranslation` in
+  `scripts/db/cloze.ts`, against `nativeOf`), so changing a language's native
+  language (per language since 0028) hides the old ones and changing it back
+  shows them again: nothing is cleared, nothing locked, no call made. 0029
+  marked every existing translation with its language's native language.
   Rows from before 0010 stay null: no backfill and no call to fill them
   (a generated sentence is never asked for again; an example's item is
   made once). The queue item carries it as `sentence.translation`

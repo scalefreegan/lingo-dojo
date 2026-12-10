@@ -735,6 +735,13 @@ export const clozeItems = pgTable(
      *  checkTranslation); a session line's is the turn's own gloss of that
      *  sentence, when it had one. Null: none (and every row from before 0010). */
     translation: text("translation"),
+    /** The language `translation` is written in (migration 0029, ld-rzu):
+     *  a generated sentence's is the native language its call asked for, a
+     *  session line's that session's. A translation is shown only while
+     *  this is the language's native language now (nativeOf), so a change
+     *  of native language hides the old ones and a change back shows them
+     *  again; nothing is cleared. Null with a translation: never shown. */
+    translationLang: text("translation_lang"),
     origin: text("origin").$type<"example" | "generated">().notNull(),
     /** practice.mjs clozeKey of the phrase as the item was made for it. */
     phraseKey: text("phrase_key").notNull(),

@@ -16,7 +16,7 @@
 import { and, eq, gt, inArray, isNotNull, lt, ne, sql, type SQL } from "drizzle-orm";
 import { checkExample, clozeKey, clozeable, clozeWritable, triedStill } from "../../scripts/cloze.mjs";
 import { forLanguageProfile, type Db, type LanguageProfileRef } from "./owned.ts";
-import { clozeCalls, clozeItems, phraseExamples, phrases as phrases_, turns } from "./schema.ts";
+import { clozeCalls, clozeItems, conversations, phraseExamples, phrases as phrases_, turns } from "./schema.ts";
 
 type ClozeRow = typeof clozeItems.$inferSelect;
 
@@ -48,8 +48,13 @@ export interface ClozeState {
 
 const usable = (r: ClozeRow): r is ClozeRow & { sentence: string; blankStart: number; blankEnd: number } =>
   r.sentence != null && r.blankStart != null && r.blankEnd != null && r.flaggedAt == null;
-const choice = (r: ClozeRow & { sentence: string; blankStart: number; blankEnd: number }): ClozeChoice => ({
-  id: r.id, sentence: r.sentence, blankStart: r.blankStart, blankEnd: r.blankEnd, origin: r.origin, translation: r.translation,
+/** A translation is shown only in the language's native language now
+ *  (ld-rzu): one written in another (the native language changed since)
+ *  stays stored, hidden, and shows again if the change is undone. */
+export const shownTranslation = (r: { translation: string | null; translationLang: string | null }, native: string): string | null =>
+  r.translation && r.translationLang != null && r.translationLang.trim().toLowerCase() === (native ?? "").trim().toLowerCase() ? r.translation : null;
+const choice = (r: ClozeRow & { sentence: string; blankStart: number; blankEnd: number }, native: string): ClozeChoice => ({
+  id: r.id, sentence: r.sentence, blankStart: r.blankStart, blankEnd: r.blankEnd, origin: r.origin, translation: shownTranslation(r, native),
 });
 
 /**
@@ -69,7 +74,9 @@ export async function clozeStates(
   db: Db,
   profile: LanguageProfileRef,
   phrases: ClozePhrase[],
-  opts: { locale: string; level: string; now?: Date },
+  /** `native`: the language's native language now (nativeOf), the one a
+   *  shown translation must be in. */
+  opts: { locale: string; level: string; native: string; now?: Date },
 ): Promise<Map<string, ClozeState>> {
   const mine = forLanguageProfile(db, profile);
   const key = new Map(phrases.map((p) => [p.id, clozeKey(p)]));
@@ -102,6 +109,11 @@ export async function clozeStates(
     const turnIds = [...new Set(examples.map((e) => e.turnId).filter((id): id is string => !!id))];
     const turnRows = turnIds.length ? await mine.list(turns, inArray(turns.id, turnIds)) : [];
     const turnOf = new Map(turnRows.map((t) => [t.id, t]));
+    // A session line's translation is that session's gloss, in the native
+    // language the session had (its snapshot), not necessarily today's.
+    const convIds = [...new Set(turnRows.map((t) => t.conversationId))];
+    const convRows = convIds.length ? await mine.list(conversations, inArray(conversations.id, convIds)) : [];
+    const nativeOfConv = new Map(convRows.map((c) => [c.id, c.nativeLanguage]));
     const byId = new Map(scan.map((p) => [p.id, p]));
     let made = false;
     for (const e of examples) {
@@ -112,6 +124,8 @@ export async function clozeStates(
       try {
         await mine.insertOrIgnore(clozeItems, {
           phraseId: p.id, phraseKey: key.get(p.id)!, origin: "example", exampleId: e.id, sentence: c.sentence, blankStart: c.start, blankEnd: c.end, translation: c.translation ?? null,
+          // A session that didn't record one (blank): today's.
+          translationLang: c.translation ? (t && nativeOfConv.get(t.conversationId)?.trim()) || opts.native || null : null,
         });
         made = true;
       } catch (err) {
@@ -127,7 +141,7 @@ export async function clozeStates(
   for (const p of phrases) {
     const k = key.get(p.id);
     const mineNow = rows.filter((r) => r.phraseId === p.id && r.phraseKey === k);
-    const items = mineNow.filter(usable).map(choice);
+    const items = mineNow.filter(usable).map((r) => choice(r, opts.native));
     // A call was made for these words and meaning: it left sentences (kept
     // or flagged), or a "nothing usable" mark that still holds (cloze.mjs
     // triedStill: 30 days, and made under the current rules).
@@ -144,6 +158,8 @@ export interface Generated {
   /** clozeKey of the phrase as it was sent to the model. */
   phraseKey: string;
   sentences: { sentence: string; start: number; end: number; translation?: string | null }[];
+  /** The native language the call asked the translations in. */
+  lang: string;
 }
 
 /**
@@ -172,7 +188,7 @@ export async function storeGenerated(db: Db, profile: LanguageProfileRef, result
       }
       const rows = await mine.insertOrIgnore(
         clozeItems,
-        g.sentences.map((s) => ({ phraseId: g.phraseId, phraseKey: g.phraseKey, origin: "generated" as const, sentence: s.sentence, blankStart: s.start, blankEnd: s.end, translation: s.translation ?? null })),
+        g.sentences.map((s) => ({ phraseId: g.phraseId, phraseKey: g.phraseKey, origin: "generated" as const, sentence: s.sentence, blankStart: s.start, blankEnd: s.end, translation: s.translation ?? null, translationLang: s.translation ? g.lang : null })),
       );
       kept += Array.isArray(rows) ? rows.length : 0;
     } catch (err) {
