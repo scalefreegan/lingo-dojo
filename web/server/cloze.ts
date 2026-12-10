@@ -99,7 +99,7 @@ export async function clozeStatus(ctx: LearnerCtx): Promise<{ writing: boolean; 
  */
 export async function withCloze(ctx: LearnerCtx, phrases: CandidatePhrase[]): Promise<CandidatePhrase[]> {
   try {
-    const states = await clozeStates(rawDb(), ctx.language, phrases, { locale: targetLocale(ctx), level: ctx.language.level });
+    const states = await clozeStates(rawDb(), ctx.language, phrases, { locale: targetLocale(ctx), level: ctx.language.level, native: nativeOf(ctx.learner, ctx.language) || "English" });
     return phrases.map((p) => {
       const s = states.get(p.id);
       return s ? { ...p, cloze: s.items, clozeNeeded: s.needed } : p;
@@ -183,7 +183,7 @@ async function write(
   const kept = await storeGenerated(
     rawDb(),
     profile,
-    sent.map((p, i) => ({ phraseId: p.id, phraseKey: p.key, sentences: sentences[i] })),
+    sent.map((p, i) => ({ phraseId: p.id, phraseKey: p.key, sentences: sentences[i], lang: opts.nativeLanguage })),
   );
   // Only for diagnosis: the call counts already.
   await clozeCallDone(rawDb(), profile, callId, kept).catch((e) => console.warn("[lingo-dojo] cloze: the call's outcome wasn't noted:", String(e?.message || e)));

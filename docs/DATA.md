@@ -634,7 +634,8 @@ cloze_items     id, phrase_id, learner_id, language_profile_id, phrase_key,
                 sentence, blank_start, blank_end (all three null: a
                 generated "nothing usable" mark), hint (unused),
                 translation (the sentence's meaning, null for none;
-                only with a sentence; migration 0010),
+                only with a sentence; migration 0010), translation_lang
+                (the language it is in; migration 0029),
                 origin (example|generated), example_id, flagged_at,
                 created_at
                 fk (example_id, phrase_id) → phrase_examples, cascade;
@@ -2392,6 +2393,18 @@ this adds **Fill the gap** to the mode picker and to Mixed.
     its meaning), through the same `checkTranslation`; a line glossed
     only word by word has none. It is read when the item is made from the
     example (`checkExample`).
+  Each translation names the language it is in (`translation_lang`,
+  migration 0029, ld-rzu): a generated one the native language its call
+  asked for, a session line's that session's (`conversations.native_language`;
+  blank: the language's now). The queue shows one only while that is the
+  language's native language now (`shownTranslation` in
+  `scripts/db/cloze.ts`, against `nativeOf`), so changing a language's native
+  language (per language since 0028) hides the old ones and changing it back
+  shows them again: nothing is cleared, nothing locked, no call made (so a
+  card whose translation is hidden stays without one until the change is
+  undone). 0029 marked every existing translation: a session line's with
+  the native language its session recorded, any other with its language's
+  native language now, else English (what the app asks in when none is set).
   Rows from before 0010 stay null: no backfill and no call to fill them
   (a generated sentence is never asked for again; an example's item is
   made once). The queue item carries it as `sentence.translation`
