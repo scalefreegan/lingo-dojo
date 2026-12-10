@@ -250,7 +250,8 @@ function EditLearner({ learner, learners, onSaved, onCancel }: { learner: Learne
       await updateLearner(learner.id, {
         name,
         ...(avatar === start ? {} : { avatar }),
-        ...(native.trim() === learner.native_language.trim() ? {} : { native_language: native }),
+        // Never a blank: it would leave new languages with no native language.
+        ...(!native.trim() || native.trim() === learner.native_language.trim() ? {} : { native_language: native.trim() }),
       });
       await onSaved();
     } catch (err) {
@@ -269,19 +270,21 @@ function EditLearner({ learner, learners, onSaved, onCancel }: { learner: Learne
             <input className={inputClass} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </label>
         </div>
-        <label className="flex flex-col gap-1 text-sm text-fg-2 sm:text-xs">
+        <div className="flex flex-col gap-1 text-sm text-fg-2 sm:text-xs">
+        <label className="flex flex-col gap-1">
           New languages are learned from
           {names.length > 0 ? (
-            <select className={inputClass} value={native} onChange={(e) => setNative(e.target.value)} data-testid="edit-learner-native">
+            <select className={inputClass} value={native} onChange={(e) => setNative(e.target.value)} aria-describedby={`native-hint-${learner.id}`} data-testid="edit-learner-native">
               {options.map((n) => (
                 <option key={n}>{n}</option>
               ))}
             </select>
           ) : (
-            <input className={inputClass} maxLength={80} value={native} onChange={(e) => setNative(e.target.value)} data-testid="edit-learner-native" />
+            <input className={inputClass} maxLength={80} value={native} onChange={(e) => setNative(e.target.value)} aria-describedby={`native-hint-${learner.id}`} data-testid="edit-learner-native" />
           )}
-          <span className="text-fg-3">Each language already added keeps its own; change one in its Profile.</span>
         </label>
+        <span id={`native-hint-${learner.id}`} className="text-fg-3">Each language already added keeps its own; change one in its Profile.</span>
+        </div>
         <AvatarPicker value={avatar} onChange={setAvatar} initial={<LearnerAvatar learner={{ id: learner.id, name: name || learner.name, avatar: null }} learners={learners} size={40} />} />
         {error && <p className="text-sm text-err">{error}</p>}
         <div className="flex items-center gap-2">
