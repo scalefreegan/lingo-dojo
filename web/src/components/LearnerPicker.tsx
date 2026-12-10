@@ -220,8 +220,24 @@ export default function LearnerPicker({
 function EditLearner({ learner, learners, onSaved, onCancel }: { learner: LearnerInfo; learners: LearnerInfo[]; onSaved: () => void | Promise<void>; onCancel: () => void }) {
   const [name, setName] = useState(learner.name);
   const [avatar, setAvatar] = useState<string | null>(isAvatarId(learner.avatar) ? learner.avatar : null);
+  // The language a new one starts from (ld-qaj): the learner's own native
+  // language. Each language keeps its own (ld-6uq); this changes none of them.
+  const [native, setNative] = useState(learner.native_language);
+  const [names, setNames] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    getContent(learner.mode).then(
+      (c) => live && setNames(c.languages.map((l) => l.name)),
+      () => live && setNames([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [learner.mode]);
+  const options = [...new Set([learner.native_language, native, ...names])].filter(Boolean);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -231,7 +247,11 @@ function EditLearner({ learner, learners, onSaved, onCancel }: { learner: Learne
       // The picture only when it changed: an id this build doesn't draw
       // (shown as none) survives a name-only edit.
       const start = isAvatarId(learner.avatar) ? learner.avatar : null;
-      await updateLearner(learner.id, avatar === start ? { name } : { name, avatar });
+      await updateLearner(learner.id, {
+        name,
+        ...(avatar === start ? {} : { avatar }),
+        ...(native.trim() === learner.native_language.trim() ? {} : { native_language: native }),
+      });
       await onSaved();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -249,6 +269,19 @@ function EditLearner({ learner, learners, onSaved, onCancel }: { learner: Learne
             <input className={inputClass} required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
           </label>
         </div>
+        <label className="flex flex-col gap-1 text-sm text-fg-2 sm:text-xs">
+          New languages are learned from
+          {names.length > 0 ? (
+            <select className={inputClass} value={native} onChange={(e) => setNative(e.target.value)} data-testid="edit-learner-native">
+              {options.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          ) : (
+            <input className={inputClass} maxLength={80} value={native} onChange={(e) => setNative(e.target.value)} data-testid="edit-learner-native" />
+          )}
+          <span className="text-fg-3">Each language already added keeps its own; change one in its Profile.</span>
+        </label>
         <AvatarPicker value={avatar} onChange={setAvatar} initial={<LearnerAvatar learner={{ id: learner.id, name: name || learner.name, avatar: null }} learners={learners} size={40} />} />
         {error && <p className="text-sm text-err">{error}</p>}
         <div className="flex items-center gap-2">
