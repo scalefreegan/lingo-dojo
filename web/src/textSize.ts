@@ -24,3 +24,27 @@ export function readTextSize(raw: string | null | undefined): TextSize {
 export function textScale(size: TextSize): number {
   return TEXT_SIZES.find((s) => s.id === size)?.scale ?? 1;
 }
+
+/* A learner's line carries no language marks (the dojo master's segments
+ * do), and it may be English: a question to the dojo master, a word they
+ * didn't know. So only its runs in a script other than Latin are drawn at
+ * the text size: Chinese, Japanese, Korean, Cyrillic and the rest, with the
+ * punctuation inside or right after them (你好！). A Latin-script target
+ * (Spanish, French) can't be told apart from English this way, and reads
+ * at the page's size already, so its lines stay as they are. */
+const SCALED = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\p{Script=Bopomofo}\\p{Script=Cyrillic}\\p{Script=Greek}\\p{Script=Arabic}\\p{Script=Hebrew}\\p{Script=Thai}\\p{Script=Devanagari}";
+const RUN = new RegExp(`[${SCALED}](?:[${SCALED}\\u3000-\\u303f\\uff00-\\uffef\\s\\d,.!?;:'"()«»…-]*[${SCALED}\\u3000-\\u303f\\uff00-\\uffef!?.…])?`, "gu");
+
+/** `text` cut into pieces, `scaled` where it is in a non-Latin script. */
+export function scaledRuns(text: string): { text: string; scaled: boolean }[] {
+  const out: { text: string; scaled: boolean }[] = [];
+  let at = 0;
+  for (const m of text.matchAll(RUN)) {
+    const start = m.index ?? 0;
+    if (start > at) out.push({ text: text.slice(at, start), scaled: false });
+    out.push({ text: m[0], scaled: true });
+    at = start + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at), scaled: false });
+  return out;
+}

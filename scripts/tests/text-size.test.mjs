@@ -15,3 +15,14 @@ test("text size: kept on the server per language, unknown values read as Normal,
   assert.deepEqual([...scales].sort((a, b) => a - b), scales, "in order");
   assert.ok(new Set(scales).size === scales.length);
 });
+
+test("text size: a learner's line scales its non-Latin runs only", async () => {
+  const { scaledRuns } = await import("../../web/src/textSize.ts");
+  const join = (t) => scaledRuns(t).map((r) => (r.scaled ? `[${r.text}]` : r.text)).join("");
+  assert.equal(join("我要一碗牛肉面。"), "[我要一碗牛肉面。]");
+  assert.equal(join("How do I say 你好！ again?"), "How do I say [你好！] again?");
+  assert.equal(join("Can you repeat that?"), "Can you repeat that?");
+  assert.equal(join("Quiero un café, por favor."), "Quiero un café, por favor.");
+  assert.equal(join("我要 two 碗"), "[我要] two [碗]");
+  assert.equal(join("Привет, как дела?"), "[Привет, как дела?]");
+});

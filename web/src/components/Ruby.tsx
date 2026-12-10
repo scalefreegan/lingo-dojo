@@ -89,11 +89,11 @@ export function RubyToggle({ locale, className = "" }: { locale: string | null |
 /** Normal / Large / Larger / Largest for the target language's words in a
  *  scene, for every language (Mandarin's characters most need it). Each
  *  choice is an "A" drawn at its own size, named in full for a screen
- *  reader. */
+ *  reader; pressed buttons like the Readings switch beside it. */
 export function TextSizeControl({ className = "" }: { className?: string }) {
   const { textSize, setTextSize } = useScript();
   return (
-    <div role="radiogroup" aria-label="Text size" className={`flex items-center gap-1 ${className}`} data-testid="text-size">
+    <div role="group" aria-label="Text size" className={`flex items-center gap-1 ${className}`} data-testid="text-size">
       <span className="text-sm text-fg-3 sm:text-xs" aria-hidden="true">
         Size
       </span>
@@ -101,8 +101,7 @@ export function TextSizeControl({ className = "" }: { className?: string }) {
         <button
           key={s.id}
           type="button"
-          role="radio"
-          aria-checked={textSize === s.id}
+          aria-pressed={textSize === s.id}
           aria-label={s.label}
           title={`Text size: ${s.label}`}
           className={`grid size-7 place-items-center rounded-full border leading-none ${textSize === s.id ? "border-accent bg-accent-soft text-accent" : "border-line text-fg-2 hover:bg-raised"}`}

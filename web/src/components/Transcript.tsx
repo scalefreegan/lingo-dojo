@@ -1,4 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { scaledRuns } from "../textSize";
 import { Glossed } from "./Glossed";
 import { GlossStar } from "./GlossStar";
 import { CharTerm } from "./Ruby";
@@ -311,9 +312,10 @@ const TranscriptRow = memo(function TranscriptRow({
             {directText(m.text)}
           </>
         ) : (
-          // What the learner said, at the text size: it is in the target
-          // language when it is practice (mixed lines scale whole).
-          <span className="ld-target">{pickText(m.text) ?? m.text}</span>
+          // What the learner said: only its non-Latin runs at the text
+          // size (src/textSize.ts), so English asked of the dojo master
+          // stays the size of the dojo master's English.
+          scaledRuns(pickText(m.text) ?? m.text).map((r, k) => (r.scaled ? <span key={k} className="ld-target">{r.text}</span> : r.text))
         )}
       </div>
     );
@@ -392,7 +394,7 @@ const TranscriptRow = memo(function TranscriptRow({
                 {/* accent-hover, not accent: accent on accent-soft is 4.34:1 in
                     the adult dark theme; hover is 5.47:1 there and no lower
                     in the others. */}
-                <CharTerm text={picked.gloss.term} locale={locale} reading={picked.gloss.reading} className="font-medium text-accent-hover" />
+                <CharTerm text={picked.gloss.term} locale={locale} reading={picked.gloss.reading} className="ld-target font-medium text-accent-hover" />
                 <span className="text-fg-3"> — </span>
                 {picked.gloss.meaning}
               </span>

@@ -396,7 +396,11 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   them with them (their `<rt>` is in em), the learner's own lines and the
   phrase hints: one CSS variable `--target-scale` on `<html>`, set by
   `ScriptProvider`, read by `.ld-target`. The English around them, the
-  speaker labels and the controls keep their size. Mandarin was the reason:
+  speaker labels and the controls keep their size; a learner's own line has
+  no language marks, so only its runs in a non-Latin script scale
+  (`scaledRuns`: a Spanish learner's lines stay as typed, English asked in a
+  Chinese scene stays 1×). The definition card's term scales with the line.
+  Scenes only: Practice and the Phrase bank keep their own sizes. Mandarin was the reason:
   at the page's 14 px a character's strokes are hard to see.
   The readings come from the browser, not the dojo master or a model:
   `web/src/script/zh.ts` runs pinyin-pro word by word (so 銀行 reads yín
