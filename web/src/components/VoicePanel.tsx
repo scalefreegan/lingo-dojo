@@ -6,7 +6,7 @@ import {
 import { startRecording, type Recording } from "../recorder";
 import { Mochi, type MochiMood } from "./Mascots";
 import { SessionTimeline } from "./SessionTimeline";
-import { RubyToggle } from "./Ruby";
+import { RubyToggle, TextSizeControl } from "./Ruby";
 import { reloadMyReadings } from "../script/ruby.tsx";
 import { SessionRecap } from "./SessionRecap";
 import { SessionStickers } from "./Stickers";
@@ -2419,6 +2419,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
             </button>
           )}
           {started && <RubyToggle locale={locale} />}
+          {started && <TextSizeControl />}
         </div>
       )}
       {started && (

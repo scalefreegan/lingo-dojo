@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { TEXT_SIZES } from "../textSize";
 import { rubyPieces, unsureLabel, useCheck, useCorrectionsVersion, useRuby, useRubyMode, useScript, useZhReader } from "../script/ruby.tsx";
 import { hintFor, isHan, readMarked, scriptFor } from "../script/script.ts";
 
@@ -79,6 +80,38 @@ export function RubyToggle({ locale, className = "" }: { locale: string | null |
           onClick={() => setMode(m)}
         >
           {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Normal / Large / Larger / Largest for the target language's words in a
+ *  scene, for every language (Mandarin's characters most need it). Each
+ *  choice is an "A" drawn at its own size, named in full for a screen
+ *  reader. */
+export function TextSizeControl({ className = "" }: { className?: string }) {
+  const { textSize, setTextSize } = useScript();
+  return (
+    <div role="radiogroup" aria-label="Text size" className={`flex items-center gap-1 ${className}`} data-testid="text-size">
+      <span className="text-sm text-fg-3 sm:text-xs" aria-hidden="true">
+        Size
+      </span>
+      {TEXT_SIZES.map((s, i) => (
+        <button
+          key={s.id}
+          type="button"
+          role="radio"
+          aria-checked={textSize === s.id}
+          aria-label={s.label}
+          title={`Text size: ${s.label}`}
+          className={`grid size-7 place-items-center rounded-full border leading-none ${textSize === s.id ? "border-accent bg-accent-soft text-accent" : "border-line text-fg-2 hover:bg-raised"}`}
+          onClick={() => setTextSize(s.id)}
+          data-testid={`text-size-${s.id}`}
+        >
+          <span aria-hidden="true" style={{ fontSize: `${11 + i * 3}px` }}>
+            A
+          </span>
         </button>
       ))}
     </div>

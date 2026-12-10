@@ -21,6 +21,7 @@ export const PREFS = {
   "picture-level": { base: "lingo-dojo.picture-level.v1", rule: "latest", max: 64 },
   "phrase-hints": { base: "lingo-dojo.phrase-hints.v1", rule: "latest", max: 64 },
   coaching: { base: "lingo-dojo.coaching.v1", rule: "latest", max: 64 },
+  "text-size": { base: "lingo-dojo.text-size.v1", rule: "latest", max: 64 },
 } as const satisfies Record<string, { base: string; rule: "latest" | "fallback"; max: number }>;
 
 export type PrefKey = keyof typeof PREFS;

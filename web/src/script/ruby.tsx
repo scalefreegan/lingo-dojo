@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import type { TextSize } from "../textSize.ts";
 import { getMyReadings, getSharedReadings } from "../api.ts";
 import type { MyReading, SharedReadingEntry } from "../../shared/readings.ts";
 import { readingIn, resolveMode, scriptFor, type RubyMode } from "./script.ts";
@@ -16,6 +17,9 @@ export interface ScriptState {
   /** The profile's stored choice (null: never chose). */
   stored: string | null;
   setMode: (mode: RubyMode) => void;
+  /** How big the target language's words are drawn (src/textSize.ts). */
+  textSize: TextSize;
+  setTextSize: (size: TextSize) => void;
   /** Kids mode: the character card is sized and worded for a child. */
   kids: boolean;
   /** Open the character card for `ch`, read for `locale`; `from` is the
@@ -44,7 +48,7 @@ export interface CharContext {
   grownUp?: boolean;
 }
 
-const NONE: ScriptState = { stored: null, setMode: () => undefined, kids: false, openChar: () => undefined, languageId: null };
+const NONE: ScriptState = { stored: null, setMode: () => undefined, textSize: "normal", setTextSize: () => undefined, kids: false, openChar: () => undefined, languageId: null };
 export const ScriptContext = createContext<ScriptState>(NONE);
 export const useScript = () => useContext(ScriptContext);
 

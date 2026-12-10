@@ -27,7 +27,7 @@ function HintList({ hints, locale, veiled, className }: { hints: Hint[]; locale:
     <ul ref={ref} className={`relative flex min-h-0 flex-col gap-1 overflow-y-auto ${veiled ? VEIL : ""} ${className}`} inert={veiled} data-veiled={veiled || undefined}>
       {hints.map((h) => (
         <li key={h.term} className="rounded-lg px-1.5 py-1 text-sm leading-snug">
-          <CharTerm text={h.term} locale={locale} reading={h.reading} className="font-medium text-fg" />
+          <CharTerm text={h.term} locale={locale} reading={h.reading} className="ld-target font-medium text-fg" />
           <span className="block text-fg-3">{h.meaning}</span>
         </li>
       ))}

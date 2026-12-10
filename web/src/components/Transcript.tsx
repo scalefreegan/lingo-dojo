@@ -311,7 +311,9 @@ const TranscriptRow = memo(function TranscriptRow({
             {directText(m.text)}
           </>
         ) : (
-          (pickText(m.text) ?? m.text)
+          // What the learner said, at the text size: it is in the target
+          // language when it is practice (mixed lines scale whole).
+          <span className="ld-target">{pickText(m.text) ?? m.text}</span>
         )}
       </div>
     );
@@ -341,7 +343,7 @@ const TranscriptRow = memo(function TranscriptRow({
                   its own left the words a third of the screen. */}
               <span className="block font-[family-name:var(--font-display)] text-xs text-fg-3 sm:hidden">{lineLabel(l)}</span>
               {(l.segments?.length ? l.segments : [{ lang: "native" as const, text: l.text }]).map((g, k) => (
-                <span key={k} className={g.lang === "target" ? "font-medium text-accent" : ""} lang={g.lang === "target" ? (locale ?? undefined) : undefined} data-pace={g.slow ? "slow" : undefined} title={g.slow ? "Spoken slowly" : undefined}>
+                <span key={k} className={g.lang === "target" ? "ld-target font-medium text-accent" : ""} lang={g.lang === "target" ? (locale ?? undefined) : undefined} data-pace={g.slow ? "slow" : undefined} title={g.slow ? "Spoken slowly" : undefined}>
                   {k > 0 && !/^[.,;:!?)\]»…]/.test(g.text) ? " " : ""}
                   {g.lang === "target" ? <Glossed text={g.text} glosses={glosses} hints={m.role === "master" ? m.glosses : undefined} locale={locale ?? undefined} picked={picked?.at === `${i}:${j}` ? picked.gloss : null} onPick={(gl) => onPick(`${i}:${j}`, gl)} /> : g.text}
                 </span>
