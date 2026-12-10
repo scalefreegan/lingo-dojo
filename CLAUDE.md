@@ -132,8 +132,12 @@ cards: the scene up next with Start the scene (`App.startScene`; Back to the
 scene while one is going; Pick a scene when none is picked), and Practice
 (for an adult one sentence from `GET /api/practice`'s counts for the drill
 the tab will open on, within the day's limits: `practiceAsk` and
-`practiceLine` in `web/src/home.ts`, a read that starts no generation; a
-kids learner's card is the word game, with no numbers and no call). The app's name in the
+`practiceLine` in `web/src/home.ts`, a read that starts no generation; an
+adult's card also picks the drill and how many cards, the `practice` choice
+the tab reads (`web/src/practicePrefs.ts`, shared), and **Start practice**
+opens the tab started (App's `practiceStart`, taken by `PracticeView` or
+`PictureGameView` once their counts are in; ld-o5a); a kids learner's card
+is the word game, with no numbers and no call). The app's name in the
 top bar, the menu's Home and Go's ← Home lead there. Home is also where a
 scene is set up (ld-8fh, docs/VOICE.md §Home): Scene and Customize are not
 tabs but Home's panels (`homePanel` in App.tsx, type `HomePanel`; the

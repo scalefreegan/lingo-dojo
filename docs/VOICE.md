@@ -106,7 +106,17 @@ active language, then two cards.
   focused even when it was open already (App's `panelFocus`). A started
   scene closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
   "the Customize tab" mean these panels.
-- **Practice what you know** (kids: Play the word game): the Practice tab.
+- **Practice what you know** (kids: Play the word game): the Practice tab,
+  set up here like the scene beside it (ld-o5a): for an adult, the card
+  shows what is ready for the drill picked, the **Drill** (Flashcards,
+  Listening, Speak it, Fill the gap, Pictures, Mixed) and **How many
+  cards?** (5, 10, 20), kept in the language's `practice` choice the tab
+  reads (`web/src/practicePrefs.ts`), and **Start practice** (Play pictures
+  for the picture game) opens the tab and starts the session as soon as its
+  counts are in (a round already going goes on; a setup that can't run the
+  drill stays on the tab's start screen, which says why). **More options**
+  is the tab's start screen (which way, the stats). The bar's Practice only
+  opens the tab.
   For an adult the card says what is waiting, in one sentence from the counts
   of `GET /api/practice` (`practiceLine` in `web/src/home.ts`), asked for the
   drill the tab will open on (the language's kept `practice` choice,

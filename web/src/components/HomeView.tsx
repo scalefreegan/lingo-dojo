@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { PRACTICE_LENGTHS, PRACTICE_MODES, readPracticePrefs, type PracticePrefs } from "../practicePrefs";
 import type { LanguageInfo, LearnerInfo } from "../types";
 import { practiceStats } from "../practiceApi";
 import { practiceAsk, practiceLine } from "../home";
-import { readPref } from "../prefs";
+import { keepPref, readPref } from "../prefs";
 import { scenesWord } from "../../shared/scenes.ts";
 import { Flag } from "./Flag";
 import { MinutesPicker } from "./GoTab";
@@ -38,6 +39,7 @@ export default function HomeView({
   minuteChoices,
   onMinutes,
   onStart,
+  onStartPractice,
   onTab,
   panel,
   onPanel,
@@ -66,6 +68,8 @@ export default function HomeView({
   onMinutes: (minutes: number | null) => void;
   /** Start the scene (App startScene): the Go tab, started. */
   onStart: () => void;
+  /** Start practice with the card's choices (App: the Practice tab, started). */
+  onStartPractice: () => void;
   onTab: (t: Tab) => void;
   /** The open panel; App renders it as `children`. */
   panel: HomePanel;
@@ -132,7 +136,7 @@ export default function HomeView({
             <h3 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-2xl" : "text-xl"}`}>{kids ? "Play a scene" : "Jump into a scene"}</h3>
           </div>
           <p className="text-sm text-fg-2">
-            {kids ? "Talk with Sensei Mochi, out loud." : "Sensei Mochi runs it out loud with native voices. Answer by talking, or type if you'd rather."}
+            {kids ? "Talk with Sensei Mochi, out loud." : "Sensei Mochi runs it out loud. Talk, or type if you'd rather."}
           </p>
           <div className="flex flex-1 flex-col gap-0.5 rounded-xl bg-panel/70 px-3 py-2">
             <span className="text-xs tracking-wide text-fg-3 uppercase">{live ? "Going now" : "Up next"}</span>
@@ -208,15 +212,19 @@ export default function HomeView({
             <Tako size={44} className="shrink-0" />
             <h3 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-2xl" : "text-xl"}`}>{kids ? "Play the word game" : "Practice what you know"}</h3>
           </div>
-          <p className="text-sm text-fg-2">
-            {kids ? "Hear a word, tap its picture." : "Flashcards, listening, speaking and fill the gap, on the phrases from your scenes."}
-          </p>
-          <div className="flex flex-1 flex-col justify-center">{!kids && <PracticeLine languageId={language.id} />}</div>
-          <div>
-            <Button variant="primary" className={BIG} onClick={() => onTab("practice")} data-testid="home-practice-go">
-              {kids ? "Play" : "Practice"}
-            </Button>
-          </div>
+          <p className="text-sm text-fg-2">{kids ? "Hear a word, tap its picture." : "Drills on the phrases from your scenes."}</p>
+          {kids ? (
+            <>
+              <div className="flex-1" />
+              <div>
+                <Button variant="primary" className={BIG} onClick={() => onTab("practice")} data-testid="home-practice-go">
+                  Play
+                </Button>
+              </div>
+            </>
+          ) : (
+            <PracticeSetup languageId={language.id} onStart={onStartPractice} onMore={() => onTab("practice")} />
+          )}
         </section>
       </div>
 
@@ -260,14 +268,25 @@ export default function HomeView({
 const BIG = "justify-center px-5 py-2.5 text-base";
 const QUIET = "rounded-md text-sm text-fg-2 underline decoration-dotted underline-offset-4 hover:text-fg";
 
-/** What is waiting in Practice, in words: for the drill the tab will open
- *  on, so the two never disagree. Nothing while it loads, when the read
- *  fails, or when that drill is the picture game (no card counts): the card
- *  stands without it. */
-function PracticeLine({ languageId }: { languageId: string }) {
+/** Home's Practice card for an adult (ld-o5a): the same choices as the
+ *  Practice tab's start screen that matter before a session (the drill and
+ *  how many cards; which way stays on the tab, More options), kept in the
+ *  language's `practice` choice the tab reads, and Start practice. Laid out
+ *  like the scene card beside it: what is waiting, the choices, the press.
+ *  The waiting line is for the drill picked, so the two never disagree; a
+ *  read that starts no generation (`practiceAsk`, `practiceLine`). */
+function PracticeSetup({ languageId, onStart, onMore }: { languageId: string; onStart: () => void; onMore: () => void }) {
+  const [prefs, setPrefs] = useState<PracticePrefs>(() => readPracticePrefs(readPref(languageId, "practice")));
+  const choose = (change: Partial<PracticePrefs>) => {
+    const next = { ...prefs, ...change };
+    setPrefs(next);
+    keepPref(languageId, "practice", JSON.stringify(next));
+  };
   const [line, setLine] = useState<string | null>(null);
+  const kept = JSON.stringify(prefs);
   useEffect(() => {
-    const ask = practiceAsk(readPref(languageId, "practice"));
+    setLine(null);
+    const ask = practiceAsk(kept);
     if (!ask) return;
     const ctrl = new AbortController();
     practiceStats(ask.mode, ask.direction, ctrl.signal).then(
@@ -277,11 +296,75 @@ function PracticeLine({ languageId }: { languageId: string }) {
       },
     );
     return () => ctrl.abort();
-  }, [languageId]);
-  if (!line) return null;
+  }, [languageId, kept]);
+  const pictures = prefs.mode === "pictures";
+  const hint = PRACTICE_MODES.find((m) => m.value === prefs.mode)?.hint ?? "";
   return (
-    <p className="rounded-xl bg-raised px-3 py-2 text-sm text-fg-2" data-testid="home-practice-line">
-      {line}
-    </p>
+    <>
+      <div className="flex flex-1 flex-col gap-0.5 rounded-xl bg-raised px-3 py-2">
+        <span className="text-xs tracking-wide text-fg-3 uppercase">Ready now</span>
+        <span className="text-sm text-fg" data-testid="home-practice-line">
+          {pictures ? "Your words with pictures, then shared ones." : (line ?? "…")}
+        </span>
+        <span className="text-sm text-fg-3">{hint}.</span>
+      </div>
+      <ChoiceRow
+        label="Drill"
+        testId="home-practice-mode"
+        options={PRACTICE_MODES.map((m) => ({ value: m.value, label: m.label, title: m.hint }))}
+        value={prefs.mode}
+        onChange={(mode) => choose({ mode })}
+      />
+      {!pictures && (
+        <ChoiceRow
+          label="How many cards?"
+          testId="home-practice-length"
+          options={PRACTICE_LENGTHS.map((n) => ({ value: n, label: String(n) }))}
+          value={prefs.length}
+          onChange={(length) => choose({ length })}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button variant="primary" className={BIG} onClick={onStart} data-testid="home-practice-go">
+          {pictures ? "Play pictures" : "Start practice"}
+        </Button>
+        <button type="button" className={QUIET} onClick={onMore} data-testid="home-practice-more">
+          More options
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** A row of choices in the scene card's minutes picker's look: a label and
+ *  pills, one picked. */
+function ChoiceRow<T extends string | number>({ label, options, value, onChange, testId }: { label: string; options: { value: T; label: string; title?: string }[]; value: T; onChange: (v: T) => void; testId: string }) {
+  const labelId = useId();
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+      <span id={labelId} className="text-sm text-fg-2">
+        {label}
+      </span>
+      <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-1.5" data-testid={testId}>
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <button
+              key={String(o.value)}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              title={o.title}
+              onClick={() => onChange(o.value)}
+              className={`rounded-full border px-3 py-1 text-sm tabular-nums transition-colors sm:px-2.5 sm:text-xs ${
+                on ? "border-accent bg-accent-soft text-accent" : "border-line bg-panel text-fg-2 hover:border-line-strong"
+              }`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }

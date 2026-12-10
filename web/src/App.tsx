@@ -134,8 +134,18 @@ export default function App({
     setTab("home");
     setPanelFocus(panel !== null);
   }, []);
+  // Home's Start practice (ld-o5a): the Practice tab, asked to start a
+  // session with the card's choices as soon as its counts are in. Pending
+  // here, taken by the page (`onAutoStarted`); the bar's own Practice only
+  // opens the tab.
+  const [practiceStart, setPracticeStart] = useState(false);
+  const startPractice = useCallback(() => {
+    setPracticeStart(true);
+    setTab("practice");
+  }, []);
   const barTab = useCallback((t: Tab) => {
     setPanelFocus(false);
+    setPracticeStart(false);
     setTab(t);
   }, []);
 
@@ -623,7 +633,7 @@ export default function App({
             {tab === "home" && (
               <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
                 warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
-                onStart={startScene} onTab={setTab} panel={homePanel} onPanel={setHomePanel} focusPanel={panelFocus} onPanelShown={() => setPanelFocus(false)}>
+                onStart={startScene} onStartPractice={startPractice} onTab={setTab} panel={homePanel} onPanel={setHomePanel} focusPanel={panelFocus} onPanelShown={() => setPanelFocus(false)}>
                 {/* Home's panels (ld-8fh): what were the Scene and Customize
                     tabs, opened under the cards one at a time. */}
                 {homePanel === "scene" && (
@@ -676,7 +686,7 @@ export default function App({
                 onRevisitUsed={revisitUsed}
               />
             </div>
-            {tab === "practice" && (mode === "kids" ? <KidsGameView key={language.id} /> : <PracticeView />)}
+            {tab === "practice" && (mode === "kids" ? <KidsGameView key={language.id} /> : <PracticeView autoStart={practiceStart} onAutoStarted={() => setPracticeStart(false)} />)}
             {/* The picture library (ld-318): adults only; a kids learner's menu
                 doesn't offer it (its routes still answer the session, like the
                 rest of the kids Library); never reached there but by a stale tab. */}
