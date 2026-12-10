@@ -54,13 +54,25 @@ export function PhraseHints({
   dock?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  // The wide screen's column folds to its heading (ld-00y), remembered per
+  // The wide screen's column folds to a slim rail on the right (ld-00y,
+  // ld-j5q), remembered per
   // language (`hints-folded`): the hints stay on, out of the way, one press
   // from back. The phone's dock row folds already (`open`).
   const { languageId } = useScript();
   const [folded, setFolded] = useState(() => (languageId ? readPref(languageId, "hints-folded") === "1" : false));
+  // Folding swaps the toggle for the other state's (the rail's button, the
+  // heading's), so focus follows the press to the new one rather than
+  // falling to <body> (PR #114 review); never on mount.
+  const foldRef = useRef<HTMLButtonElement | null>(null);
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (!pressed.current) return;
+    pressed.current = false;
+    foldRef.current?.focus();
+  }, [folded]);
   const fold = () => {
     const next = !folded;
+    pressed.current = true;
     setFolded(next);
     if (languageId) keepPref(languageId, "hints-folded", next ? "1" : "0");
   };
@@ -108,6 +120,7 @@ export function PhraseHints({
       <section aria-label="Phrase hints" className="flex flex-col items-center gap-1 pt-1" data-testid="hints-side" data-folded>
         <button
           type="button"
+          ref={foldRef}
           className="flex flex-col items-center gap-0.5 rounded-md px-1 py-1 text-fg-3 hover:bg-raised hover:text-fg"
           aria-expanded={false}
           aria-label={`Show the phrases${hints.length ? ` (${hints.length})` : ""}`}
@@ -126,7 +139,7 @@ export function PhraseHints({
     <section aria-label="Phrase hints" className="flex min-h-0 flex-col gap-1 rounded-2xl border border-line bg-panel/80 p-2" data-testid="hints-side">
       <div className="flex items-center justify-between gap-2 px-1">
         <h3 className="font-[family-name:var(--font-display)] text-sm text-fg-2">
-          <button type="button" className="inline-flex min-h-7 items-center gap-1 rounded hover:text-fg" aria-expanded aria-controls="hints-side-list" title="Tuck the phrases away to the right" onClick={fold} data-testid="hints-fold">
+          <button ref={foldRef} type="button" className="inline-flex min-h-7 items-center gap-1 rounded hover:text-fg" aria-expanded aria-controls="hints-side-list" title="Tuck the phrases away to the right" onClick={fold} data-testid="hints-fold">
             <span aria-hidden="true">💡</span>
             Phrases{hints.length > 0 ? ` (${hints.length})` : ""}
             <span aria-hidden="true">▸</span>
