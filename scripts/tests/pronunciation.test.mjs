@@ -1421,6 +1421,23 @@ test("timings are checked before they are used: a bad set is unsure, never a gue
   // One syllable nobody timed: the others are judged, that one is not.
   const part = scoreTones({ samples: rec.samples, sampleRate: RATE, syllables: phrase(4, 1, 2), speaker: said.range, timings: [good[0], null, good[2]] });
   assert.deepEqual(part.syllables.map((x) => x.reason ?? x.verdict), ["ok", "untimed", "ok"]);
+  // One syllable on its own, its span run on over the silence after it
+  // (Azure's last span does): read, up to loneMaxMs. In a phrase the same
+  // span is still too long.
+  const one = speak([4]);
+  const alone = new Float32Array(one.samples.length + RATE * 3);
+  alone.set(one.samples, RATE / 2);
+  const span = (ms) => [{ startMs: 500 + one.timings[0].startMs - 20, endMs: 500 + one.timings[0].startMs - 20 + ms }];
+  const long = TIMING_RULES.maxMs + 150;
+  assert.equal(timingsProblem(span(long), 1, 4000), null);
+  assert.equal(typeof timingsProblem([span(long)[0], { startMs: 3000, endMs: 3300 }], 2, 4000), "string");
+  assert.equal(typeof timingsProblem(span(TIMING_RULES.loneMaxMs + 100), 1, 4000), "string");
+  for (const label of [4, 1]) {
+    const short = scoreTones({ samples: alone, sampleRate: RATE, syllables: expecting(label), speaker: one.range, timings: span(one.timings[0].endMs - one.timings[0].startMs + 40) }).syllables[0];
+    const got = scoreTones({ samples: alone, sampleRate: RATE, syllables: expecting(label), speaker: one.range, timings: span(long) }).syllables[0];
+    assert.deepEqual([got.verdict, got.heardTone], [short.verdict, short.heardTone], `labelled ${label}`);
+    assert.equal(got.verdict, label === 4 ? "ok" : "off");
+  }
 });
 
 test("on timings nothing outside the spans has a say: the same result with a cough and another voice around the speech", () => {

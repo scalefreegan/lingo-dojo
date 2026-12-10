@@ -1917,7 +1917,9 @@ browser already sends, with no dependency:
    rows on timings reuse Azure's spans for the clean clips. So the spans
    are doubted too (`TIMING_RULES`):
    - Checked first (`timingsProblem`): one per syllable, in order, each
-     40 to 1500 ms, inside the recording. If not, every syllable is
+     40 to 1500 ms (one syllable said on its own: up to 3000 ms, since
+     Azure runs the last span on over the silence after it and there is
+     no neighbour to swallow), inside the recording. If not, every syllable is
      `unsure`, reason `timings`, and the result's `timingsProblem` says
      why: never a guess from energy.
    - `edges`: the recording is read again with all spans 40 ms earlier

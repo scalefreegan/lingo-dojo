@@ -1405,6 +1405,12 @@ export const TIMING_RULES = Object.freeze({
   // syllable with the silence around it).
   minMs: 40,
   maxMs: 1500,
+  // One syllable said on its own has no neighbour its span could have
+  // swallowed, and Azure runs the last span on over the silence after it:
+  // a fluent speaker's 使, 衣, 椅 and 把 came back as 1530–1650 ms spans
+  // and were refused whole. Only the voice inside a span is read, and two
+  // sounds in one span are still "apart".
+  loneMaxMs: 3000,
   // Spans come in order; neighbours may share this much, and a span may
   // pass the ends of the recording by as much.
   slackMs: 20,
@@ -1534,7 +1540,7 @@ export function timingsProblem(timings, n, totalMs, rules = TIMING_RULES) {
     if (!Number.isFinite(t.startMs) || !Number.isFinite(t.endMs)) return `syllable ${i + 1}: its times are not numbers`;
     const length = t.endMs - t.startMs;
     if (length < rules.minMs) return `syllable ${i + 1}: ${Math.round(length)} ms is too short to be a syllable`;
-    if (length > rules.maxMs) return `syllable ${i + 1}: ${Math.round(length)} ms is too long to be a syllable`;
+    if (length > (n === 1 ? rules.loneMaxMs : rules.maxMs)) return `syllable ${i + 1}: ${Math.round(length)} ms is too long to be a syllable`;
     if (t.startMs < -rules.slackMs || t.endMs > totalMs + rules.slackMs) return `syllable ${i + 1}: outside the recording`;
     if (t.startMs < prevEnd - rules.slackMs) return `syllable ${i + 1}: starts before the one before it ends`;
     prevEnd = t.endMs;
