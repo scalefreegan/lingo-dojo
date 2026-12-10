@@ -27,13 +27,6 @@ export function resolveTheme(choice: ThemeChoice, systemDark: boolean): Scheme {
   return choice === "auto" ? (systemDark ? "dark" : "light") : choice;
 }
 
-/** The top bar's one-tap toggle: always to the other scheme than the one
- *  showing, as an explicit choice. Going back to following the system is
- *  the menu's Auto. */
-export function toggled(showing: Scheme): ThemeChoice {
-  return showing === "dark" ? "light" : "dark";
-}
-
 /* ------------------------------- the browser ------------------------------ */
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";

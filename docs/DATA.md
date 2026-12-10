@@ -1905,8 +1905,8 @@ the audio cache are later beads (`ld-7dr`, `ld-6a0`); the flashcard
 modes leave the `listen` skill's cards alone (listening and speak-it:
 §As built (phase 7b)).
 
-- **Where.** A **Practice** tab beside Library (in the "…" menu below
-  `md`, like Library), hidden for kids learners; its routes answer a kids
+- **Where.** A **Practice** tab beside Library (in the account menu's Go
+  to below `md`, like Library), hidden for kids learners; its routes answer a kids
   learner with 403. The pure rules (queue, day, limits, input checks, local
   match, verdicts, alternates) are `scripts/practice.mjs`; every query is in
   `scripts/db/practice.ts` (owner scoping through `forLanguageProfile`,

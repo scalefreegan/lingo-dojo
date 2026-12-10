@@ -159,7 +159,10 @@ function EditLearner({ learner, learners, onSaved, onCancel }: { learner: Learne
     setBusy(true);
     setError(null);
     try {
-      await updateLearner(learner.id, { name, avatar });
+      // The picture only when it changed: an id this build doesn't draw
+      // (shown as none) survives a name-only edit.
+      const start = isAvatarId(learner.avatar) ? learner.avatar : null;
+      await updateLearner(learner.id, avatar === start ? { name } : { name, avatar });
       await onSaved();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));

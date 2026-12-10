@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { Mode } from "../types";
 import ChatPanel from "./ChatPanel";
 import { Button } from "./ui";
@@ -16,9 +17,17 @@ import { Button } from "./ui";
  * gone. */
 export default function AgentDrawer({ mode, open, onClose, onContentChanged }: { mode: Mode; open: boolean; onClose: () => void; onContentChanged: () => Promise<void> | void }) {
   const tree = mode === "kids" ? "content/kids/" : "content/";
+  const asideRef = useRef<HTMLElement>(null);
+  // Opened from the account menu, whose button is gone once it closes: take
+  // focus into the chat box, else keyboard users start at the page's top.
+  useEffect(() => {
+    if (open) (asideRef.current?.querySelector<HTMLElement>("textarea") ?? asideRef.current)?.focus();
+  }, [open]);
   return (
     <>
       <aside
+        ref={asideRef}
+        tabIndex={-1}
         id="agent-drawer"
         aria-label="Agent"
         hidden={!open}

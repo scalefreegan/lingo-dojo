@@ -176,7 +176,7 @@ export default function AccountMenu({
               </Button>
             </div>
 
-            <section className="flex flex-col gap-1.5" aria-label="Go to">
+            <section className="flex flex-col gap-1.5">
               <SectionTitle>Go to</SectionTitle>
               <div className="grid grid-cols-2 gap-1.5">
                 {pages.map((p) => (

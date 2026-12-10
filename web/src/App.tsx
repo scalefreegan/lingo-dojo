@@ -112,6 +112,12 @@ export default function App({
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("idle");
   const [tab, setTab] = useState<Tab>(() => landingTab(language.id));
   const [agentOpen, setAgentOpen] = useState(false);
+  /** Close the agent and hand focus back to where it was opened from: the
+   *  account bubble (the menu that opened it has closed). */
+  const closeAgent = useCallback(() => {
+    setAgentOpen(false);
+    document.querySelector<HTMLElement>("[data-testid=account-bubble]")?.focus();
+  }, []);
 
   // "In the bank" from a session recap on the Go tab (bankLink.ts): the
   // Library tab, whose Phrase bank view takes the search.
@@ -695,12 +701,15 @@ export default function App({
         !loadError && <p className="p-6 text-sm text-fg-3">Loading content…</p>
       )}
 
-      {/* The content agent: opened only from the account menu, so it no
-          longer needs hiding on Go or Home. Hidden, not unmounted, when
-          closed: a turn in progress keeps streaming. Admins only: it edits
+      {/* The content agent: opened only from the account menu. Never over
+          Go, the live scene's screen, where it would sit on the talk dock
+          and the phrase hints (Start the scene from Customize, say): hidden
+          there and back on leaving, as the old edge tab's drawer was (PR
+          #110 review). Hidden, not unmounted, when closed: a turn in
+          progress keeps streaming. Admins only: it edits
           the library everyone shares (the server says 403 to anyone else,
           so this is the courtesy, not the guard). */}
-      {user.isAdmin && <AgentDrawer mode={mode} open={agentOpen} onClose={() => setAgentOpen(false)} onContentChanged={reloadContent} />}
+      {user.isAdmin && <AgentDrawer mode={mode} open={agentOpen && tab !== "go"} onClose={closeAgent} onContentChanged={reloadContent} />}
       {/* The library editor: the page's library, the shown mode's. A save
           reloads it, as the agent's commits do. */}
       {user.isAdmin && editing && (
