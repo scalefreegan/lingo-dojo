@@ -7,7 +7,7 @@ import { keepPref, readPref } from "../prefs";
 import { scenesWord } from "../../shared/scenes.ts";
 import { Flag } from "./Flag";
 import { MinutesPicker } from "./GoTab";
-import { Mochi, Tako } from "./Mascots";
+import { Kame, Mochi } from "./Mascots";
 import { Button } from "./ui";
 import type { HomePanel, SceneStatus, Tab } from "./shared";
 
@@ -209,7 +209,7 @@ export default function HomeView({
         {/* What is already learned: the Practice tab (a kids learner's is the word game). */}
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-5" data-testid="home-practice">
           <div className="flex items-center gap-3">
-            <Tako size={44} className="shrink-0" />
+            <Kame size={44} className="shrink-0" />
             <h3 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-2xl" : "text-xl"}`}>{kids ? "Play the word game" : "Practice what you know"}</h3>
           </div>
           <p className="text-sm text-fg-2">{kids ? "Hear a word, tap its picture." : "Drills on the phrases from your scenes."}</p>
