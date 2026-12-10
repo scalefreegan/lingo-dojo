@@ -106,14 +106,38 @@ active language, then two cards.
   focused even when it was open already (App's `panelFocus`). A started
   scene closes the panel. Go's **← Home** leads back. Older docs that say "the Scene tab" or
   "the Customize tab" mean these panels.
-- **Practice what you know** (kids: Play the word game): the Practice tab.
+- **Mochi says your phrases** (ld-o5a). Above the greeting, Mochi shows
+  one of the learner's own bank phrases in a speech bubble (from the 30
+  most recent, those with words and not suspended, shuffled; its meaning
+  under it for an adult, never for kids; pinyin over Chinese; a fixed size,
+  so nothing below moves),
+  a new one every 4.5 s with a hop (9 s and no hop with reduced motion),
+  paused while a mouse is over it or the page is hidden. One read of `GET
+  /api/phrases`, nothing spoken, hidden from screen readers; an empty bank
+  shows Mochi as before. Practice's card has its own mascot, Kame the turtle.
+- **Practice what you know** (kids: Play the word game): the Practice tab,
+  set up here like the scene beside it (ld-o5a): for an adult, the card
+  shows what is ready for the drill picked, the **Drill** (Flashcards,
+  Listening, Speak it, Fill the gap, Pictures, Mixed) and **How many
+  cards?** (5, 10, 20), kept in the language's `practice` choice the tab
+  reads (`web/src/practicePrefs.ts`), and **Start practice** (Play pictures
+  for the picture game) opens the tab and starts the session as soon as its
+  counts are in, and only when that would get cards (`startsOnArrival`:
+  something ready, or for Fill the gap sentences waiting to be written
+  while today's writing isn't used up or under way); otherwise the
+  tab's start screen says why. The tab takes the request as it opens and
+  drops it on a failed read, a changed choice or a round already going, so
+  it never starts later. A round left going shows on the card ("Going
+  now", **Back to your practice**). **More options**
+  is the tab's start screen (which way, the stats). The bar's Practice only
+  opens the tab.
   For an adult the card says what is waiting, in one sentence from the counts
   of `GET /api/practice` (`practiceLine` in `web/src/home.ts`), asked for the
   drill the tab will open on (the language's kept `practice` choice,
   `practiceAsk`): what a session started now would ask, with the day's
   limits taken off as the tab's own "N cards ready" does, else why there is
   nothing (today's limit, today's new cards done, nothing in the bank). With
-  the picture game as the kept drill there is no sentence and no read. That
+  the picture game as the kept drill there is no count and no read. That
   read is the one the Practice tab opens with and starts no generation call.
   A kids learner's card has no numbers and makes no call.
 - **Getting there.** The app's name in the top bar, Home in the account

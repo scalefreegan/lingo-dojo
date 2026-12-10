@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { PRACTICE_LENGTHS, PRACTICE_MODES, readPracticePrefs, startsOnArrival, type PracticePrefs, type UiMode } from "../practicePrefs";
 import { ApiError, getPageLearner } from "../api";
 import { keepPage } from "../keepPage";
 import { clearRound, doneCard, readRound, writeRound, type DoneCard } from "../practiceRound";
@@ -8,7 +9,7 @@ import { checksWordsHere, scorableText, scorePronunciation, scoresTonesHere } fr
 import { speakItProcessing } from "../../shared/tone-text.ts";
 import { startRecording, type MicProcessing, type Recording } from "../recorder";
 import type {
-  PracticeAnswerReply, PracticeAnswerRequest, PracticeDirection, PracticeItem, PracticeMode, PracticeRating, PracticeSentence, PracticeStatsReply, PracticeVerdict, PronunciationScoreReply,
+  PracticeAnswerReply, PracticeAnswerRequest, PracticeItem, PracticeMode, PracticeRating, PracticeSentence, PracticeStatsReply, PracticeVerdict, PronunciationScoreReply,
 } from "../types";
 import { MarkedText, RubyText, RubyToggle } from "./Ruby";
 import PictureGameView from "./PictureGameView";
@@ -50,23 +51,12 @@ import { Badge, Button, Card, inputClass } from "./ui";
 const fine = "text-sm sm:text-xs";
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String((e as Error)?.message || e));
 
-const LENGTHS = [5, 10, 20] as const;
-/** The modes the picker offers: the drills of /api/practice, and the
- *  picture game (its own routes, /api/game: PictureGameView), which Mixed
- *  leaves out. */
-type UiMode = PracticeMode | "pictures";
+const LENGTHS = PRACTICE_LENGTHS;
+const MODES = PRACTICE_MODES;
 /** The drill mode the counts and the queue are asked for: the picture game
  *  has its own; while it is picked the counts are read as flashcards (for
  *  the language's name and locale only). */
 const drillMode = (m: UiMode): PracticeMode => (m === "pictures" ? "flashcards" : m);
-const MODES: { value: UiMode; label: string; hint: string }[] = [
-  { value: "flashcards", label: "Flashcards", hint: "Read and type, either way; the answer shows it in a sentence" },
-  { value: "listening", label: "Listening", hint: "Hear it, pick or type what it means" },
-  { value: "speak", label: "Speak it", hint: "See the meaning, say it aloud" },
-  { value: "cloze", label: "Fill the gap", hint: "A sentence with the phrase missing: type or say it" },
-  { value: "pictures", label: "Pictures", hint: "Hear a word, pick its picture" },
-  { value: "mixed", label: "Mixed", hint: "A bit of everything" },
-];
 
 /** How long Check waits for a speak-it answer's tone check (stage 3) before
  *  sending the answer without it (the grade then as it would be). */
@@ -87,26 +77,19 @@ const VERDICT: Record<PracticeVerdict, { label: string; tone: "accent" | "warn" 
   self: { label: "Your grade", tone: "neutral" },
 };
 
-interface Prefs {
-  length: number;
-  mode: UiMode;
-  direction: PracticeDirection;
+type Prefs = PracticePrefs;
+const loadPrefs = (languageId: string): Prefs => readPracticePrefs(readPref(languageId, "practice"));
+
+/** Home's Start practice (ld-o5a): `autoStart` asks this page to start a
+ *  session as soon as its counts are in (or the picture game, once its
+ *  status is), and `onAutoStarted` says it was taken, started or not (a
+ *  round already going, a blocked setup: the page then shows why). */
+interface AutoStart {
+  autoStart?: boolean;
+  onAutoStarted?: () => void;
 }
 
-function loadPrefs(languageId: string): Prefs {
-  try {
-    const raw = JSON.parse(readPref(languageId, "practice") ?? "null");
-    return {
-      length: LENGTHS.includes(raw?.length) ? raw.length : 10,
-      mode: MODES.some((m) => m.value === raw?.mode) ? raw.mode : "flashcards",
-      direction: ["mixed", "recognize", "produce"].includes(raw?.direction) ? raw.direction : "mixed",
-    };
-  } catch {
-    return { length: 10, mode: "flashcards", direction: "mixed" };
-  }
-}
-
-export default function PracticeView() {
+export default function PracticeView({ autoStart = false, onAutoStarted }: AutoStart = {}) {
   // The language this page shows (App remounts on a switch).
   const [languageId] = useState(() => getPageLearner()?.languageId ?? "");
   const [prefs, setPrefs] = useState<Prefs>(() => loadPrefs(languageId));
@@ -123,6 +106,9 @@ export default function PracticeView() {
   const [reload, setReload] = useState(0);
 
   const choosePrefs = (change: Partial<Prefs>) => {
+    // A choice made here is the learner's own: Home's start request, if
+    // still held, is dropped (it was for the choices Home showed).
+    arrival.current = false;
     const next = { ...prefs, ...change };
     setPrefs(next);
     keepPref(languageId, "practice", JSON.stringify(next));
@@ -205,6 +191,39 @@ export default function PracticeView() {
       setLoading(false);
     }
   }
+
+  // Home's Start practice. The page takes the request as it mounts (App's
+  // flag never outlives this one visit: PR #116 review) and holds it here
+  // until the counts are in; then it starts only when that would get cards
+  // (`startsOnArrival`). Dropped, never acted on later, when a round is
+  // already going (a reload's: gone on with), the counts fail, or a choice
+  // is changed on the page. The picture game takes it through
+  // `takeArrival` once its own status is in.
+  const arrival = useRef(autoStart);
+  useEffect(() => {
+    if (autoStart) onAutoStarted?.();
+    // Once, on mount: the request is this visit's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const takeArrival = () => {
+    const was = arrival.current;
+    arrival.current = false;
+    return was;
+  };
+  const s0 = info?.stats;
+  const blockedNow = (prefs.mode === "listening" && !!info?.setup?.audio) || (prefs.mode === "speak" && !!info?.setup?.speech);
+  useEffect(() => {
+    if (!arrival.current) return;
+    if (going || error) {
+      arrival.current = false;
+      return;
+    }
+    if (prefs.mode === "pictures" || !s0 || loading) return;
+    arrival.current = false;
+    if (startsOnArrival({ mode: prefs.mode, ready: s0.ready, blocked: blockedNow, clozeWaiting: info?.cloze?.waiting ?? 0, clozeHeld: !!(info?.cloze?.limited || info?.cloze?.writing) })) void start();
+    // start() reads the current prefs; it is not a dependency to rerun on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s0, going, loading, blockedNow, prefs.mode, error]);
 
   const languageName = info ? info.language.targetVariant || info.language.targetLanguage : "";
   const nativeName = info?.language.nativeLanguage || "English";
@@ -300,7 +319,15 @@ export default function PracticeView() {
   // The picture game is a screen of its own (its counts, rounds and end),
   // with the same heading and mode chips, so the mode can be changed back.
   if (prefs.mode === "pictures") {
-    return <PictureGameView header={header} modePicker={<fieldset className="flex flex-col gap-1.5">{modeChips}</fieldset>} locale={locale} lang={locale ?? undefined} />;
+    return (
+      <PictureGameView
+        header={header}
+        modePicker={<fieldset className="flex flex-col gap-1.5">{modeChips}</fieldset>}
+        locale={locale}
+        lang={locale ?? undefined}
+        takeArrival={takeArrival}
+      />
+    );
   }
   return (
     <div className="flex flex-col gap-3" data-testid="practice">

@@ -116,6 +116,26 @@ export function Pip({ size = 28, className = "" }: { size?: number; className?: 
   );
 }
 
+/** Practice's own: Kame, a turtle (slow and steady, the drills' way),
+ *  apart from Mochi (the scene's dojo master) and Tako (who you talk to in a
+ *  scene), so Home's two cards don't show the same face twice (ld-o5a). */
+export function Kame({ size = 28, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} className={className} aria-hidden="true">
+      {/* Feet, then the head peeking out to the right. */}
+      <path d="M15 44q-3 6 2 7h5l1-6M41 45l1 6h5q5-1 2-7" fill="#8fd18a" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M46 34c2-7 13-8 14 0 1 6-5 9-10 8" fill="#8fd18a" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+      <circle cx="54" cy="32" r="2.2" fill={INK} />
+      <path d="M53.5 37.5q2 1.2 4 0" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+      {/* The shell: a dome with its plates. */}
+      <path d="M8 44c0-15 10-26 23-26s22 11 22 26Z" fill="#4fae8f" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+      <path d="M24 28h14l5 8-5 8H24l-5-8Z" fill="#7fd0b0" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <path d="M24 28l-6-6M38 28l5-6M19 36H9M43 36h9" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+      <path d="M6 44h50" fill="none" stroke={INK} strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 /** The critter for a transcript line's speaker. */
 export function SpeakerCritter({ speaker, size = 28 }: { speaker: "narrator" | "character" | "sidekick"; size?: number }) {
   if (speaker === "character") return <Tako size={size} />;

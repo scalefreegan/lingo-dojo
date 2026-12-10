@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { readRound } from "../practiceRound";
+import { listPhrases } from "../api";
+import { RubyText } from "./Ruby";
+import { PRACTICE_LENGTHS, PRACTICE_MODES, readPracticePrefs, type PracticePrefs } from "../practicePrefs";
 import type { LanguageInfo, LearnerInfo } from "../types";
 import { practiceStats } from "../practiceApi";
 import { practiceAsk, practiceLine } from "../home";
-import { readPref } from "../prefs";
+import { keepPref, readPref } from "../prefs";
 import { scenesWord } from "../../shared/scenes.ts";
 import { Flag } from "./Flag";
 import { MinutesPicker } from "./GoTab";
-import { Mochi, Tako } from "./Mascots";
+import { Kame, Mochi } from "./Mascots";
 import { Button } from "./ui";
 import type { HomePanel, SceneStatus, Tab } from "./shared";
 
@@ -38,6 +42,7 @@ export default function HomeView({
   minuteChoices,
   onMinutes,
   onStart,
+  onStartPractice,
   onTab,
   panel,
   onPanel,
@@ -66,6 +71,8 @@ export default function HomeView({
   onMinutes: (minutes: number | null) => void;
   /** Start the scene (App startScene): the Go tab, started. */
   onStart: () => void;
+  /** Start practice with the card's choices (App: the Practice tab, started). */
+  onStartPractice: () => void;
   onTab: (t: Tab) => void;
   /** The open panel; App renders it as `children`. */
   panel: HomePanel;
@@ -111,7 +118,7 @@ export default function HomeView({
     // keeps the reading width, so the cards don't jump as panels open.
     <div className="flex flex-col gap-6 py-2 sm:py-6" data-testid="home">
       <header className="mx-auto flex w-full max-w-3xl flex-col items-center gap-2 text-center">
-        <Mochi size={kids ? 104 : 84} mood="happy" />
+        <MochiSays locale={language.locale} languageId={language.id} kids={kids} />
         <h2 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-3xl" : "text-2xl"}`} data-testid="home-greeting">
           {kids ? `Hi, ${learner.name}!` : `Hi, ${learner.name}.`}
         </h2>
@@ -132,7 +139,7 @@ export default function HomeView({
             <h3 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-2xl" : "text-xl"}`}>{kids ? "Play a scene" : "Jump into a scene"}</h3>
           </div>
           <p className="text-sm text-fg-2">
-            {kids ? "Talk with Sensei Mochi, out loud." : "Sensei Mochi runs it out loud with native voices. Answer by talking, or type if you'd rather."}
+            {kids ? "Talk with Sensei Mochi, out loud." : "Sensei Mochi runs it out loud. Talk, or type if you'd rather."}
           </p>
           <div className="flex flex-1 flex-col gap-0.5 rounded-xl bg-panel/70 px-3 py-2">
             <span className="text-xs tracking-wide text-fg-3 uppercase">{live ? "Going now" : "Up next"}</span>
@@ -205,18 +212,22 @@ export default function HomeView({
         {/* What is already learned: the Practice tab (a kids learner's is the word game). */}
         <section className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-5" data-testid="home-practice">
           <div className="flex items-center gap-3">
-            <Tako size={44} className="shrink-0" />
+            <Kame size={44} className="shrink-0" />
             <h3 className={`font-[family-name:var(--font-display)] font-semibold text-fg ${kids ? "text-2xl" : "text-xl"}`}>{kids ? "Play the word game" : "Practice what you know"}</h3>
           </div>
-          <p className="text-sm text-fg-2">
-            {kids ? "Hear a word, tap its picture." : "Flashcards, listening, speaking and fill the gap, on the phrases from your scenes."}
-          </p>
-          <div className="flex flex-1 flex-col justify-center">{!kids && <PracticeLine languageId={language.id} />}</div>
-          <div>
-            <Button variant="primary" className={BIG} onClick={() => onTab("practice")} data-testid="home-practice-go">
-              {kids ? "Play" : "Practice"}
-            </Button>
-          </div>
+          <p className="text-sm text-fg-2">{kids ? "Hear a word, tap its picture." : "Drills on the phrases from your scenes."}</p>
+          {kids ? (
+            <>
+              <div className="flex-1" />
+              <div>
+                <Button variant="primary" className={BIG} onClick={() => onTab("practice")} data-testid="home-practice-go">
+                  Play
+                </Button>
+              </div>
+            </>
+          ) : (
+            <PracticeSetup languageId={language.id} onStart={onStartPractice} onMore={() => onTab("practice")} />
+          )}
         </section>
       </div>
 
@@ -257,31 +268,195 @@ export default function HomeView({
   );
 }
 
-const BIG = "justify-center px-5 py-2.5 text-base";
-const QUIET = "rounded-md text-sm text-fg-2 underline decoration-dotted underline-offset-4 hover:text-fg";
-
-/** What is waiting in Practice, in words: for the drill the tab will open
- *  on, so the two never disagree. Nothing while it loads, when the read
- *  fails, or when that drill is the picture game (no card counts): the card
- *  stands without it. */
-function PracticeLine({ languageId }: { languageId: string }) {
-  const [line, setLine] = useState<string | null>(null);
+/** Home's Mochi says the learner's own phrases, one at a time, in a speech
+ *  bubble, with a hop each time (ld-o5a): the bank's 30 most recent with
+ *  words, shuffled, a new one every few seconds, paused while the page is
+ *  hidden or the bubble is hovered. One read of the bank, no call, nothing
+ *  spoken. An empty bank: Mochi as before, no bubble. Reduced motion: no
+ *  hop, and the phrase changes less often. Kept out of the screen reader's
+ *  way (a phrase changing every few seconds is noise there). */
+function MochiSays({ locale, languageId, kids }: { locale: string | null | undefined; languageId: string; kids: boolean }) {
+  const [phrases, setPhrases] = useState<{ id: string; text: string; meaning: string | null; reading?: string }[]>([]);
+  const [at, setAt] = useState(0);
+  const [held, setHeld] = useState(false);
   useEffect(() => {
-    const ask = practiceAsk(readPref(languageId, "practice"));
-    if (!ask) return;
     const ctrl = new AbortController();
-    practiceStats(ask.mode, ask.direction, ctrl.signal).then(
-      (r) => setLine(practiceLine(r.stats, ask.mode === "cloze" ? (r.cloze?.waiting ?? 0) : 0)),
+    listPhrases({ sort: "recent", limit: 30 }, ctrl.signal).then(
+      (r) => {
+        const words = r.phrases
+          .filter((p) => p.text && !p.suspended)
+          .map((p) => ({ id: p.id, text: p.text as string, meaning: p.meaning, ...(p.reading ? { reading: p.reading } : {}) }));
+        for (let i = words.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [words[i], words[j]] = [words[j], words[i]];
+        }
+        setPhrases(words);
+      },
       (e) => {
-        if (!ctrl.signal.aborted) console.warn("[lingo-dojo] home practice counts:", (e as Error).message);
+        if (!ctrl.signal.aborted) console.warn("[lingo-dojo] home phrases:", (e as Error).message);
       },
     );
     return () => ctrl.abort();
   }, [languageId]);
-  if (!line) return null;
+  useEffect(() => {
+    if (phrases.length < 2 || held) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const t = window.setInterval(() => {
+      if (!document.hidden) setAt((n) => (n + 1) % phrases.length);
+    }, calm ? 9000 : 4500);
+    return () => window.clearInterval(t);
+  }, [phrases.length, held]);
+  const p = phrases.length ? phrases[at % phrases.length] : null;
+  const size = kids ? 104 : 84;
+  if (!p) return <Mochi size={size} mood="happy" />;
   return (
-    <p className="rounded-xl bg-raised px-3 py-2 text-sm text-fg-2" data-testid="home-practice-line">
-      {line}
-    </p>
+    <div className="flex flex-col items-center gap-1" data-testid="home-mochi-says">
+      <div
+        aria-hidden="true"
+        // A fixed size, every phrase clamped to it: a bubble that grew and
+        // shrank would move the greeting and both cards under the pointer.
+        className="relative flex h-[5.25rem] w-[18rem] max-w-full flex-col items-center justify-center overflow-hidden rounded-2xl border border-line bg-panel px-4 py-1.5 text-center shadow-sm"
+        // A mouse pauses it; a tap would never send the leave.
+        onPointerEnter={(e) => e.pointerType === "mouse" && setHeld(true)}
+        onPointerLeave={() => setHeld(false)}
+      >
+        <span key={p.id} className="ld-pop block w-full">
+          <span className="line-clamp-1 block text-lg font-medium text-accent" lang={locale ?? undefined}>
+            <RubyText text={p.text} locale={locale} reading={p.reading ?? null} />
+          </span>
+          {/* Kids: the word alone; the meaning would answer the word game's by-ear question. */}
+          {!kids && p.meaning && <span className="line-clamp-1 block text-sm text-fg-3">{p.meaning}</span>}
+        </span>
+        {/* The bubble's tail, pointing down at Mochi. */}
+        <span className="absolute -bottom-[7px] left-1/2 size-3 -translate-x-1/2 rotate-45 border-r border-b border-line bg-panel" />
+      </div>
+      <span key={`m-${p.id}`} className="ld-hop inline-block">
+        <Mochi size={size} mood="talking" title="Sensei Mochi, saying your phrases" />
+      </span>
+    </div>
+  );
+}
+
+const BIG = "justify-center px-5 py-2.5 text-base";
+const QUIET = "rounded-md text-sm text-fg-2 underline decoration-dotted underline-offset-4 hover:text-fg";
+
+/** Home's Practice card for an adult (ld-o5a): the same choices as the
+ *  Practice tab's start screen that matter before a session (the drill and
+ *  how many cards; which way stays on the tab, More options), kept in the
+ *  language's `practice` choice the tab reads, and Start practice. Laid out
+ *  like the scene card beside it: what is waiting, the choices, the press.
+ *  The waiting line is for the drill picked, so the two never disagree; a
+ *  read that starts no generation (`practiceAsk`, `practiceLine`). */
+function PracticeSetup({ languageId, onStart, onMore }: { languageId: string; onStart: () => void; onMore: () => void }) {
+  const [prefs, setPrefs] = useState<PracticePrefs>(() => readPracticePrefs(readPref(languageId, "practice")));
+  const choose = (change: Partial<PracticePrefs>) => {
+    const next = { ...prefs, ...change };
+    setPrefs(next);
+    keepPref(languageId, "practice", JSON.stringify(next));
+  };
+  // The waiting line, for the drill and direction picked (how many cards
+  // doesn't change the counts, so it doesn't read again). Kept with the key
+  // it answers, so a stale one never shows and a failed read shows nothing
+  // rather than "…" for good (PR #116 review).
+  const askKey = `${prefs.mode}:${prefs.direction}`;
+  const [read, setRead] = useState<{ key: string; line: string | null } | null>(null);
+  useEffect(() => {
+    const [mode, direction] = askKey.split(":");
+    const ask = practiceAsk(JSON.stringify({ mode, direction }));
+    if (!ask) return;
+    const ctrl = new AbortController();
+    practiceStats(ask.mode, ask.direction, ctrl.signal).then(
+      (r) => setRead({ key: askKey, line: practiceLine(r.stats, ask.mode === "cloze" ? (r.cloze?.waiting ?? 0) : 0) }),
+      (e) => {
+        if (ctrl.signal.aborted) return;
+        console.warn("[lingo-dojo] home practice counts:", (e as Error).message);
+        setRead({ key: askKey, line: null });
+      },
+    );
+    return () => ctrl.abort();
+  }, [languageId, askKey]);
+  const line = read?.key === askKey ? read.line : "…";
+  // A round left going (kept across reloads, practiceRound.ts): Start
+  // practice goes on with it, as the tab does, so the card says so rather
+  // than seeming to start the choices shown.
+  const [round] = useState(() => readRound(languageId));
+  const roundLeft = round ? round.items.length - round.index : 0;
+  const pictures = prefs.mode === "pictures";
+  const hint = PRACTICE_MODES.find((m) => m.value === prefs.mode)?.hint ?? "";
+  return (
+    <>
+      <div className="flex flex-1 flex-col gap-0.5 rounded-xl bg-raised px-3 py-2">
+        <span className="text-xs tracking-wide text-fg-3 uppercase">{roundLeft > 0 ? "Going now" : "Ready now"}</span>
+        {roundLeft > 0 ? (
+          <span className="text-sm text-fg" data-testid="home-practice-line">
+            A round you started: {roundLeft} card{roundLeft === 1 ? "" : "s"} to go. The choices below are for the next one.
+          </span>
+        ) : (
+          !pictures && line && (
+            <span className="text-sm text-fg" data-testid="home-practice-line">
+              {line}
+            </span>
+          )
+        )}
+        <span className="text-sm text-fg-3">{hint}.</span>
+      </div>
+      <ChoiceRow
+        label="Drill"
+        testId="home-practice-mode"
+        options={PRACTICE_MODES.map((m) => ({ value: m.value, label: m.label, title: m.hint }))}
+        value={prefs.mode}
+        onChange={(mode) => choose({ mode })}
+      />
+      {!pictures && (
+        <ChoiceRow
+          label="How many cards?"
+          testId="home-practice-length"
+          options={PRACTICE_LENGTHS.map((n) => ({ value: n, label: String(n) }))}
+          value={prefs.length}
+          onChange={(length) => choose({ length })}
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button variant="primary" className={BIG} onClick={onStart} data-testid="home-practice-go">
+          {roundLeft > 0 ? "Back to your practice" : pictures ? "Play pictures" : "Start practice"}
+        </Button>
+        <button type="button" className={QUIET} onClick={onMore} data-testid="home-practice-more">
+          More options
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** A row of choices in the scene card's minutes picker's look: a label and
+ *  pills, one picked. */
+function ChoiceRow<T extends string | number>({ label, options, value, onChange, testId }: { label: string; options: { value: T; label: string; title?: string }[]; value: T; onChange: (v: T) => void; testId: string }) {
+  const labelId = useId();
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+      <span id={labelId} className="text-sm text-fg-2">
+        {label}
+      </span>
+      <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-1.5" data-testid={testId}>
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <button
+              key={String(o.value)}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              title={o.title}
+              onClick={() => onChange(o.value)}
+              className={`rounded-full border px-3 py-1 text-sm tabular-nums transition-colors sm:px-2.5 sm:text-xs ${
+                on ? "border-accent bg-accent-soft text-accent" : "border-line bg-panel text-fg-2 hover:border-line-strong"
+              }`}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
