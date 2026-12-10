@@ -271,8 +271,9 @@ assembler.
 ### Language profiles
 
 Built with bead `ld-gf9.2`, migration `0002_language_profiles`. A learner
-(the person: name, native language, mode) practises one or more languages,
-each a **language profile** with its own target language and variant,
+(the person: name, mode, and the native language a new language starts
+from) practises one or more languages, each a **language profile** with its
+own target language and variant, native language (since 0028, ld-6uq),
 level, goals and notes, and its own packs, folders, pack history and
 conversations, and (phase 4, migration 0003) its own phrase bank.
 

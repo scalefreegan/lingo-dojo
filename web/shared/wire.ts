@@ -108,8 +108,9 @@ export interface Scenario {
 }
 
 /** A learner profile: content/profile.yaml's keys. In the app it is the
- *  active learner's row (its name and native language, LearnerInfo) with
- *  its active language profile's (the rest, LanguageInfo); the file is read
+ *  active learner's row (its name, LearnerInfo) with its active language
+ *  profile's (the rest, LanguageInfo; the native language is the
+ *  language's own, else the learner's: ld-6uq); the file is read
  *  only by the offline
  *  export CLI and as the first run's seed. The keys below are the contract's;
  *  any other key is allowed and rendered in the Learner block. */
@@ -181,9 +182,10 @@ export interface ContentReply {
 export type PickerKey = "learner_name" | "native_language" | "target_language" | "target_variant" | "level";
 
 /** PUT /api/profile — any subset of the picker keys, strings of at most 80
- *  characters: the name and native language are written to the active
- *  learner's row, the target language, variant and level to its active
- *  language profile's; a blank value clears the key (not the name, which a
+ *  characters: the name is written to the active learner's row, the native
+ *  language, target language, variant and level to its active language
+ *  profile's (ld-6uq); a blank value clears the key (a blank native language
+ *  falls back to the learner's) (not the name, which a
  *  learner needs). Goals and notes are edited with PATCH
  *  /api/learners/:id/languages/:languageId. */
 export type ProfileRequest = Partial<Record<PickerKey, string>>;

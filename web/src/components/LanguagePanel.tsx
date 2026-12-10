@@ -312,7 +312,8 @@ function AddLanguage({
   // Each language has its own native language (ld-6uq): Arabic may be
   // learned from German while Chinese is learned from English.
   const [from, setFrom] = useState(native || "English");
-  const fromOptions = [...new Set([from, ...languages.map((l) => l.name)])].filter(Boolean);
+  // The learner's own stays offered even when the library doesn't list it.
+  const fromOptions = [...new Set([native, from, ...languages.map((l) => l.name)])].filter(Boolean);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const offered = languages.filter((l) => !taken.some((t) => t.trim().toLowerCase() === l.name.toLowerCase()));
