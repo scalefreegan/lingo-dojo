@@ -431,6 +431,45 @@ export function speakerTable(tally, first = "Speaker") {
 }
 
 /**
+ * The echo check (ld-ne0.10) on the recordings, room by room: what holding
+ * every verdict of a clip that falls silent too slowly would do. Each mark
+ * carries its clip's `file` and `fall` (`quickestFallMs` in
+ * pronunciation-rooms.mjs: the quickest 15 dB fall at any edge, null when
+ * there are fewer than two edges, never held). Counted on the clips kept
+ * without doubt, like the tables' first columns. One row per room, then per
+ * cut-off: clips held of the room's, wrong-on-purpose syllables still passed
+ * as ok, syllables said as shown still marked ok. The check is worth wiring
+ * only if a cut-off holds the echoing rooms' clips and their wrong oks while
+ * leaving the usual room's right oks: the simulated rooms didn't show that
+ * (docs/pronunciation-proof.md, "Real rooms").
+ */
+export function echoCheckTable(marks, cutoffs) {
+  const rooms = [...new Set(marks.map((m) => m.room || ""))].sort();
+  const median = (xs) => {
+    const s = xs.filter((x) => x !== null && x !== undefined).sort((a, b) => a - b);
+    return s.length ? `${Math.round(s[Math.floor((s.length - 1) / 2)])} ms` : "–";
+  };
+  const rows = rooms.map((room) => {
+    const mine = marks.filter((m) => (m.room || "") === room && !m.unsure);
+    const falls = new Map(mine.map((m) => [m.file, m.fall ?? null]));
+    const kept = (ms) => mine.filter((m) => !(ms !== null && m.fall != null && m.fall >= ms));
+    const cell = (ms) => {
+      const left = kept(ms);
+      const held = ms === null ? 0 : [...falls.values()].filter((f) => f != null && f >= ms).length;
+      const wrongOk = left.filter((m) => m.wrong && m.verdict === "ok").length;
+      const rightOk = left.filter((m) => !m.wrong && m.verdict === "ok").length;
+      return ms === null ? `${wrongOk} / ${rightOk}` : `${held} / ${wrongOk} / ${rightOk}`;
+    };
+    return `| ${roomName(room)} | ${falls.size} | ${median([...falls.values()])} | ${cell(null)} | ${cutoffs.map(cell).join(" | ")} |`;
+  });
+  return [
+    `| Room | Clips | Quickest fall, median | No check: wrong oks / right oks | ${cutoffs.map((ms) => `Held at ${ms} ms: clips / wrong oks / right oks`).join(" | ")} |`,
+    `| --- | --- | --- | --- | ${cutoffs.map(() => "---").join(" | ")} |`,
+    ...rows,
+  ];
+}
+
+/**
  * The recordings' report: `{ markdown, console }`. Everything in it comes
  * from `marks` (one per judged syllable: { speaker, group, unsure, wrong,
  * verdict, processing, room }), so the summary and the tables can't disagree:
@@ -447,7 +486,7 @@ export function speakerTable(tally, first = "Speaker") {
  * prompts recorded again the other way are for. Likewise when they hold
  * more than one room: a table with each speaker once per room.
  */
-export function recordingsReport({ clips, marks, detail = [], problems = [], date }) {
+export function recordingsReport({ clips, marks, detail = [], problems = [], date, cutoffs = [] }) {
   const bySpeaker = speakerTally(marks);
   const count = (doubted) => {
     const t = { right: cellTally(), wrong: cellTally() };
@@ -470,6 +509,7 @@ export function recordingsReport({ clips, marks, detail = [], problems = [], dat
   const byRoom = rooms.length > 1
     ? speakerTable(speakerTally(marks.map((m) => ({ ...m, speaker: `${m.speaker}, ${roomName(m.room)}` }))), "Speaker, room")
     : null;
+  const echo = byRoom && cutoffs.length ? echoCheckTable(marks, cutoffs) : null;
   const problemLine = problems.length ? [`Not scored: ${problems.join("; ")}.`] : [];
   const markdown = [
     "# Real recordings: how the scorer did",
@@ -499,6 +539,14 @@ export function recordingsReport({ clips, marks, detail = [], problems = [], dat
       ...byRoom,
       "",
     ] : []),
+    ...(echo ? [
+      "## Echo check by room",
+      "",
+      "What the echo check (bead ld-ne0.10) would do on these clips: a clip whose quickest 15 dB fall is at or over the cut-off has every verdict held (not sure). Clips kept without doubt only. It is worth wiring into the scorer only if some cut-off holds the echoing rooms' clips and removes their wrong oks while leaving the usual room's right oks.",
+      "",
+      ...echo,
+      "",
+    ] : []),
     "## Every clip",
     "",
     "| File | Speaker | Text | Asked to say | Marked not sure | Recorded | Syllables |",
@@ -509,6 +557,6 @@ export function recordingsReport({ clips, marks, detail = [], problems = [], dat
   ].join("\n");
   return {
     markdown,
-    console: ["", "Real recordings:", ...summary, "", ...speakerTable(bySpeaker), ...(bySetting ? ["", ...bySetting] : []), ...(byRoom ? ["", ...byRoom] : []), ...problemLine].join("\n"),
+    console: ["", "Real recordings:", ...summary, "", ...speakerTable(bySpeaker), ...(bySetting ? ["", ...bySetting] : []), ...(byRoom ? ["", ...byRoom] : []), ...(echo ? ["", "Echo check by room:", ...echo] : []), ...problemLine].join("\n"),
   };
 }

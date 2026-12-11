@@ -53,6 +53,7 @@ import {
 } from "./pronunciation.mjs";
 import { MODEL_ONLY, PHRASES, PHRASE_SWAPS, SINGLES, azureSendable, buildPrompts, findSpeaker, parseLabels, recordingsReport, saidTones as readSaid } from "./pronunciation-recordings.mjs";
 import { trackedByGit } from "./pronunciation-record.mjs";
+import { FALL_CUTOFFS_MS, quickestFallMs } from "./pronunciation-rooms.mjs";
 import { GENERATED_CASES, GENERATED_PHRASES, GENERATED_VOICES, NOISE_CONDITIONS, RATE as SYNTH_RATE, SPAN_ERRORS, disturb, flips, sayCase, verdictsOf } from "./pronunciation-synth.mjs";
 import { DEFAULT_ELEVEN_MODEL, elevenLibrary, elevenLibraryRequest, elevenSpeechRequest,elevenVoices, elevenVoicesRequest, voiceKeys } from "./voice.mjs";
 import { readCodePoints } from "../web/src/script/zh.ts";
@@ -1008,8 +1009,9 @@ const RECORDINGS_HELP = [
   "4. For each word: press **Listen** to hear it, press **Record** (or the space bar), say it, press **Stop** (or space again). The page plays your clip back.",
   "5. Press **Keep** (or Enter) if it is what you meant to say, or **Redo** (space) to try again. If you doubt you said it right, tick **Not sure I said it right** before keeping: that is useful, not a failure.",
   `6. Part 1 is ${PROMPT_COUNT.right} words and phrases said as shown. Part 2 is ${PROMPT_COUNT.wrong - PHRASE_SWAPS.length} words, then ${PHRASE_SWAPS.length} phrases, said with a *wrong* tone on purpose, each with a model to copy; in a phrase only the highlighted syllable is said wrong, the rest as usual. The page explains it when you get there. The phrases (ld-ne0.21) are what the span check (ld-ne0.12) is measured on: a wrong tone inside running speech, where a boundary Azure misplaces could let it pass. Their models are the free macOS voices saying the phrase with that one character swapped for one that really has the tone (明田见 for míng tián jiàn); \`node scripts/pronunciation-proof.mjs --say\` makes any that are missing.`,
-  "7. Stop whenever you like (**Stop for now**, or just close the tab). Every kept clip is already saved; next time, pick your name on the first screen and it carries on where you stopped.",
-  "8. When you have some clips, press Ctrl-C in the terminal and run `npm run pron:proof`. It prints how the scorer did for each speaker and writes the detail to `data/pronunciation-proof/recordings/report.md`.",
+  "7. To help test the scorer in a room that echoes (a bathroom, a kitchen, a stairwell), go back to the start, give that room a short name under **Where are you?**, and record the list again there. Each room keeps its own progress; leave the field empty in your usual room. The recordings report then has a **By room** table.",
+  "8. Stop whenever you like (**Stop for now**, or just close the tab). Every kept clip is already saved; next time, pick your name on the first screen and it carries on where you stopped.",
+  "9. When you have some clips, press Ctrl-C in the terminal and run `npm run pron:proof`. It prints how the scorer did for each speaker and writes the detail to `data/pronunciation-proof/recordings/report.md`.",
   "",
   "After each kept clip the page shows a \"test readout\": what the scorer made of it. It is there to show the thing working and is not a grade; it is often unsure and sometimes wrong, which is what these recordings are for.",
   "",
@@ -1037,6 +1039,7 @@ const RECORDINGS_HELP = [
   "- `group`: `adult` or `child` (optional).",
   "- `unsure`: `unsure` when the speaker ticked \"not sure I said it right\" (optional).",
   "- `processing`: `raw` when the microphone was recorded with the browser's echo cancellation, noise suppression and automatic gain off (what the recorder does now), `processed` with them on. A line without it is read as `processed`: the first recordings were made that way. When the labels hold both, the recordings report has each speaker once per setting, so a few prompts recorded again are a direct comparison.",
+  "- `room`: where it was recorded, a short name in lower case (optional; empty is the speaker's usual room, which is every clip from before the column existed, and the recorder writes no column for it). When the labels hold more than one room, the recordings report has each speaker once per room: the clips from rooms that echo are what the echo check is to be set on, and an **Echo check by room** table shows, per room and cut-off, the clips `quickestFallMs` would hold and the wrong oks and right oks left (clips kept without doubt).",
   "",
   "A syllable whose `said` tone is one the text accepts counts as said as shown (a flag on it is a false alarm); any other counts as wrong on purpose (a flag is a catch). Nothing is uploaded: the local scorer runs on this machine.",
 ].join("\n");
@@ -1134,13 +1137,16 @@ if (recordingsTracked) {
   const timedDetail = [];
   let timedClips = 0;
   for (const row of rows) {
+    // How quickly the clip falls silent: the echo check (ld-ne0.10) is set
+    // on this, room by room (the report's "Echo check by room").
+    const fall = quickestFallMs(row.samples, row.sampleRate);
     const others = rows.filter((x) => x !== row && x.speaker === row.speaker).map((x) => x.track);
     const res = scoreTones({ samples: row.samples, sampleRate: row.sampleRate, syllables: row.syllables, speaker: others.length ? speakerRange(others) : null, track: row.track, rules: RULES });
     const marks = res.syllables.map((x, k) => {
       const saidTone = row.saidTones?.[k] ?? null;
       if (row.syllables[k].expectedTone === 0 || saidTone === 0) return `${x.char} –`;
       const wrong = saidTone !== null && !row.syllables[k].accept.includes(saidTone);
-      marked.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing, room: row.room });
+      marked.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing, room: row.room, file: row.file, fall });
       return `${x.char} ${x.verdict}${x.verdict === "off" ? (wrong ? " (caught)" : " (**false alarm**)") : wrong ? " (missed)" : ""}`;
     });
     detail.push(`| ${row.file} | ${row.speaker} | ${row.text} | ${row.saidTones ? row.saidTones.join(" ") : "as shown"} | ${row.unsure ? "yes" : ""} | ${row.processing}${row.room ? `, ${row.room}` : ""} | ${marks.join(", ")} |`);
@@ -1157,7 +1163,7 @@ if (recordingsTracked) {
       const saidTone = row.saidTones?.[k] ?? null;
       if (row.syllables[k].expectedTone === 0 || saidTone === 0) return `${x.char} –`;
       const wrong = saidTone !== null && !row.syllables[k].accept.includes(saidTone);
-      timedMarks.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing, room: row.room });
+      timedMarks.push({ speaker: row.speaker, group: row.group, unsure: row.unsure, wrong, verdict: x.verdict, processing: row.processing, room: row.room, file: row.file, fall });
       // A flag names what was expected and what was heard, and whose flag
       // it is ("sound" is Azure's own, on the word; "tone" the pitch's).
       const why = x.verdict === "off" ? ` (${wrong ? "caught" : "**false alarm**"}: expected tone ${row.syllables[k].accept.join(" or ")}, heard ${x.heardTone ?? "none"}, by ${x.reason === "sound" ? "Azure's score" : "the pitch"})` : x.verdict === "unsure" ? ` (${x.reason})` : wrong ? " (missed)" : "";
@@ -1173,7 +1179,7 @@ if (recordingsTracked) {
  *  are a person's, so never in the tracked report, and never into a folder
  *  git could commit from. */
 function writeRecordingsReport() {
-  const rec = recordingsReport({ ...recordings, date: new Date().toISOString().slice(0, 10) });
+  const rec = recordingsReport({ ...recordings, cutoffs: FALL_CUTOFFS_MS, date: new Date().toISOString().slice(0, 10) });
   console.log(rec.console);
   const file = path.join(REC_DIR, "report.md");
   let markdown = rec.markdown;
@@ -1181,7 +1187,7 @@ function writeRecordingsReport() {
     // The clips that have an Azure reply, read on its syllable timings
     // (the tone verdict is still the local scorer's; Azure adds a flag
     // only where it marks the word mispronounced, mergeAzure).
-    const timed = recordingsReport({ ...recordings.timed, date: new Date().toISOString().slice(0, 10) });
+    const timed = recordingsReport({ ...recordings.timed, cutoffs: FALL_CUTOFFS_MS, date: new Date().toISOString().slice(0, 10) });
     console.log(`\nOn Azure's syllable timings (the clips with a reply):\n${timed.console}`);
     markdown += `\n## On Azure's syllable timings\n\nThe clips with a cached Azure reply, the same count as above.\n\n${timed.markdown.split("\n").slice(4).join("\n")}`;
   }
@@ -1578,8 +1584,11 @@ p([
   `- **A sound inside a timed span** (a knock 50 ms after the last sound, or a cough within the last syllable's span, which Azure draws past the end of the sound) is caught as two sounds in one span ("apart"): by a silence between them, counted from the sound's own edges as well as from the voice's (before ld-ne0.7 only the quiet frames between voiced ones counted, and a cough kept close behind the voice was not seen), or by the pitch leaping 6 semitones or more across a hole in the voicing (\`leaps\`, also new): across a single lost frame, or a hole with some quiet in it. A hole that stays loud is not counted: that is creak, the voice going on without a clear period, and a fourth tone can fall 7 semitones through a few such frames (counted, it cost right verdicts on Azure's clean spans). The step is the smallest between the two pitches nearest each side of the hole, so one frame the tracker slipped beside it is not taken for a leap. New false alarms / new wrong oks with the knock 50 ms after: ${noiseChanges("nearKnockAfter50")}; with the cough after: ${noiseChanges("coughAfter")}.`,
   "- **Cut by energy, a loud run is joined to the speech across a short hole only where the pitch carries on** (within 7 semitones of where the speech stopped, the closest of the two pitches nearest each side: one frame the tracker slipped beside the hole doesn't split a syllable, which comparing single frames did on clean clips): a knock 50 ms after the last sound is a separate run, so the doubt about it (\"trimmed\", \"scattered\") applies, where before it was taken as more of the last syllable (1 wrong ok in the phrases).",
   `- **Not made safe, on either path: a pitched knock on top of the first sound** (the knock row over the first 20 ms). At the speaker's own pitch it is the onset as far as the pitch track can tell; at another pitch, a single lost frame from the voice, it is a leap (above). New false alarms / new wrong oks: ${noiseChanges("knockOnset")}. **This is a stated bound, not a fix.**`,
-  "- **Not made safe, on either path: a room that echoes**, and not only a big one: the small room (reflections decaying over 50 ms at −10 dB) already passes wrong tones as ok on both paths, and the 150 ms room adds false alarms too. Reverberation keeps the pitch of a moment ago sounding under the next, so the moving part of a contour reads flatter (a level first tone, or a low creaky third); the measures tried per syllable (unvoiced loud frames, periodicity, the sound after the last syllable) overlap with clean clips. It needs a whole-recording reverberation check, calibrated on real rooms (a follow-up). **A stated bound, not a fix.**",
+  "- **Not made safe, on either path: a room that echoes**, and not only a big one: the small room (reflections decaying over 50 ms at −10 dB) already passes wrong tones as ok on both paths, and the 150 ms room adds false alarms too. Reverberation keeps the pitch of a moment ago sounding under the next, so the moving part of a contour reads flatter (a level first tone, or a low creaky third); the measures tried per syllable (unvoiced loud frames, periodicity, the sound after the last syllable) overlap with clean clips. Real rooms bear it out (below). **A stated bound, not a fix.**",
 ].join("\n"));
+p("### Real rooms");
+p("Measured once (ld-ne0.10, `node scripts/pronunciation-rooms.mjs`): one adult speaker's own recordings played into the 102 everyday rooms of the MIT impulse response survey (Traer & McDermott 2016, CC BY 4.0; bedrooms, bathrooms, kitchens, offices, a shower, a stairwell, a car) and scored again on both paths. The counts are a person's voice's, so they stay beside the recordings (`data/pronunciation-proof/rooms/report.md`, gitignored); what they show:");
+p("- **Wrong tones passed as ok go from almost none to a few percent**, on both paths and in every band of reverberation time, the short rooms included. Most of what the echo does is turn verdicts unsure and lose catches; false alarms barely move.\n- **A whole-recording check was tried and left out.** `quickestFallMs` (the quickest 15 dB fall at any edge of the recording: speech stops fast somewhere in a dry room, an echo keeps every edge ringing) holds far more of the live rooms' clips than of the quiet ones, but at every cut-off tried (80 to 200 ms) it removes right verdicts about in proportion to the wrong oks it removes, and many of the wrong oks come from rooms with little echo. Not wired into the scorer.\n- **What would change that**: clips recorded in a room that really echoes, beside the same speaker's usual room. The recorder's **Where are you?** takes the room, and the recordings report's **Echo check by room** table shows what the check would hold there at each cut-off.");
 p("**The clean clips, against the scorer before ld-ne0.7** (commit 162c09f, the same clips, lead-in, speaker's range and spans): wrong tones caught / false alarms / wrong tones passed as ok / right syllables marked ok.");
 p(cleanTable().join("\n"));
 p(cleanMoved());
