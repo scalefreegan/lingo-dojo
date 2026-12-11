@@ -2096,8 +2096,15 @@ browser already sends, with no dependency:
    over 50 ms already pass wrong tones as ok: reverberation keeps the
    pitch of a moment ago under the next, and the moving part of a
    contour reads flatter). These are stated bounds, with their counts in
-   the proof's "With lead-in noise"; telling reverberation apart needs a
-   whole-recording check calibrated on real rooms.
+   the proof's "With lead-in noise". Real rooms confirm the echo bound
+   (ld-ne0.10, the proof's "Real rooms"): a real speaker's clips played
+   into 102 measured rooms pass new wrong tones as ok on both paths (on
+   Azure's timings from none to a few percent; a small sample), though
+   mostly the echo turns verdicts unsure; a whole-recording check (`quickestFallMs`, how fast the
+   recording can fall silent) tells echoing rooms from quiet ones but
+   costs right verdicts about as fast as it removes wrong ones, so it is
+   not in the scorer. It is measured again on clips recorded in rooms
+   that really echo (the recordings report's "Echo check by room").
 
    Azure's spans on noisy audio were measured once (36 synthesized
    clips, the proof's "Azure on the noisy audio"): its first span starts

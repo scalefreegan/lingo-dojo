@@ -14,7 +14,7 @@ import { after, before, describe, it } from "node:test";
 import { encodeWav } from "../pronunciation.mjs";
 import {
   LABELS_HEADER, MAX_UPLOAD_BYTES, MODEL_ONLY, PAGE_FUNCTIONS, PHRASES, PHRASE_SWAPS, SINGLES, phraseSaid, azureSendable, buildPrompts, checkWav, cleanRoom, cleanSpeaker, doneKeys, findSpeaker, formatLabel, isRecordingName, keyAction, newFileName, parseLabels,
-  processingOf, promptKey, readout, recordingsReport, saidTones, speakerTable, speakerTally,
+  echoCheckTable, processingOf, promptKey, readout, recordingsReport, saidTones, speakerTable, speakerTally,
 } from "../pronunciation-recordings.mjs";
 import { createRecorder, loopbackHost, trackedByGit } from "../pronunciation-record.mjs";
 
@@ -343,6 +343,30 @@ describe("the recordings report", () => {
     const typed = recordingsReport({ clips: 9, marks: [...marks, m("sam", false, false, "ok", "processed", cleanRoom("Usual room"))], date: "2026-11-29" });
     assert.ok(typed.markdown.includes("| sam, usual room | adult |"));
     assert.ok(typed.markdown.includes("| sam, (usual room) | adult |"));
+  });
+
+  it("checks the echo room by room once a second room exists: clips held, and the oks left (ld-ne0.10)", () => {
+    const e = (room, file, fall, wrong, verdict, unsure = false) => ({ ...m("sam", unsure, wrong, verdict, "processed", room), file, fall });
+    const echo = [
+      // The usual room: falls quickly, one right ok and one wrong ok per clip.
+      e("", "u1.wav", 40, false, "ok"), e("", "u1.wav", 40, true, "ok"),
+      e("", "u2.wav", 90, false, "ok"),
+      e("", "u3.wav", null, false, "ok"), // fewer than two edges: never held
+      // The bathroom rings: slow falls.
+      e("bathroom", "b1.wav", 160, true, "ok"), e("bathroom", "b1.wav", 160, false, "ok"),
+      e("bathroom", "b2.wav", 110, true, "ok"),
+      e("bathroom", "b3.wav", 300, false, "ok", true), // doubted: not counted
+    ];
+    const table = echoCheckTable(echo, [100, 150]);
+    assert.equal(table[0], "| Room | Clips judged | Quickest fall, median | No check: wrong oks / right oks | Held at 100 ms: clips / wrong oks / right oks | Held at 150 ms: clips / wrong oks / right oks |");
+    assert.equal(table[2], "| (usual room) | 3 | 40 ms | 1 / 3 | 0 / 1 / 3 | 0 / 1 / 3 |");
+    assert.equal(table[3], "| bathroom | 2 | 110 ms | 2 / 1 | 2 / 0 / 0 | 1 / 1 / 0 |");
+    const rep = recordingsReport({ clips: 7, marks: echo, cutoffs: [100, 150], date: "2026-12-11" });
+    assert.ok(rep.markdown.includes("## Echo check by room"));
+    assert.ok(rep.console.includes("| bathroom | 2 | 110 ms | 2 / 1 | 2 / 0 / 0 | 1 / 1 / 0 |"));
+    // One room, or no cut-offs given: no table.
+    assert.ok(!recordingsReport({ clips: 3, marks: echo.slice(0, 4), cutoffs: [100], date: "2026-12-11" }).markdown.includes("Echo check"));
+    assert.ok(!recordingsReport({ clips: 7, marks: echo, date: "2026-12-11" }).markdown.includes("Echo check"));
   });
 });
 
