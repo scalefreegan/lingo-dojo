@@ -358,7 +358,7 @@ describe("the recordings report", () => {
       e("bathroom", "b3.wav", 300, false, "ok", true), // doubted: not counted
     ];
     const table = echoCheckTable(echo, [100, 150]);
-    assert.equal(table[0], "| Room | Clips | Quickest fall, median | No check: wrong oks / right oks | Held at 100 ms: clips / wrong oks / right oks | Held at 150 ms: clips / wrong oks / right oks |");
+    assert.equal(table[0], "| Room | Clips judged | Quickest fall, median | No check: wrong oks / right oks | Held at 100 ms: clips / wrong oks / right oks | Held at 150 ms: clips / wrong oks / right oks |");
     assert.equal(table[2], "| (usual room) | 3 | 40 ms | 1 / 3 | 0 / 1 / 3 | 0 / 1 / 3 |");
     assert.equal(table[3], "| bathroom | 2 | 110 ms | 2 / 1 | 2 / 0 / 0 | 1 / 1 / 0 |");
     const rep = recordingsReport({ clips: 7, marks: echo, cutoffs: [100, 150], date: "2026-12-11" });

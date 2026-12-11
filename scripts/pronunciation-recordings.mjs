@@ -463,7 +463,7 @@ export function echoCheckTable(marks, cutoffs) {
     return `| ${roomName(room)} | ${falls.size} | ${median([...falls.values()])} | ${cell(null)} | ${cutoffs.map(cell).join(" | ")} |`;
   });
   return [
-    `| Room | Clips | Quickest fall, median | No check: wrong oks / right oks | ${cutoffs.map((ms) => `Held at ${ms} ms: clips / wrong oks / right oks`).join(" | ")} |`,
+    `| Room | Clips judged | Quickest fall, median | No check: wrong oks / right oks | ${cutoffs.map((ms) => `Held at ${ms} ms: clips / wrong oks / right oks`).join(" | ")} |`,
     `| --- | --- | --- | --- | ${cutoffs.map(() => "---").join(" | ")} |`,
     ...rows,
   ];
