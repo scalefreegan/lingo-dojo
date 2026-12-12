@@ -278,7 +278,10 @@ declare module "*/scripts/voice.mjs" {
   /** The word check's block (a language beyond Mandarin), or "". */
   export function wordPronunciationBlock(flags: import("../../scripts/pronunciation-live.mjs").WordNote[], opts?: { mode?: Mode; coaching?: import("../shared/wire.ts").Coaching }): string;
   export const SAY_SLOW_WPM: number;
-  export function speechPace(provider: string, pace: import("../shared/wire.ts").SpeechPace, o?: { model?: string; voice?: string }): { speed: number; playbackRate: number };
+  export const MODEL_PACE: "careful";
+  export const CAREFUL_RATE: number;
+  export const SAY_CAREFUL_WPM: number;
+  export function speechPace(provider: string, pace: import("../shared/wire.ts").SpeechPace | "careful", o?: { model?: string; voice?: string }): { speed: number; playbackRate: number };
   export function elevenVoicesRequest(o: { key: string }): Req;
   export function elevenTranscribeRequest(o: { key: string; audio: Uint8Array; mime?: string; language?: string; keyterms?: string[] }): Req;
   export const MAX_KEYTERMS: number;

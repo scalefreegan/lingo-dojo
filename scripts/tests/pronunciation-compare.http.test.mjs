@@ -251,6 +251,10 @@ test("a Practice phrase's model: the phrase's own audio; an unknown phrase is a 
   const s0 = synths.length;
   assert.equal((await lin.call("GET", `/api/practice/audio/${id}`)).status, 200);
   assert.equal(synths.length, s0, "the drill's play reads the same file");
+  // Compare's model is the check's careful one (ld-ne0.27): on a model with no
+  // speed control (the default here) that is the natural file, not a new call.
+  assert.equal((await lin.call("GET", `/api/practice/audio/${id}?pace=careful`)).status, 200);
+  assert.equal(synths.length, s0, "the careful model reads the file the analysis was made from");
   assert.equal((await lin.call("GET", "/api/pronunciation/model?phrase=nope")).status, 404);
   // Someone else's phrase is not this learner's: 404 too.
   const other = await someone();

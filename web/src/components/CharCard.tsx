@@ -80,6 +80,8 @@ export default function CharCard({ ch, locale, from, onClose }: { ch: string; lo
   const { kids, openChar } = useScript();
   const zh = useZhReader(true);
   const sound = useSound(locale);
+  // The tone check's model: the same sound, said carefully (ld-ne0.27).
+  const model = useSound(locale, "careful");
   const [chart, setChart] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedBackdrop = useRef(false);
@@ -331,7 +333,7 @@ export default function CharCard({ ch, locale, from, onClose }: { ch: string; lo
             every reading listed above). */}
         {scoresTonesHere(locale) && (
           <section aria-label={kids ? "Your turn" : "Check your tone"} className="rounded-xl border border-line p-3">
-            <SayItCheck key={ch} text={ch} kids={kids} onPlayModel={() => void sound.play(ch)} modelBusy={sound.busy === ch} compare={{ kind: "sound", text: ch, locale }} />
+            <SayItCheck key={ch} text={ch} kids={kids} onPlayModel={() => void model.play(ch)} modelBusy={model.busy === ch} compare={{ kind: "sound", text: ch, locale }} />
           </section>
         )}
 

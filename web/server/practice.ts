@@ -22,7 +22,7 @@ import { paidSlot } from "./paid.ts";
 import { heldPracticeTones, settleHeld } from "./toneReview.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 import { readVoiceSettings } from "./store.ts";
-import { outsideClip, readAudio, sttReady, transcribeAudio, voiceNote, voiceReady } from "./voice.ts";
+import { modelPaceOf, outsideClip, readAudio, type ModelPace, sttReady, transcribeAudio, voiceNote, voiceReady } from "./voice.ts";
 
 // The Practice tab's routes (docs/DATA.md §Practice modes, §Grading):
 // flashcards both ways, the listening drill, speak-it and fill the gap
@@ -307,16 +307,17 @@ async function speechProblem(ctx: LearnerCtx): Promise<string | null> {
  * phrases (404 otherwise, as for any other id). The cache key includes the
  * user, and whether it was a hit is logged, never sent: no account can
  * learn by the reply, or its timing, whether another has had a text said.
- * The browser keeps it no longer than the page does (no-store).
+ * The browser keeps it no longer than the page does (no-store). `pace`
+ * "careful" is the model a learner copies (ld-ne0.27): its own file.
  */
-async function phraseAudio(res: ServerResponse, ctx: LearnerCtx, phraseId: string): Promise<void> {
+async function phraseAudio(res: ServerResponse, ctx: LearnerCtx, phraseId: string, pace: ModelPace): Promise<void> {
   const ctrl = new AbortController();
   const onClose = () => {
     if (!res.writableEnded) ctrl.abort();
   };
   res.on("close", onClose);
   try {
-    const out = await phraseClip(ctx, phraseId, ctrl.signal);
+    const out = await phraseClip(ctx, phraseId, ctrl.signal, pace);
     res.writeHead(200, { "Content-Type": out.type, "Content-Length": out.audio.length, "Cache-Control": "private, no-store" });
     res.end(out.audio);
   } finally {
@@ -330,10 +331,10 @@ async function phraseAudio(res: ServerResponse, ctx: LearnerCtx, phraseId: strin
  * view's model clip on Practice speak-it (pronunciation.ts), so both read
  * one file. 404 for a phrase this language can't practise.
  */
-export async function phraseClip(ctx: LearnerCtx, phraseId: string, signal: AbortSignal): Promise<{ key: string; text: string; locale: string; audio: Buffer; type: string; cached: boolean }> {
+export async function phraseClip(ctx: LearnerCtx, phraseId: string, signal: AbortSignal, pace: ModelPace = "natural"): Promise<{ key: string; text: string; locale: string; audio: Buffer; type: string; cached: boolean }> {
   if (!isUuid(phraseId)) throw new HttpError(404, "no such phrase");
   const { phrase } = await op(() => practiceCard(rawDb(), ctx.language, phraseId.toLowerCase(), "listen"));
-  return wordClip(ctx, phrase.text ?? "", signal);
+  return wordClip(ctx, phrase.text ?? "", signal, pace);
 }
 
 /**
@@ -342,13 +343,13 @@ export async function phraseClip(ctx: LearnerCtx, phraseId: string, signal: Abor
  * picture pool not yet in the bank (pictures.ts, ld-ec9), so both go
  * through one voice, one cache and one set of checks.
  */
-export async function wordClip(ctx: LearnerCtx, words: string, signal: AbortSignal): Promise<{ key: string; text: string; locale: string; audio: Buffer; type: string; cached: boolean }> {
+export async function wordClip(ctx: LearnerCtx, words: string, signal: AbortSignal, pace: ModelPace = "natural"): Promise<{ key: string; text: string; locale: string; audio: Buffer; type: string; cached: boolean }> {
   const text = words.trim();
   if (!text) throw new HttpError(409, "this phrase has no words to say");
   const locale = targetLocale(ctx);
   if (!locale) throw new HttpError(400, "this language has no voice locale, so its phrases can't be played");
   const settings = await readVoiceSettings(ctx.user.id);
-  const out = await outsideClip(ctx.user.id, settings, locale, text, signal, ctx.language);
+  const out = await outsideClip(ctx.user.id, settings, locale, text, signal, ctx.language, pace);
   console.log(`[lingo-dojo] practice audio: ${out.cached ? "hit" : "miss"} ${out.key.slice(0, 12)}`);
   return { text, locale, ...out };
 }
@@ -412,7 +413,9 @@ export async function handlePractice(req: IncomingMessage, res: ServerResponse, 
     // A phrase id, as every other phrase route takes it; anything else is
     // no phrase of this language's (and never reaches a path).
     if (!isUuid(parts[1])) throw new HttpError(404, "no such phrase");
-    return phraseAudio(res, ctx, parts[1].toLowerCase());
+    // ?pace=careful: the model beside a pronunciation check (ld-ne0.27).
+    const pace = modelPaceOf(new URL(req.url ?? "/", "http://localhost").searchParams.get("pace"));
+    return phraseAudio(res, ctx, parts[1].toLowerCase(), pace);
   }
   if (parts.length === 1 && parts[0] === "transcribe") {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");

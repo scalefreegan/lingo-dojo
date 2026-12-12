@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { soundAudio, soundEpochNow } from "../api";
 
+// "careful": the model beside a tone check, said slowly (ld-ne0.27); the
+// card's readings and the sound chart stay natural.
+import type { ModelPace } from "../types";
+
 /* The character card's and sound chart's player: one short sound at a time
  * through /api/voice/sound (cached on disk on the server, per user), and
  * kept here for the page's life too, so tapping ㄅ five times is one
@@ -21,7 +25,7 @@ function stop(): void {
   playing = null;
 }
 
-async function blobFor(text: string, locale: string): Promise<Blob> {
+async function blobFor(text: string, locale: string, pace: ModelPace): Promise<Blob> {
   // Another learner, a sign-out or new voice settings: the kept sounds may
   // be in someone else's voice. The epoch is in the key too, so a fetch
   // still in flight across the change is stored where nothing reads it.
@@ -30,10 +34,10 @@ async function blobFor(text: string, locale: string): Promise<Blob> {
     blobs.clear();
     blobsEpoch = epoch;
   }
-  const key = `${epoch}\u0001${locale}\u0001${text}`;
+  const key = `${epoch}\u0001${locale}\u0001${text}\u0001${pace}`;
   const hit = blobs.get(key);
   if (hit) return hit;
-  const blob = await soundAudio({ text, locale });
+  const blob = await soundAudio({ text, locale, ...(pace === "careful" ? { pace } : {}) });
   if (blobs.size >= BLOBS_MAX) blobs.delete(blobs.keys().next().value!);
   blobs.set(key, blob);
   return blob;
@@ -47,7 +51,7 @@ export interface SoundPlayer {
   error: { text: string; message: string } | null;
 }
 
-export function useSound(locale: string): SoundPlayer {
+export function useSound(locale: string, pace: ModelPace = "natural"): SoundPlayer {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<SoundPlayer["error"]>(null);
   const gone = useRef(false);
@@ -66,7 +70,7 @@ export function useSound(locale: string): SoundPlayer {
       setError(null);
       setBusy(text);
       try {
-        const blob = await blobFor(text, locale);
+        const blob = await blobFor(text, locale, pace);
         // A newer tap (here or in the chart) owns the speaker now.
         if (gone.current || tap !== tapSeq) return;
         stop();
@@ -92,7 +96,7 @@ export function useSound(locale: string): SoundPlayer {
         }
       }
     },
-    [locale],
+    [locale, pace],
   );
   return { play, busy, error };
 }

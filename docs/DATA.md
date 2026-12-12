@@ -2141,8 +2141,11 @@ holds; this adds two drills and a mode picker.
   like any unknown id. The audio goes through `scripts/audio-cache.mjs`:
   - **Key:** sha256 over the user, provider, voice, model (ElevenLabs),
     output format (`SPEECH_FORMATS` in `scripts/voice.mjs`, the one its
-    requests use), locale, speed (1: there is no speed setting yet) and
-    text. Any change is a new file; editing a phrase's words is new audio.
+    requests use), locale, speed and text. Any change is a new file;
+    editing a phrase's words is new audio. Speed is 1 except for the
+    careful model, `?pace=careful` (ld-ne0.27, docs/VOICE.md §The careful
+    model): `CAREFUL_RATE` where the voice slows down itself, else 1 (the
+    natural file). Any other `pace` is a 400.
   - **Where:** `LINGO_AUDIO_DIR`, else `<LINGO_DATA_DIR or data/>/audio`
     (gitignored), files `<key>.mp3` (ElevenLabs, Azure) or `<key>.wav`
     (macOS `say`), mode 0600 in a 0700 directory. A file name is only ever

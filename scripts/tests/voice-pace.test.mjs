@@ -10,7 +10,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { audioKey } from "../audio-cache.mjs";
 import {
-  AZURE_RATE_RANGE, ELEVEN_SPEED_MODELS, elevenStoredSettings, elevenVoiceSettingsRequest, ELEVEN_SPEED_RANGE, SLOW_RATE, azureSpeechRequest, azureSsml, elevenSpeechRequest, markedText, paceOf, parseChoices, parseGlosses,
+  AZURE_RATE_RANGE, CAREFUL_RATE, ELEVEN_SPEED_MODELS, MODEL_PACE, elevenStoredSettings, elevenVoiceSettingsRequest, ELEVEN_SPEED_RANGE, SLOW_RATE, azureSpeechRequest, azureSsml, elevenSpeechRequest, markedText, paceOf, parseChoices, parseGlosses,
   parseVoiceReply, replyStream, speechPace, voiceAdapter, voiceTurnPrompt,
 } from "../voice.mjs";
 
@@ -208,6 +208,19 @@ test("speechPace: the provider slows where it can, else the browser does; never 
   // Azure: HD voices have no <prosody>.
   assert.deepEqual(speechPace("azure", "slow", { voice: "en-US-Ava:DragonHDLatestNeural" }), browser);
   assert.deepEqual(speechPace("system", "slow", { voice: "Paulina" }), native);
+});
+
+test("the careful model (ld-ne0.27): the provider's own slow setting at 0.7, else the natural clip; never the browser's stretch, never a request's pace", () => {
+  assert.equal(MODEL_PACE, "careful");
+  assert.equal(CAREFUL_RATE, ELEVEN_SPEED_RANGE[0], "ElevenLabs' slowest");
+  assert.equal(paceOf("careful"), null, "a speak request can't ask for it");
+  const careful = { speed: CAREFUL_RATE, playbackRate: 1 };
+  const natural = { speed: 1, playbackRate: 1 };
+  assert.deepEqual(speechPace("elevenlabs", "careful", { model: "eleven_flash_v2_5" }), careful);
+  assert.deepEqual(speechPace("elevenlabs", "careful", { model: "eleven_v4" }), natural);
+  assert.deepEqual(speechPace("azure", "careful", { voice: "zh-CN-XiaoxiaoNeural" }), careful);
+  assert.deepEqual(speechPace("azure", "careful", { voice: "en-US-Ava:DragonHDLatestNeural" }), natural);
+  assert.deepEqual(speechPace("system", "careful", { voice: "Tingting" }), careful);
 });
 
 test("cache key: a clip slowed by the provider is its own file; one the browser slows is the normal clip", () => {
