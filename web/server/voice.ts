@@ -922,6 +922,7 @@ const voiceLists = new Map<string, { at: number; ttl: number; json: Promise<unkn
 export function clearVoiceLists(): void {
   voiceLists.clear();
   voiceSettings.clear();
+  unslowed.clear();
 }
 
 async function providerVoices(provider: TtsProvider, locale: string): Promise<VoiceChoice[]> {
@@ -992,7 +993,8 @@ export async function practiceVoice(settings: VoiceSettings, locale: string, gen
 
 /** How a clip outside a session is said: natural, or the careful model a
  *  learner copies beside a pronunciation check (ld-ne0.27). */
-export type ModelPace = "natural" | "careful";
+export type { ModelPace } from "../shared/wire.ts";
+import type { ModelPace } from "../shared/wire.ts";
 
 /** A request's model pace: absent is natural; "careful", or a 400. */
 export function modelPaceOf(v: unknown): ModelPace {
@@ -1029,27 +1031,31 @@ export async function outsideClip(userId: string, settings: VoiceSettings, local
   // One voice's clip. A careful one the provider made at natural speed (its
   // stored ElevenLabs settings couldn't be read: synthesize's playbackRate)
   // is the natural clip: kept under the natural key, never as the careful
-  // one, so the next play asks again.
+  // one. The careful key then goes straight to the natural file for a
+  // while (UNSLOWED_MS: the failed read is held that long anyway), so
+  // replays and Compare pay no call that would be thrown away.
   const clipIn = async (v: string) => {
     const key = keyFor(v);
+    const plain = keyAt(v, 1);
+    const naturally = () => paidSlot(userId, () => synthesize({ provider, voice: v, text: said, locale, model }, signal));
     if (speedOf(v) === 1) return { key, ...(await cachedAudio(key, () => say(v))) };
-    let unslowed: Speech | null = null;
+    if (unslowedNow(key)) return { key: plain, ...(await cachedAudio(plain, naturally)) };
     try {
       return {
         key,
         ...(await cachedAudio(key, async () => {
           const s = await say(v);
-          if ((s.playbackRate ?? 1) !== 1) {
-            unslowed = s;
-            throw new Error("the careful model came back at natural speed");
-          }
+          if ((s.playbackRate ?? 1) !== 1) throw new Unslowed(s);
           return s;
         })),
       };
     } catch (e) {
-      const natural: Speech | null = unslowed;
-      if (!natural) throw e;
-      const plain = keyAt(v, 1);
+      // Every request waiting on that synthesis gets the same Unslowed
+      // (cachedAudio hands the first one's error to its waiters), with the
+      // clip in it: each takes the natural file, none fails.
+      if (!(e instanceof Unslowed)) throw e;
+      rememberUnslowed(key);
+      const natural = e.speech;
       return { key: plain, ...(await cachedAudio(plain, async () => natural)) };
     }
   };
@@ -1066,6 +1072,32 @@ export async function outsideClip(userId: string, settings: VoiceSettings, local
     rememberRefusal(provider, voice);
     return viaFallback();
   }
+}
+
+/** A careful model the provider made at natural speed: carried out of
+ *  cachedAudio to every request waiting on it, so each keeps it as the
+ *  natural clip. */
+class Unslowed extends Error {
+  readonly speech: Speech;
+  constructor(speech: Speech) {
+    super("the careful model came back at natural speed");
+    this.speech = speech;
+  }
+}
+/** Careful keys whose clip came back at natural speed lately: the natural
+ *  file is served for them until then. As long as a failed stored-settings
+ *  read is held (VOICE_LIST_FAIL_MS). */
+const unslowed = new Map<string, number>();
+function rememberUnslowed(key: string): void {
+  if (unslowed.size >= 500) unslowed.clear();
+  unslowed.set(key, Date.now() + VOICE_LIST_FAIL_MS);
+}
+function unslowedNow(key: string): boolean {
+  const until = unslowed.get(key);
+  if (until === undefined) return false;
+  if (until > Date.now()) return true;
+  unslowed.delete(key);
+  return false;
 }
 
 /** Native library voices ElevenLabs refused lately, per key hash and voice:

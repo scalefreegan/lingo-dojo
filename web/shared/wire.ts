@@ -1240,8 +1240,12 @@ export interface VoiceSoundRequest {
   text: string;
   locale: string;
   /** "careful": the model beside a tone check, said slowly (ld-ne0.27). */
-  pace?: "careful" | "natural";
+  pace?: ModelPace;
 }
+
+/** How a clip outside a session is said: natural, or the careful model a
+ *  learner copies beside a pronunciation check (ld-ne0.27). */
+export type ModelPace = "natural" | "careful";
 
 /** POST /api/pronunciation/score?text=… — a WAV recording scored against
  *  the Han text it was meant to be (docs/VOICE.md §Pronunciation in the

@@ -3,6 +3,7 @@
 // language headers, the 401 and the stale-learner 409 behave as everywhere.
 
 import { json, req, reqBlob } from "./api";
+import type { ModelPace } from "./types";
 import type {
   PracticeAnswerReply, PracticeAnswerRequest, PracticeDirection, PracticeFlagReply, PracticeMode, PracticeQueueReply, PracticeRating, PracticeStatsReply, PracticeTranscribeReply,
 } from "./types";
@@ -40,7 +41,7 @@ export function flagCloze(clozeId: string): Promise<PracticeFlagReply> {
 
 /** GET /api/practice/audio/:phraseId: the phrase said aloud (the server
  *  caches it, so a replay costs nothing; `cached` says it came from there). */
-export async function phraseAudio(phraseId: string, signal?: AbortSignal, pace: "natural" | "careful" = "natural"): Promise<{ blob: Blob; cached: boolean }> {
+export async function phraseAudio(phraseId: string, signal?: AbortSignal, pace: ModelPace = "natural"): Promise<{ blob: Blob; cached: boolean }> {
   // careful: the model beside a pronunciation check (ld-ne0.27).
   const { blob, headers } = await reqBlob(`/api/practice/audio/${encodeURIComponent(phraseId)}${pace === "careful" ? "?pace=careful" : ""}`, { signal });
   return { blob, cached: headers.get("X-Audio-Cache") === "hit" };

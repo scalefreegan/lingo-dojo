@@ -1222,10 +1222,10 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
     }
     void answer.submit({ answer: heard, ...(held ? { tones: true } : {}) });
   }
-  // One player for the result's Play and the tone check's model sound: one
-  // fetch (a miss is paid once) and one clip, never two over each other.
+  // The result's Play, at the natural pace, and the model beside the tone or
+  // word check, said carefully (ld-ne0.27): two files, each fetched once;
+  // a play stops the other, so they never sound over each other.
   const phrasePlayer = useModelAudio(item.phraseId);
-  // The model beside the tone or word check: said carefully (ld-ne0.27).
   const modelPlayer = useModelAudio(item.phraseId, "careful");
   const { busy, result } = answer;
   const idle = spoken.state.step === "idle";

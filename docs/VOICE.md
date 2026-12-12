@@ -2528,8 +2528,10 @@ and sound chart, and every scene.
 - **Cache.** The speed is in the audio key, so the careful clip is its own
   file and the natural one is untouched. A careful clip the provider made
   at natural speed (the voice's stored ElevenLabs settings couldn't be
-  read) is kept as the natural clip, never as the careful one, so the next
-  careful play asks again. Compare's analysis is cached per clip, so a
+  read) is kept as the natural clip, never as the careful one; every
+  request waiting on that call gets the natural clip too, and for the 30 s
+  a failed read is held the careful key is served the natural file with no
+  call. After that a careful play asks again. Compare's analysis is cached per clip, so a
   careful model is analysed once more (one Azure call, under the same
   ledger).
 - **Not done.** No pause between syllables, and no full third tone where

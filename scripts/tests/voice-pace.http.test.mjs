@@ -286,6 +286,8 @@ test("careful model whose stored settings can't be read: kept as the natural cli
     assert.equal(eleven.at(-1).body.voice_settings, undefined, "no speed without the stored settings");
     assert.equal((await sound(sam, { text: "谢谢" })).status, 200);
     assert.equal(eleven.length, at + 1, "the natural sound is the clip just made");
+    assert.equal((await sound(sam, { text: "谢谢", pace: "careful" })).status, 200);
+    assert.equal(eleven.length, at + 1, "a careful replay meanwhile is the natural file, no call thrown away");
     settingsStatus = 200;
     clearVoiceLists(); // the failed read is held a while; the next play after that asks again
     assert.equal((await sound(sam, { text: "谢谢", pace: "careful" })).status, 200);
@@ -312,4 +314,19 @@ test("careful model, macOS: `say -r` at the careful rate, below the slow one", a
   assert.ok(SAY_CAREFUL_WPM < SAY_SLOW_WPM);
   assert.deepEqual(sayArgs("Tingting", "/tmp/x.wav", CAREFUL_RATE).slice(0, 4), ["-v", "Tingting", "-r", String(SAY_CAREFUL_WPM)]);
   assert.deepEqual(sayArgs("Tingting", "/tmp/x.wav", SLOW_RATE).slice(0, 4), ["-v", "Tingting", "-r", String(SAY_SLOW_WPM)]);
+});
+
+test("careful model that comes back at natural speed, asked twice at once (Compare beside the model button): both get the natural clip, one call, no error (PR #123 review)", async () => {
+  const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_flash_v2_5", voices: { elevenlabs: { "zh-TW": { "narrator:female": "voice-unread-2" } } } });
+  settingsStatus = 500;
+  try {
+    const at = eleven.length;
+    const [a, b] = await Promise.all([sound(sam, { text: "再见", pace: "careful" }), sound(sam, { text: "再见", pace: "careful" })]);
+    assert.deepEqual([a.status, b.status], [200, 200], `${a.text} ${b.text}`);
+    assert.equal(a.text, b.text);
+    assert.equal(eleven.length, at + 1);
+  } finally {
+    settingsStatus = 200;
+    clearVoiceLists();
+  }
 });

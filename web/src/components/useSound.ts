@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { soundAudio, soundEpochNow } from "../api";
 
-/** "careful": the model beside a tone check, said slowly (ld-ne0.27); the
- *  card's readings and the sound chart stay natural. */
-export type ModelPace = "natural" | "careful";
+// "careful": the model beside a tone check, said slowly (ld-ne0.27); the
+// card's readings and the sound chart stay natural.
+import type { ModelPace } from "../types";
 
 /* The character card's and sound chart's player: one short sound at a time
  * through /api/voice/sound (cached on disk on the server, per user), and
