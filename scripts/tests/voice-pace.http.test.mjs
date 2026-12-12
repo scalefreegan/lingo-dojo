@@ -209,10 +209,13 @@ test("speak: a pace that isn't one of the two words is a 400 before any provider
   assert.equal(eleven.length, 0);
 });
 
-test("the character card's sound stays at the normal pace, whatever the client adds", async () => {
+test("the character card's sound is natural unless the tone check asks for its careful model: a session's slow pace is a 400 there, before any call", async () => {
   const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_flash_v2_5", voices: ELEVEN_VOICES });
   eleven.length = 0;
-  const r = await sam.call("POST", "/api/voice/sound", { text: "杭", locale: "zh-TW", pace: "slow" });
+  const slow = await sam.call("POST", "/api/voice/sound", { text: "杭", locale: "zh-TW", pace: "slow" });
+  assert.equal(slow.status, 400, slow.text);
+  assert.equal(eleven.length, 0);
+  const r = await sam.call("POST", "/api/voice/sound", { text: "杭", locale: "zh-TW" });
   assert.equal(r.status, 200, r.text);
   assert.equal(eleven.length, 1);
   assert.equal(eleven[0].body.voice_settings, undefined);
@@ -241,4 +244,72 @@ test("a turn: the slow part is on the reply's segment, in the stored turn, and b
   assert.match(prompt, /NARRATOR-F: One more time, slowly: <slow><t>por favor\.<\/t><\/slow> Now you\./);
   // The system prompt carries the rule that makes the mark mean something.
   assert.match(prompt, /only the text inside it is spoken slower/);
+});
+
+/* ------------------------- the careful model (ld-ne0.27) ------------------------- */
+
+const sound = (who, extra = {}) => who.call("POST", "/api/voice/sound", { text: "你好", locale: "zh-TW", ...extra });
+
+test("careful model, ElevenLabs with speed control: its own file, at 0.7 with the voice's stored settings; the natural sound is untouched; each is said once", async () => {
+  const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_flash_v2_5", voices: ELEVEN_VOICES });
+  const at = eleven.length;
+  const careful = await sound(sam, { pace: "careful" });
+  assert.equal(careful.status, 200, careful.text);
+  assert.deepEqual(eleven.at(-1).body.voice_settings, { ...KEPT, speed: 0.7 });
+  const natural = await sound(sam);
+  assert.equal(natural.status, 200, natural.text);
+  assert.equal(eleven.at(-1).body.voice_settings, undefined, "the natural sound is the request it always was");
+  assert.equal(eleven.length, at + 2);
+  await sound(sam, { pace: "careful" });
+  await sound(sam, { pace: "natural" });
+  assert.equal(eleven.length, at + 2, "both from the cache after that");
+});
+
+test("careful model where the voice can't slow down (Eleven v4): the natural clip, one file, never stretched", async () => {
+  const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_v4", voices: ELEVEN_VOICES });
+  const at = eleven.length;
+  const careful = await sound(sam, { pace: "careful" });
+  assert.equal(careful.status, 200, careful.text);
+  assert.equal(careful.headers.get(PLAYBACK_RATE_HEADER), null);
+  assert.equal(eleven.at(-1).body.voice_settings, undefined);
+  assert.equal((await sound(sam)).status, 200);
+  assert.equal(eleven.length, at + 1, "the natural sound is the same file");
+});
+
+test("careful model whose stored settings can't be read: kept as the natural clip, never as the careful one, so the next careful play asks again", async () => {
+  // A voice whose stored settings no earlier test has read (they are held in memory).
+  const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_flash_v2_5", voices: { elevenlabs: { "zh-TW": { "narrator:female": "voice-unread" } } } });
+  settingsStatus = 500;
+  try {
+    const at = eleven.length;
+    assert.equal((await sound(sam, { text: "谢谢", pace: "careful" })).status, 200);
+    assert.equal(eleven.at(-1).body.voice_settings, undefined, "no speed without the stored settings");
+    assert.equal((await sound(sam, { text: "谢谢" })).status, 200);
+    assert.equal(eleven.length, at + 1, "the natural sound is the clip just made");
+    settingsStatus = 200;
+    clearVoiceLists(); // the failed read is held a while; the next play after that asks again
+    assert.equal((await sound(sam, { text: "谢谢", pace: "careful" })).status, 200);
+    assert.equal(eleven.length, at + 2);
+    assert.deepEqual(eleven.at(-1).body.voice_settings, { ...KEPT, speed: 0.7 });
+  } finally {
+    settingsStatus = 200;
+  }
+});
+
+test("careful model, Azure: <prosody rate=0.7>; a pace that isn't careful or natural is a 400 on the sound and the phrase audio, before any call", async () => {
+  const sam = await someone({ tts: "azure", voices: { azure: { "zh-TW": { "narrator:female": "zh-TW-HsiaoChenNeural" } } } });
+  assert.equal((await sound(sam, { pace: "careful" })).status, 200);
+  assert.match(azure.at(-1), /<prosody rate="0.7">你好<\/prosody>/);
+  const calls = azure.length + eleven.length;
+  for (const pace of ["slow", "fast", 0.7, "CAREFUL"]) assert.equal((await sound(sam, { pace })).status, 400, String(pace));
+  const r = await sam.call("GET", "/api/practice/audio/00000000-0000-4000-8000-000000000000?pace=fast");
+  assert.equal(r.status, 400, r.text);
+  assert.equal(azure.length + eleven.length, calls);
+});
+
+test("careful model, macOS: `say -r` at the careful rate, below the slow one", async () => {
+  const { CAREFUL_RATE, SAY_CAREFUL_WPM } = await import("../voice.mjs");
+  assert.ok(SAY_CAREFUL_WPM < SAY_SLOW_WPM);
+  assert.deepEqual(sayArgs("Tingting", "/tmp/x.wav", CAREFUL_RATE).slice(0, 4), ["-v", "Tingting", "-r", String(SAY_CAREFUL_WPM)]);
+  assert.deepEqual(sayArgs("Tingting", "/tmp/x.wav", SLOW_RATE).slice(0, 4), ["-v", "Tingting", "-r", String(SAY_SLOW_WPM)]);
 });

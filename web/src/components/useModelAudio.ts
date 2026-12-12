@@ -6,8 +6,9 @@ const errText = (e: unknown) => (e instanceof ApiError ? e.message : String((e a
 
 /** The phrase's audio (/api/practice/audio/:id, the listening drill's,
  *  cached on the server), fetched on the first play and kept for the card.
- *  Practice's cards and the Phrase bank's say-it check share it. */
-export function useModelAudio(phraseId: string) {
+ *  Practice's cards and the Phrase bank's say-it check share it. `pace`
+ *  "careful" is the model beside a pronunciation check (ld-ne0.27). */
+export function useModelAudio(phraseId: string, pace: "natural" | "careful" = "natural") {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const el = useRef<{ audio: HTMLAudioElement; url: string } | null>(null);
@@ -23,7 +24,7 @@ export function useModelAudio(phraseId: string) {
       if (el.current) URL.revokeObjectURL(el.current.url);
       el.current = null;
     },
-    [phraseId],
+    [phraseId, pace],
   );
   async function play() {
     setError(null);
@@ -36,7 +37,7 @@ export function useModelAudio(phraseId: string) {
         ctrl.current = c;
         let blob: Blob;
         try {
-          ({ blob } = await phraseAudio(phraseId, c.signal));
+          ({ blob } = await phraseAudio(phraseId, c.signal, pace));
         } finally {
           if (ctrl.current === c) ctrl.current = null;
         }

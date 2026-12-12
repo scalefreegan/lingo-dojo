@@ -704,7 +704,9 @@ async function model(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx)
   };
   res.on("close", onClose);
   try {
-    const clip = sound !== null ? { ...(await soundClip(ctx, sound, soundLocale, ctrl.signal)), text: sound, locale: soundLocale } : await phraseClip(ctx, phrase!, ctrl.signal);
+    // The careful model (ld-ne0.27): the clip the check's model button plays,
+    // so compare shows the one the learner copies.
+    const clip = sound !== null ? { ...(await soundClip(ctx, sound, soundLocale, ctrl.signal, "careful")), text: sound, locale: soundLocale } : await phraseClip(ctx, phrase!, ctrl.signal, "careful");
     const t = readScoreText(clip.text);
     if (t.error !== undefined) throw new HttpError(400, "this phrase can't be compared: its text isn't only Chinese characters");
     const s = scoreSyllables(t.text, readCodePoints(t.text, clip.locale, { cache: false }));

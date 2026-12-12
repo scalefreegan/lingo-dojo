@@ -40,8 +40,9 @@ export function flagCloze(clozeId: string): Promise<PracticeFlagReply> {
 
 /** GET /api/practice/audio/:phraseId: the phrase said aloud (the server
  *  caches it, so a replay costs nothing; `cached` says it came from there). */
-export async function phraseAudio(phraseId: string, signal?: AbortSignal): Promise<{ blob: Blob; cached: boolean }> {
-  const { blob, headers } = await reqBlob(`/api/practice/audio/${encodeURIComponent(phraseId)}`, { signal });
+export async function phraseAudio(phraseId: string, signal?: AbortSignal, pace: "natural" | "careful" = "natural"): Promise<{ blob: Blob; cached: boolean }> {
+  // careful: the model beside a pronunciation check (ld-ne0.27).
+  const { blob, headers } = await reqBlob(`/api/practice/audio/${encodeURIComponent(phraseId)}${pace === "careful" ? "?pace=careful" : ""}`, { signal });
   return { blob, cached: headers.get("X-Audio-Cache") === "hit" };
 }
 

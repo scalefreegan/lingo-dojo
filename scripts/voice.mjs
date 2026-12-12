@@ -80,6 +80,19 @@ export const SAY_SLOW_WPM = 100;
 
 const clamp = (n, [lo, hi]) => Math.max(lo, Math.min(hi, n));
 
+/** The model a learner copies beside a pronunciation check (ld-ne0.27):
+ *  practice speech runs about twice as long as a natural clip (the
+ *  recordings, 2026-12-12), so the model is said carefully, each syllable
+ *  held. Never a request's `pace` (paceOf refuses it): the routes that play
+ *  a model ask for it by name. */
+export const MODEL_PACE = "careful";
+/** Careful: ElevenLabs' slowest speed (ELEVEN_SPEED_RANGE), and the same
+ *  multiplier for Azure's <prosody rate>. */
+export const CAREFUL_RATE = 0.7;
+/** macOS `say -r` for careful, words a minute: below SAY_SLOW_WPM by the
+ *  same ratio as CAREFUL_RATE is below SLOW_RATE. Not yet checked by ear. */
+export const SAY_CAREFUL_WPM = 85;
+
 /**
  * How `pace` is produced for one synthesis call:
  *   speed         what the provider is asked for, as a multiplier of its
@@ -90,12 +103,18 @@ const clamp = (n, [lo, hi]) => Math.max(lo, Math.min(hi, n));
  *                 clip at this rate, pitch kept (1 = nothing to do).
  * Exactly one of the two is below 1 for a slow piece, so a slow mark is
  * always heard and never applied twice.
+ *
+ * `careful` (MODEL_PACE) is the model clip's: CAREFUL_RATE where the
+ * provider slows down itself, else the natural clip as it is (speed 1,
+ * playbackRate 1): stretching a model in the browser blurs the short
+ * syllables it is there to show.
  */
 export function speechPace(provider, pace, { model = "", voice = "" } = {}) {
-  if (pace !== "slow") return { speed: 1, playbackRate: 1 };
+  if (pace !== "slow" && pace !== MODEL_PACE) return { speed: 1, playbackRate: 1 };
   const native = provider === "elevenlabs" ? ELEVEN_SPEED_MODELS.includes(model)
     : provider === "azure" ? !String(voice).includes(":")
     : provider === "system";
+  if (pace === MODEL_PACE) return { speed: native ? CAREFUL_RATE : 1, playbackRate: 1 };
   return native ? { speed: SLOW_RATE, playbackRate: 1 } : { speed: 1, playbackRate: SLOW_RATE };
 }
 

@@ -545,7 +545,7 @@ const ALT_UNDO_MS = 5000;
  *  own audio as the model. Hidden once the server says it doesn't check
  *  this language (no Azure keys). */
 function SayPhrase({ id, text }: { id: string; text: string }) {
-  const model = useModelAudio(id);
+  const model = useModelAudio(id, "careful");
   return (
     <section aria-label="Check your pronunciation" className="rounded-lg border border-line p-2" data-testid="phrase-say-it">
       <SayItCheck text={text} kids={false} words onPlayModel={model.play} modelBusy={model.busy} modelError={model.error} />

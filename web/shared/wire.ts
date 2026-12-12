@@ -1239,6 +1239,8 @@ export interface VoiceSpeakRequest {
 export interface VoiceSoundRequest {
   text: string;
   locale: string;
+  /** "careful": the model beside a tone check, said slowly (ld-ne0.27). */
+  pace?: "careful" | "natural";
 }
 
 /** POST /api/pronunciation/score?text=… — a WAV recording scored against

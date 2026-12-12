@@ -19,9 +19,10 @@ export function modelAnalysis(source: CompareSource, signal?: AbortSignal): Prom
 }
 
 /** The model clip itself, for playback: the same audio the analysis was
- *  made from (the server's cache hands both routes one file). */
+ *  made from (the server's cache hands both routes one file): the careful
+ *  model (ld-ne0.27), as the check's model button plays it. */
 export async function modelClip(source: CompareSource, signal?: AbortSignal): Promise<Blob> {
-  return source.kind === "sound" ? soundAudio({ text: source.text, locale: source.locale }, signal) : (await phraseAudio(source.phraseId, signal)).blob;
+  return source.kind === "sound" ? soundAudio({ text: source.text, locale: source.locale, pace: "careful" }, signal) : (await phraseAudio(source.phraseId, signal, "careful")).blob;
 }
 
 // Which locales and texts are scored: pure, in web/shared so node tests them.

@@ -12,7 +12,7 @@ import {
   SPEECH_FORMATS as VOICE_SPEECH_FORMATS, ELEVEN_MODELS, MINUTE_CHOICES, SILENCE_MS, SPEAKERS_BY_MODE, TTS_PROVIDERS, VOICE_MODELS, azureSpeechRequest, azureTranscribeRequest, azureVoices,
   azureVoicesRequest, configuredProviders, elevenSpeechRequest, localeFor, elevenTranscribeRequest, voiceFor, elevenVoices, elevenVoicesRequest, envFile,
   ageOf, castFallbacks, castPools, defaultVoicePlan, parseCast, speechVoices, oneLine, replayLine, REPLAY_MAX_CHARS, replayStage, replayCastNotes, retryInOtherVoice, parseChoices, cleanChoice, parseGlosses, replayReading, parseLookup, parseStage, parseVoiceReply, planDirective, replyStream, sessionPlan, clockLine, MAX_CHOICES, MAX_GLOSSES, pickCast, pinnedNarratorGender, narratorDirective, AZURE_VOICE_RE, systemVoices, voiceSlots, elevenLibraryRequest, elevenLibraryLocale, elevenLibrarySearchable, elevenLibrary, elevenAddRequest, transcriptText, voiceKeys, voiceSystemPrompt, voiceTurnPrompt,
-  SAY_SLOW_WPM, paceOf, speechPace, elevenStoredSettings, elevenVoiceSettingsRequest,
+  SAY_SLOW_WPM, SAY_CAREFUL_WPM, CAREFUL_RATE, MODEL_PACE, paceOf, speechPace, elevenStoredSettings, elevenVoiceSettingsRequest,
 } from "../../scripts/voice.mjs";
 import type {
   ErrorCode, VoiceAge, VoiceCastNote, VoiceCastReply, VoiceCastRequest, VoiceChoice,
@@ -685,7 +685,7 @@ function sayToWav(text: string, voice: string, signal: AbortSignal, speed = 1): 
  *  normal pace passes no -r, so each voice keeps its own default. */
 export function sayArgs(voice: string, out: string, speed = 1): string[] {
   const args = ["--file-format=WAVE", `--data-format=${VOICE_SPEECH_FORMATS.system}`, "-o", out];
-  if (speed < 1) args.unshift("-r", String(SAY_SLOW_WPM));
+  if (speed < 1) args.unshift("-r", String(speed <= CAREFUL_RATE ? SAY_CAREFUL_WPM : SAY_SLOW_WPM));
   if (voice) args.unshift("-v", voice);
   return args;
 }
@@ -872,7 +872,7 @@ export function sttReady(provider: SttProvider): void {
  * `speed` in its audioKey.
  */
 export async function synthesize(
-  { provider, voice, text, locale, model, pace = "normal" }: { provider: TtsProvider; voice: string; text: string; locale: string; model: string; pace?: SpeechPace },
+  { provider, voice, text, locale, model, pace = "normal" }: { provider: TtsProvider; voice: string; text: string; locale: string; model: string; pace?: SpeechPace | typeof MODEL_PACE },
   signal: AbortSignal,
 ): Promise<Speech> {
   const keys = keysFor(provider);
@@ -990,6 +990,17 @@ export async function practiceVoice(settings: VoiceSettings, locale: string, gen
   return { provider, voice: saved || plan?.voice || "", model: provider === "elevenlabs" ? settings.elevenModel : "", fallback: plan?.fallback ?? "" };
 }
 
+/** How a clip outside a session is said: natural, or the careful model a
+ *  learner copies beside a pronunciation check (ld-ne0.27). */
+export type ModelPace = "natural" | "careful";
+
+/** A request's model pace: absent is natural; "careful", or a 400. */
+export function modelPaceOf(v: unknown): ModelPace {
+  if (v == null || v === "" || v === "natural") return "natural";
+  if (v === "careful") return "careful";
+  throw new HttpError(400, "pace must be careful or natural");
+}
+
 /**
  * One phrase or sound said outside a session, through the per-user audio
  * cache (Practice's phrases, the picture game's words, the character card's
@@ -1001,24 +1012,53 @@ export async function practiceVoice(settings: VoiceSettings, locale: string, gen
  * replays and preloads go straight to the premade clip, and a plan that
  * gains access is heard after that. Logged with no text.
  */
-export async function outsideClip(userId: string, settings: VoiceSettings, locale: string, text: string, signal: AbortSignal, profile: LanguageProfileRef | null = null): Promise<{ key: string; audio: Buffer; type: string; cached: boolean }> {
+export async function outsideClip(userId: string, settings: VoiceSettings, locale: string, text: string, signal: AbortSignal, profile: LanguageProfileRef | null = null, pace: ModelPace = "natural"): Promise<{ key: string; audio: Buffer; type: string; cached: boolean }> {
   const { provider, voice, model, fallback } = await practiceVoice(settings, locale);
+  // A careful model (ld-ne0.27) is its own file: its speed is in the key.
+  // Where the voice can't slow down itself, it is the natural clip, the
+  // same file (speechPace: speed 1).
+  const asked = pace === "careful" ? MODEL_PACE : "normal";
+  const speedOf = (v: string) => speechPace(provider, asked, { model, voice: v }).speed;
   // What the voice is given (readings.ts spokenFor: a Mandarin word settled
   // for this learner said through stand-ins), and so what the cache key is
   // made of: a clip made before the word was settled is never served for it.
   const said = await spokenFor(profile, locale, text);
-  const keyFor = (v: string) => audioKey({ owner: userId, provider, voice: v, model, format: SPEECH_FORMATS[provider], locale, speed: 1, text: said });
-  const say = (v: string) => paidSlot(userId, () => synthesize({ provider, voice: v, text: said, locale, model }, signal));
-  const viaFallback = async () => {
-    const key = keyFor(fallback);
-    return { key, ...(await cachedAudio(key, () => say(fallback))) };
+  const keyAt = (v: string, speed: number) => audioKey({ owner: userId, provider, voice: v, model, format: SPEECH_FORMATS[provider], locale, speed, text: said });
+  const keyFor = (v: string) => keyAt(v, speedOf(v));
+  const say = (v: string) => paidSlot(userId, () => synthesize({ provider, voice: v, text: said, locale, model, pace: speedOf(v) === 1 ? "normal" : asked }, signal));
+  // One voice's clip. A careful one the provider made at natural speed (its
+  // stored ElevenLabs settings couldn't be read: synthesize's playbackRate)
+  // is the natural clip: kept under the natural key, never as the careful
+  // one, so the next play asks again.
+  const clipIn = async (v: string) => {
+    const key = keyFor(v);
+    if (speedOf(v) === 1) return { key, ...(await cachedAudio(key, () => say(v))) };
+    let unslowed: Speech | null = null;
+    try {
+      return {
+        key,
+        ...(await cachedAudio(key, async () => {
+          const s = await say(v);
+          if ((s.playbackRate ?? 1) !== 1) {
+            unslowed = s;
+            throw new Error("the careful model came back at natural speed");
+          }
+          return s;
+        })),
+      };
+    } catch (e) {
+      const natural: Speech | null = unslowed;
+      if (!natural) throw e;
+      const plain = keyAt(v, 1);
+      return { key: plain, ...(await cachedAudio(plain, async () => natural)) };
+    }
   };
+  const viaFallback = () => clipIn(fallback);
   // A plan that refused this voice a moment ago will refuse it again: straight
   // to the premade clip (a cache hit costs no call and holds no paid slot).
   if (fallback && refusedNow(provider, voice)) return viaFallback();
   try {
-    const key = keyFor(voice);
-    return { key, ...(await cachedAudio(key, () => say(voice))) };
+    return await clipIn(voice);
   } catch (e) {
     const status = Number(String((e as Error)?.message).match(/answered (\d{3})\b/)?.[1]);
     if (!fallback || !retryInOtherVoice(status)) throw e;
@@ -1098,14 +1138,15 @@ export const MAX_SOUND_CHARS = 4;
 const SOUND_RE = /^\p{Script=Han}+$/u;
 
 /**
- * POST /api/voice/sound {text, locale} → the sound of a character or zhuyin
+ * POST /api/voice/sound {text, locale, pace?} → the sound of a character or zhuyin
  * symbol (the character card's readings, its zhuyin and pinyin parts, the
  * sound chart). The narrator's voice for the locale as /speak resolves it
  * outside a session (practiceVoice: the saved voice, else the provider's
  * default), through the on-disk audio cache keyed per user like the
  * practice drill's phrases (practice.ts phraseAudio): the first play pays
  * the provider, every later one is read from disk. Whether it was a hit is
- * logged, never sent. Mounted with wrap's `learner: true`.
+ * logged, never sent. Mounted with wrap's `learner: true`. `pace:
+ * "careful"` is the model beside a tone check (ld-ne0.27, modelPaceOf).
  */
 export async function handleVoiceSound(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx): Promise<void> {
   if (subPath(req)) return sendJson(res, 404, { error: "no such route" });
@@ -1117,13 +1158,14 @@ export async function handleVoiceSound(req: IncomingMessage, res: ServerResponse
   }
   const locale = typeof body?.locale === "string" && LOCALE_RE.test(body.locale) ? body.locale : "";
   if (!locale) throw new HttpError(400, "locale must look like es-MX");
+  const pace = modelPaceOf(body?.pace);
   const ctrl = new AbortController();
   const onClose = () => {
     if (!res.writableEnded) ctrl.abort();
   };
   res.on("close", onClose);
   try {
-    const out = await soundClip(ctx, text, locale, ctrl.signal);
+    const out = await soundClip(ctx, text, locale, ctrl.signal, pace);
     res.writeHead(200, { "Content-Type": out.type, "Content-Length": out.audio.length, "Cache-Control": "private, no-store" });
     res.end(out.audio);
   } finally {
@@ -1143,9 +1185,9 @@ export function isSoundText(text: string): boolean {
  * clip on the character card (pronunciation.ts), so both read one file.
  * `text` must already be checked (isSoundText).
  */
-export async function soundClip(ctx: LearnerCtx, text: string, locale: string, signal: AbortSignal): Promise<{ key: string; audio: Buffer; type: string; cached: boolean }> {
+export async function soundClip(ctx: LearnerCtx, text: string, locale: string, signal: AbortSignal, pace: ModelPace = "natural"): Promise<{ key: string; audio: Buffer; type: string; cached: boolean }> {
   const settings = await readVoiceSettings(ctx.user.id);
-  const out = await outsideClip(ctx.user.id, settings, locale, text, signal, ctx.language);
+  const out = await outsideClip(ctx.user.id, settings, locale, text, signal, ctx.language, pace);
   console.log(`[lingo-dojo] sound audio: ${out.cached ? "hit" : "miss"} ${out.key.slice(0, 12)}`);
   return out;
 }

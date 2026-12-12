@@ -1225,6 +1225,8 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
   // One player for the result's Play and the tone check's model sound: one
   // fetch (a miss is paid once) and one clip, never two over each other.
   const phrasePlayer = useModelAudio(item.phraseId);
+  // The model beside the tone or word check: said carefully (ld-ne0.27).
+  const modelPlayer = useModelAudio(item.phraseId, "careful");
   const { busy, result } = answer;
   const idle = spoken.state.step === "idle";
   const target = languageName || "the language you're learning";
@@ -1268,7 +1270,7 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
           onNext={onNext}
           how={typing ? "wrote" : "said"}
           play={phrasePlayer}
-          extra={!typing && take ? scoresTonesHere(locale) ? <SpokenTones pre={pre && pre.take === take ? pre : null} result={result} locale={locale} model={phrasePlayer} /> : <SpokenWords take={take} result={result} locale={locale} model={phrasePlayer} /> : undefined}
+          extra={!typing && take ? scoresTonesHere(locale) ? <SpokenTones pre={pre && pre.take === take ? pre : null} result={result} locale={locale} model={modelPlayer} /> : <SpokenWords take={take} result={result} locale={locale} model={modelPlayer} /> : undefined}
         />
       )}
     </>

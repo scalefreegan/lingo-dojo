@@ -2502,6 +2502,40 @@ How each "Before wiring" point above was handled:
 - Off the request thread: a worker thread per recording.
 - `unsure` is shown quietly, never as a mistake (and not at all to kids).
 
+### The careful model (ld-ne0.27)
+
+The model a learner copies beside a pronunciation check is said
+carefully: the model button of a tone or word check (the character card,
+Practice speak-it, the Phrase bank's say-it check) and Compare mode's
+model. Practice speech runs about twice as long as a natural clip
+(measured on the proof's recordings, a native speaker's included), so a
+quick conversational model teaches clipped tones. Everything else stays
+natural: the listening drill, the flashcard's answer, the card's readings
+and sound chart, and every scene.
+
+- **How.** `pace: "careful"` on `POST /api/voice/sound`, `?pace=careful`
+  on `GET /api/practice/audio/:phraseId` (anything but `careful` or
+  `natural` is a 400; a session's `slow` is not a model's pace). Compare's
+  `/api/pronunciation/model` always analyses the careful clip, the one
+  its view plays. `speechPace(provider, "careful")` in `scripts/voice.mjs`:
+  `CAREFUL_RATE` (0.7, ElevenLabs' slowest) as ElevenLabs'
+  `voice_settings.speed` (merged with the voice's stored settings) or
+  Azure's `<prosody rate>`, and `say -r 85` (`SAY_CAREFUL_WPM`, not yet
+  checked by ear).
+- **Where the voice can't slow down** (Eleven v3 and v4, Azure HD voices)
+  the model is the natural clip. It is never stretched in the browser:
+  that blurs the short syllables a model is there to show.
+- **Cache.** The speed is in the audio key, so the careful clip is its own
+  file and the natural one is untouched. A careful clip the provider made
+  at natural speed (the voice's stored ElevenLabs settings couldn't be
+  read) is kept as the natural clip, never as the careful one, so the next
+  careful play asks again. Compare's analysis is cached per clip, so a
+  careful model is analysed once more (one Azure call, under the same
+  ledger).
+- **Not done.** No pause between syllables, and no full third tone where
+  running speech would halve it: the providers have no such setting short
+  of rewriting the text, which would change the readings. A rate only.
+
 ### Compare mode (ld-ne0.9)
 
 After a tone check, "⇄ Compare with the model" ("👀 You and the model" for
