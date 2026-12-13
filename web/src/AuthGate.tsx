@@ -7,6 +7,12 @@ import type { MeReply } from "./types";
 import App from "./App";
 import AccountScreen from "./components/AccountScreen";
 import LearnerPicker from "./components/LearnerPicker";
+import JoinFamily from "./components/JoinFamily";
+import { dropInvite, heldInvite, takeInviteFromAddress } from "./invite";
+import { peekInvite } from "./api";
+
+// Before anything reads the address: an invite link's token leaves it.
+takeInviteFromAddress();
 
 /* Who is using the app, before anything else (docs/DATA.md §Auth):
  *
@@ -30,6 +36,17 @@ const LEAVE_MS = 1500;
 
 export default function AuthGate() {
   const [me, setMeState] = useState<MeReply | null>(null);
+  // An invite link held in this tab (ld-f85.3), and the family it names:
+  // asked once; a dead one is let go.
+  const [invite, setInvite] = useState<{ token: string; family: string } | null>(null);
+  useEffect(() => {
+    const token = heldInvite();
+    if (!token) return;
+    peekInvite(token).then(
+      (p) => setInvite({ token, family: p.family }),
+      () => dropInvite(),
+    );
+  }, []);
   const [error, setError] = useState<string | null>(null);
   // "Who's practicing?" opened from the app (to add or archive), with a way back.
   const [picking, setPicking] = useState(false);
@@ -156,7 +173,26 @@ export default function AuthGate() {
     );
   }
   if (me.firstRun) return <AccountScreen kind="first-run" onDone={setMe} />;
-  if (!me.user) return <AccountScreen kind="login" googleClientId={me.googleClientId} onDone={setMe} />;
+  if (!me.user) return <AccountScreen kind="login" googleClientId={me.googleClientId} invite={invite ?? undefined} onDone={(m) => {
+    if (m.invite) setInvite(null);
+    setMe(m);
+  }} />;
+  // Signed in with an invite held (a password login, or Google as an
+  // account that exists): ask. (One in that family already just goes on:
+  // the server answers a join to one's own family as done.)
+  if (invite && heldInvite() === invite.token) {
+    return (
+      <JoinFamily
+        family={invite.family}
+        token={invite.token}
+        me={me}
+        onDone={(m) => {
+          setInvite(null);
+          if (m) setMe(m);
+        }}
+      />
+    );
+  }
   // Switch learner from the app (ld-8eq): the picker is drawn over the app,
   // which stays mounted (inert, hidden from screen readers), so a scene
   // that is going, its turn in flight and Practice's place survive a look

@@ -17,7 +17,7 @@
 import type {
   ContentFileKind, ContentFileReply, ContentFileSave, ContentFileSaved, Problem,
   AssembleResult, ChatCommit, ChatDone, ChatError, ChatHeartbeat, ChatHistoryReply, ChatReply, ChatRequest, ChatStart,
-  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, GoogleNonceReply, GoogleSignInRequest, MeReply, Mode,
+  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, SignupRequest, FamilyReply, InvitePeek, MadeInvite, GoogleNonceReply, GoogleSignInRequest, MeReply, Mode,
   DeletedPacksReply, PackDeleteReply, PackInput, PackRestoreReply, PackRevisionsReply, PickLanguageRequest, PickLearnerRequest,
   PackMoveRequest, PackRenameRequest, PackWriteReply, PacksReply, ProfileReply, ProfileRequest, RecapReply, SettingsReply, SettingsRequest,
   VoiceCastReply, VoiceCastRequest, PhraseInput, PhraseLookupReply, PhraseReply, PhraseShow, PhraseSort, PhrasesReply, MasteryBand,
@@ -280,8 +280,35 @@ export function createFirstAccount(username: string, password: string): Promise<
 }
 
 /** POST /api/auth/signup — a new account with its own family (open sign-up, ld-f85.2). */
-export function signUp(username: string, password: string): Promise<MeReply> {
-  return req<MeReply>("/api/auth/signup", json({ username, password } satisfies LoginRequest));
+export function signUp(username: string, password: string, invite?: string): Promise<MeReply> {
+  return req<MeReply>("/api/auth/signup", json({ username, password, ...(invite ? { invite } : {}) } satisfies SignupRequest));
+}
+
+/* ------------------------------ families ------------------------------ */
+// ld-f85.3 (web/server/family.ts). An invite's token goes in a body only.
+
+/** POST /api/auth/invite — which family an invite is for (public). */
+export function peekInvite(token: string): Promise<InvitePeek> {
+  return req<InvitePeek>("/api/auth/invite", json({ token }));
+}
+export function getFamily(): Promise<FamilyReply> {
+  return req<FamilyReply>("/api/family");
+}
+export function renameFamily(name: string): Promise<{ name: string }> {
+  return req<{ name: string }>("/api/family", json({ name }, "PUT"));
+}
+export function makeInvite(): Promise<MadeInvite> {
+  return req<MadeInvite>("/api/family/invites", { method: "POST" });
+}
+export function cancelInvite(id: string): Promise<{ cancelled: true }> {
+  return req<{ cancelled: true }>(`/api/family/invites/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+export function removeGrownup(userId: string): Promise<{ removed: true }> {
+  return req<{ removed: true }>(`/api/family/members/${encodeURIComponent(userId)}`, { method: "DELETE" });
+}
+/** POST /api/family/join — the signed-in grown-up joins the invite's family. */
+export function joinFamily(token: string): Promise<MeReply> {
+  return req<MeReply>("/api/family/join", json({ token }));
 }
 
 /** POST /api/auth/password — a first password for an account Google made (it has none). */
@@ -295,8 +322,8 @@ export function googleNonce(): Promise<GoogleNonceReply> {
 }
 
 /** POST /api/auth/google — sign in (or up) with the ID token Google's button gave. */
-export function googleSignIn(credential: string): Promise<MeReply> {
-  return req<MeReply>("/api/auth/google", json({ credential } satisfies GoogleSignInRequest));
+export function googleSignIn(credential: string, invite?: string): Promise<MeReply> {
+  return req<MeReply>("/api/auth/google", json({ credential, ...(invite ? { invite } : {}) } satisfies GoogleSignInRequest));
 }
 
 export function logout(): Promise<{ ok: true }> {

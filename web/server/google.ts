@@ -6,6 +6,7 @@ import { NO_PASSWORD, clientAddress, isSecureRequest, parseCookies, serializeCoo
 import { createIdentityUser, findIdentityUser, hasUsers } from "../../scripts/db/accounts.ts";
 import { envFile, parseEnv } from "../../scripts/voice.mjs";
 import type { GoogleNonceReply, GoogleSignInRequest } from "../shared/wire.ts";
+import { joinNewAccount } from "./family.ts";
 import { authUserOf, meReply, signupAttempt, startSession, throttleAttempt, throttleSucceed } from "./auth.ts";
 import { rawDb } from "./db.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
@@ -173,13 +174,17 @@ export async function handleGoogle(req: IncomingMessage, res: ServerResponse): P
   if (!account) throw new HttpError(401, REFUSED);
   const db = rawDb();
   let user = await findIdentityUser(db, "google", account.subject);
+  let invite: "joined" | "gone" | undefined;
   if (!user) {
     // A new account: the same day's cap per address as password sign-up.
     signupAttempt(req, res);
     user = await createIdentityUser(db, { provider: "google", subject: account.subject, email: account.email, base: usernameFromEmail(account.email), noPassword: NO_PASSWORD });
+    // Only a new account joins an invite's family by itself; one that
+    // exists is asked on the page (it would move: family.ts).
+    invite = await joinNewAccount(user.id, body?.invite);
   }
   if (user.disabledAt) throw new HttpError(401, REFUSED);
   throttleSucceed(key);
   const ctx = await startSession(req, res, authUserOf(user));
-  sendJson(res, 200, await meReply(ctx));
+  sendJson(res, 200, { ...(await meReply(ctx)), ...(invite ? { invite } : {}) });
 }

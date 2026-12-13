@@ -115,6 +115,30 @@ export const families = pgTable("families", {
   createdAt: createdAt(),
 });
 
+/**
+ * An invite to join a family as a grown-up (ld-f85.3): a link an owner makes
+ * from the account menu (or `npm run user -- invite`). Only the token's
+ * SHA-256 is kept; the link is shown once. Open while unused, not cancelled
+ * and before `expires_at` (7 days); used once.
+ */
+export const familyInvites = pgTable(
+  "family_invites",
+  {
+    id: id(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    expiresAt: tz("expires_at").notNull(),
+    usedAt: tz("used_at"),
+    usedBy: uuid("used_by").references(() => users.id, { onDelete: "set null" }),
+    cancelledAt: tz("cancelled_at"),
+  },
+  (t) => [index("family_invites_family_idx").on(t.familyId)],
+);
+
 /** A grown-up's place in a family: one family per user for now (the primary
  *  key), `owner` for the one who made it, `grownup` for one who joined. */
 export const familyMembers = pgTable(
