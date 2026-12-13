@@ -140,22 +140,25 @@ export async function acceptInvite(db: Db, input: { tokenHash: string; userId: s
     // One join per user at a time (two tabs, a double press): the user's
     // row first, so the second reads the membership the first left.
     await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for("no key update");
+    // Locks in one order for every join: the user, the families (id order),
+    // then invite rows. The invite is read first without a lock only to
+    // learn its family; it is locked and checked again below.
+    const [seen] = await tx.select({ familyId: familyInvites.familyId }).from(familyInvites).where(and(eq(familyInvites.tokenHash, input.tokenHash), isOpen(now)));
+    if (!seen) return { refused: "gone" } as const;
+    // Stable while the user's row is held (removeMember takes it too).
+    const [mine] = await tx.select({ familyId: familyMembers.familyId }).from(familyMembers).where(eq(familyMembers.userId, input.userId));
+    if (mine?.familyId === seen.familyId) return { already: seen.familyId };
+    for (const id of [seen.familyId, mine?.familyId].filter((x): x is string => !!x).sort()) {
+      await tx.select({ id: families.id }).from(families).where(eq(families.id, id)).for("update");
+    }
     const [invite] = await tx
       .select({ id: familyInvites.id, familyId: familyInvites.familyId })
       .from(familyInvites)
       .where(and(eq(familyInvites.tokenHash, input.tokenHash), isOpen(now)))
       .for("update");
-    if (!invite) return { refused: "gone" } as const;
-    const [mine] = await tx.select({ familyId: familyMembers.familyId }).from(familyMembers).where(eq(familyMembers.userId, input.userId)).for("update");
-    if (mine?.familyId === invite.familyId) return { already: invite.familyId };
-    // The old family's open invites, locked before any family row: deleting
-    // that family later touches them, and a join of one of them holds it
-    // while it waits for the family locks (taking them after would deadlock).
+    if (!invite || invite.familyId !== seen.familyId) return { refused: "gone" } as const;
+    // The old family's open invites: deleting the family touches them.
     if (mine) await tx.select({ id: familyInvites.id }).from(familyInvites).where(and(eq(familyInvites.familyId, mine.familyId), isOpen(now))).for("update");
-    // Both families' rows, in id order (no deadlock with a join the other way).
-    for (const id of [invite.familyId, mine?.familyId].filter((x): x is string => !!x).sort()) {
-      await tx.select({ id: families.id }).from(families).where(eq(families.id, id)).for("update");
-    }
     const [{ n }] = await tx.select({ n: count() }).from(familyMembers).where(eq(familyMembers.familyId, invite.familyId));
     if (n >= MAX_MEMBERS) return { refused: "full" } as const;
     if (mine) {
@@ -188,6 +191,9 @@ export async function acceptInvite(db: Db, input: { tokenHash: string; userId: s
  */
 export async function removeMember(db: Db, familyId: string, userId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
+    // The user's row first, as acceptInvite takes it: a join and a removal
+    // of one user never cross.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
     const [m] = await tx
       .select({ role: familyMembers.role })
       .from(familyMembers)

@@ -211,3 +211,20 @@ test("a grown-up taken out loses the agent messages that read the family's learn
   const left = await db.select({ text: agentMessages.text }).from(agentMessages).where(eq(agentMessages.userId, kim.id));
   assert.deepEqual(left.map((m) => m.text), ["no bank"]);
 });
+
+test("two grown-ups joining each other's families at once: never a 500 (one lock order)", async () => {
+  await fresh();
+  await addUser(db, "robin");
+  await addUser(db, "u1");
+  await addUser(db, "u2");
+  const u1 = client(base);
+  await u1.login("u1");
+  const u2 = client(base);
+  await u2.login("u2");
+  for (let i = 0; i < 5; i++) {
+    const [i1, i2] = [await invite(u1), await invite(u2)];
+    const [a, b] = await Promise.all([u1.call("POST", "/api/family/join", { token: i2 }), u2.call("POST", "/api/family/join", { token: i1 })]);
+    assert.ok(a.status !== 500 && b.status !== 500, `${a.status} ${b.status}`);
+    if (a.status === 200 || b.status === 200) break;
+  }
+});

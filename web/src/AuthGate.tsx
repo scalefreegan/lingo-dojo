@@ -39,13 +39,20 @@ export default function AuthGate() {
   // An invite link held in this tab (ld-f85.3), and the family it names:
   // asked once; a dead one is let go.
   const [invite, setInvite] = useState<{ token: string; family: string } | null>(null);
+  // A new account whose invite died before it was made: it has a family of
+  // its own, and is told so once.
+  const [inviteGone, setInviteGone] = useState(false);
   useEffect(() => {
     const look = () => {
       const token = heldInvite();
       if (!token) return;
       peekInvite(token).then(
         (p) => setInvite({ token, family: p.family }),
-        () => dropInvite(),
+        // Only a dead invite (404) is let go: a busy server (429, 503) or a
+        // dropped network keeps it for the next look (a reload, a new link).
+        (e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) dropInvite();
+        },
       );
     };
     look();
@@ -186,8 +193,24 @@ export default function AuthGate() {
   if (me.firstRun) return <AccountScreen kind="first-run" onDone={setMe} />;
   if (!me.user) return <AccountScreen kind="login" googleClientId={me.googleClientId} invite={invite ?? undefined} onDone={(m) => {
     if (m.invite) setInvite(null);
+    if (m.invite === "gone") setInviteGone(true);
     setMe(m);
   }} />;
+  if (inviteGone) {
+    return (
+      <main className="flex min-h-screen items-center justify-center p-4">
+        <div className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-line bg-panel p-6 text-center" role="alert" data-testid="invite-gone">
+          <p className="text-sm text-fg-2">
+            Your account is made, but the invite had been used, cancelled or had run out by then, so you have a family of your own for now. Ask for a new link to
+            join theirs.
+          </p>
+          <button type="button" className="text-sm text-fg underline underline-offset-2" onClick={() => setInviteGone(false)}>
+            Continue
+          </button>
+        </div>
+      </main>
+    );
+  }
   // Signed in with an invite held (a password login, or Google as an
   // account that exists): ask. (One in that family already just goes on:
   // the server answers a join to one's own family as done.)
