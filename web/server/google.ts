@@ -3,10 +3,10 @@ import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import { NO_PASSWORD, clientAddress, isSecureRequest, parseCookies, serializeCookie, usernameFromEmail } from "../../scripts/auth.mjs";
-import { createIdentityUser, findIdentityUser } from "../../scripts/db/accounts.ts";
+import { createIdentityUser, findIdentityUser, hasUsers } from "../../scripts/db/accounts.ts";
 import { envFile, parseEnv } from "../../scripts/voice.mjs";
 import type { GoogleNonceReply, GoogleSignInRequest } from "../shared/wire.ts";
-import { meReply, startSession, throttleAttempt, throttleSucceed } from "./auth.ts";
+import { authUserOf, meReply, startSession, throttleAttempt, throttleSucceed } from "./auth.ts";
 import { rawDb } from "./db.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
@@ -30,6 +30,8 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./
 // the gate): a new user named from the email, with no password, owning a
 // new family. A disabled user is refused like a wrong password. The login
 // throttle counts failures by the client's address.
+//
+// Both refuse (409) before the first run, like sign-up.
 //
 // Off when LINGO_GOOGLE_CLIENT_ID is unset (the shell's, else .env.local's):
 // no button, and both routes answer 404.
@@ -104,6 +106,10 @@ export async function handleGoogle(req: IncomingMessage, res: ServerResponse): P
   if (!clientId) return sendJson(res, 404, { error: "no such route" });
   const seg = subPath(req);
   const secure = isSecureRequest(req.headers);
+  // Not before the first run: the first account is the admin, made on the
+  // Mac with the seed (handleFirstRun). A Google sign-up then would be an
+  // account, and the first run would never come.
+  if (!(await hasUsers(rawDb()))) throw new HttpError(409, "no one has an account yet: create the first one on the Mac that runs Lingo Dojo");
   if (seg === "nonce") {
     if (req.method !== "GET") return methodNotAllowed(res, "GET");
     const nonce = randomBytes(24).toString("base64url");
@@ -129,6 +135,6 @@ export async function handleGoogle(req: IncomingMessage, res: ServerResponse): P
     (await createIdentityUser(db, { provider: "google", subject: account.subject, email: account.email, base: usernameFromEmail(account.email), noPassword: NO_PASSWORD }));
   if (user.disabledAt) throw new HttpError(401, REFUSED);
   throttleSucceed(key);
-  const ctx = await startSession(req, res, { id: user.id, username: user.username, isAdmin: user.isAdmin });
+  const ctx = await startSession(req, res, authUserOf(user));
   sendJson(res, 200, await meReply(ctx));
 }

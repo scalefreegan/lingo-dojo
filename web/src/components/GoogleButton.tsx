@@ -29,7 +29,11 @@ function loadGoogle(): Promise<GoogleId> {
     const s = document.createElement("script");
     s.src = "https://accounts.google.com/gsi/client";
     s.async = true;
-    s.onload = () => (window.google ? resolve(window.google.accounts.id) : reject(new Error("Google's sign-in did not load.")));
+    s.onload = () => {
+      if (window.google) return resolve(window.google.accounts.id);
+      gsi = null;
+      reject(new Error("Google's sign-in did not load."));
+    };
     s.onerror = () => {
       gsi = null;
       reject(new Error("Google's sign-in did not load. Check the connection and try again."));
@@ -39,15 +43,39 @@ function loadGoogle(): Promise<GoogleId> {
   return gsi;
 }
 
+// The server keeps one nonce per browser (its cookie), so the page asks for
+// one once and every mount of the button uses it (StrictMode mounts twice;
+// a second fetch would replace the cookie under the first button). A sign-in
+// try uses it up; the next mount asks again.
+let nonceAsked: Promise<string> | null = null;
+let nonceAt = 0;
+/** The server's cookie lasts 10 minutes: ask again a little before. */
+const NONCE_FRESH_MS = 9 * 60 * 1000;
+function pageNonce(): Promise<string> {
+  if (nonceAsked && Date.now() - nonceAt > NONCE_FRESH_MS) nonceAsked = null;
+  if (!nonceAsked) nonceAt = Date.now();
+  nonceAsked ??= googleNonce().then(
+    (r) => r.nonce,
+    (e: unknown) => {
+      nonceAsked = null;
+      throw e;
+    },
+  );
+  return nonceAsked;
+}
+
 const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : String(e));
 
-export default function GoogleButton({ clientId, onDone, onError }: { clientId: string; onDone: (me: MeReply) => void; onError: (why: string) => void }) {
+/** `onError(why, tried)`: `tried` is a sign-in that failed (its nonce is
+ *  used up, so the parent draws a fresh button); a button that couldn't load
+ *  isn't retried by itself (no loop when Google or the server is out of reach). */
+export default function GoogleButton({ clientId, onDone, onError }: { clientId: string; onDone: (me: MeReply) => void; onError: (why: string, tried: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        const [id, { nonce }] = await Promise.all([loadGoogle(), googleNonce()]);
+        const [id, nonce] = await Promise.all([loadGoogle(), pageNonce()]);
         if (!live || !box.current) return;
         id.initialize({
           client_id: clientId,
@@ -56,17 +84,18 @@ export default function GoogleButton({ clientId, onDone, onError }: { clientId: 
           auto_select: false,
           itp_support: true,
           callback: async (r: { credential?: string }) => {
-            if (!r.credential) return onError("Google didn't sign you in.");
+            if (!r.credential) return onError("Google didn't sign you in.", false);
+            nonceAsked = null; // this try uses it up, whatever the answer
             try {
               onDone(await googleSignIn(r.credential));
             } catch (e) {
-              onError(message(e));
+              onError(message(e), true);
             }
           },
         });
         id.renderButton(box.current, { type: "standard", theme: "outline", size: "large", shape: "rectangular", text: "signin_with", width: Math.min(320, box.current.clientWidth || 320) });
       } catch (e) {
-        if (live) onError(message(e));
+        if (live) onError(message(e), false);
       }
     })();
     return () => {

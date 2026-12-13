@@ -982,8 +982,10 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   (`POST /api/auth/signup {username, password}`, public) makes a user who
   owns a new family, and signs them in. The tailnet is the gate: whoever
   can reach the app may make an account. Not before the first run (409:
-  the first account is the admin, made on the Mac). Failures count on the
-  login throttle by client address; a taken name is 409.
+  the first account is the admin, made on the Mac). Every try counts, made
+  or not: at most `SIGNUPS_PER_DAY` (5) a day from one client address,
+  then 429, so a script can't make families (each with its own daily caps
+  for paid calls) without end. A taken name is 409.
 - **Google sign-in (ld-f85.2, migration 0032):** `user_identities`
   (provider `google`, subject = the ID token's `sub`, user_id, the email for
   show, created_at; PK (provider, subject)). On when
@@ -1002,10 +1004,18 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   (`NO_PASSWORD`, which nothing verifies; `npm run user -- passwd` gives
   one), owning a new family. Never matched on email. Any refusal is one
   401 sentence; a disabled user is refused the same. Off: both routes 404.
-  Google Cloud project `lingo-dojo-517614`, client `lingo-dojo-web`: its
-  JavaScript origins are `http://localhost`, `http://localhost:38400` and
-  the tailnet's `https://interzone-air.tail0bb60a.ts.net:38400`; the
-  consent screen asks only for openid, email and profile.
+  The Google Cloud web client's JavaScript origins are `http://localhost`,
+  `http://localhost:38400` and the tailnet's
+  `https://<mac>.<tailnet>.ts.net:38400`; the consent screen asks only for
+  openid, email and profile, and is published (no test-user list).
+  Both routes refuse (409) before the first run, like sign-up. The page
+  asks for one nonce per page load (StrictMode's second mount shares it)
+  and again after a try or after 9 minutes; a button that couldn't load
+  (Google or the server out of reach) shows why and isn't retried by
+  itself. An account Google made has no password: `/api/auth/me` marks it
+  `passwordless`, the account menu offers **Set a password** (`POST
+  /api/auth/password`, only while it has none; the session starts again),
+  and choosing the grown-up PIN, which asks for the password, says so.
 - **Learners:** after login, a "Who's practicing?" picker lists the family's
   learners (with Add). The choice is stored on the auth session (`learner_id`).
   The top bar shows the learner and switches between them. Switching to a kids

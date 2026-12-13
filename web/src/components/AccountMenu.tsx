@@ -5,7 +5,8 @@ import { LearnerAvatar } from "./Avatar";
 import { Flag } from "./Flag";
 import { LanguagePanel } from "./LanguagePanel";
 import { ProfilePanel } from "./ProfilePanel";
-import { Button } from "./ui";
+import { Button, inputClass } from "./ui";
+import { ApiError, setFirstPassword } from "../api";
 import { useTheme, type ThemeChoice } from "../theme";
 
 /** One entry of the menu's Go to or Library tools section. */
@@ -222,6 +223,8 @@ export default function AccountMenu({
 
             <ThemeChoices />
 
+            {user.passwordless && <FirstPassword />}
+
             <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
               <p className="min-w-0 truncate text-sm text-fg-3 sm:text-xs" data-testid="account-name">
                 Logged in as <span className="font-medium text-fg-2">{user.username}</span>
@@ -304,4 +307,63 @@ function ThemeChoices() {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="px-0.5 text-sm font-medium text-fg-3 sm:text-xs">{children}</h2>;
+}
+
+/**
+ * An account Google made has no password (ld-f85.2); choosing the grown-up
+ * PIN asks for one, so it is set here, once. The server starts a new
+ * session (setting a password ends the old ones) and the page reloads on it.
+ */
+function FirstPassword() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <div className="flex items-center justify-between gap-3 text-sm text-fg-3 sm:text-xs">
+        <p>You sign in with Google. A password is needed to choose the grown-up PIN.</p>
+        <Button className="shrink-0 sm:text-xs" onClick={() => setOpen(true)} data-testid="set-password">
+          Set a password
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="flex flex-col gap-2 text-sm text-fg-2"
+      data-testid="set-password-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (password !== again) return setError("The two passwords don't match.");
+        setBusy(true);
+        setError(null);
+        setFirstPassword(password).then(
+          () => window.location.reload(),
+          (err: unknown) => {
+            setError(err instanceof ApiError ? err.message : String(err));
+            setBusy(false);
+          },
+        );
+      }}
+    >
+      <label className="flex flex-col gap-1">
+        New password
+        <input className={inputClass} type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1">
+        Password again
+        <input className={inputClass} type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
+      </label>
+      {error && (
+        <p className="text-err" role="alert">
+          {error}
+        </p>
+      )}
+      <Button type="submit" variant="primary" className="justify-center" disabled={busy}>
+        {busy ? "Saving…" : "Save password"}
+      </Button>
+    </form>
+  );
 }

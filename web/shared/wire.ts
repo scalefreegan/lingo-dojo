@@ -420,6 +420,9 @@ export interface AuthUser {
   id: string;
   username: string;
   isAdmin: boolean;
+  /** Only on an account with no password (made by Google sign-in): the
+   *  menu offers to set one, which choosing the grown-up PIN needs. */
+  passwordless?: true;
 }
 
 /** A learner: who is practising, under a login. The profile keys are

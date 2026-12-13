@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   SESSION_COOKIE, SESSION_MS, SLIDE_EVERY_MS, clearSessionCookie, clientAddress, createLoginThrottle, hashPassword, isDirectLocalRequest, isSecureRequest,
-  newSessionToken, normalizeUsername, parseCookies, passwordProblem, profileFromLearner, sessionCookie, throttleKey, tokenHash,
+  NO_PASSWORD, newSessionToken, normalizeUsername, parseCookies, passwordProblem, profileFromLearner, sessionCookie, throttleKey, tokenHash,
   usernameProblem, verifyPassword,
 } from "../../scripts/auth.mjs";
 import { MODES, isMode, DEFAULT_LEVEL_BY_MODE } from "../../scripts/content.mjs";
@@ -10,7 +10,7 @@ import { localeFor } from "../../scripts/voice.mjs";
 import { isAvatarId } from "../shared/avatars.ts";
 import {
   LanguageIdentityError, LanguageTakenError, archiveLanguageProfile, archiveLearner, createFirstAdmin, createLanguageProfile, createLearner, createSession,
-  createUser, deleteSession, familyOf, findSession, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
+  createUser, deleteSession, familyOf, findSession, setPassword, type User, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
   listLearners, setSessionLearner, slideSession, updateLanguageProfile, updateLearner, type LanguageProfile, type LanguageProfilePatch,
   type Learner, type LearnerPatch, type NewLearnerWithLanguage,
 } from "../../scripts/db/accounts.ts";
@@ -132,7 +132,7 @@ export async function sessionFor(req: IncomingMessage, res: ServerResponse): Pro
   // The learner archived between the two reads: no learner, as after an
   // archive (the picker).
   if (!language) learner = null;
-  return { user: { id: user.id, username: user.username, isAdmin: user.isAdmin }, family: { id: session.familyId, role }, learner, language, sessionId: id };
+  return { user: authUserOf(user), family: { id: session.familyId, role }, learner, language, sessionId: id };
 }
 
 /**
@@ -264,9 +264,14 @@ export async function meReply(ctx: PublicCtx, req?: IncomingMessage): Promise<Me
 /** One process, one Mac: in memory is enough (DATA.md). */
 const throttle = createLoginThrottle();
 
-/** For tests: forget every failure. */
+/** Sign-ups by client address, a day's window; a success counts too. */
+export const SIGNUPS_PER_DAY = 5;
+const signups = createLoginThrottle({ max: SIGNUPS_PER_DAY, windowMs: 24 * 3600 * 1000, waitMs: 24 * 3600 * 1000 });
+
+/** For tests: forget every failure (and every sign-up). */
 export function resetLoginThrottle(): void {
   throttle.clear();
+  signups.clear();
 }
 
 /** Count an attempt for `key` before any await, or refuse with a 429 while
@@ -292,6 +297,11 @@ let dummyHash: Promise<string> | null = null;
 function credentials(body: unknown): { username: string; password: string } {
   const b = (body && typeof body === "object" ? body : {}) as Partial<LoginRequest>;
   return { username: normalizeUsername(b.username), password: typeof b.password === "string" ? b.password : "" };
+}
+
+/** What the handler and the page are told about a user. */
+export function authUserOf(user: User): AuthUser {
+  return { id: user.id, username: user.username, isAdmin: user.isAdmin, ...(user.passwordHash === NO_PASSWORD ? { passwordless: true as const } : {}) };
 }
 
 /** A new session for the user: the row, then the cookie. */
@@ -333,7 +343,7 @@ export async function handleLogin(req: IncomingMessage, res: ServerResponse): Pr
   const ok = user ? await verifyPassword(password, user.passwordHash) : (await verifyPassword(password, await (dummyHash ??= hashPassword("not a password"))), false);
   if (!user || !ok || user.disabledAt) throw new HttpError(401, WRONG);
   throttle.succeed(key);
-  const ctx = await startSession(req, res, { id: user.id, username: user.username, isAdmin: user.isAdmin });
+  const ctx = await startSession(req, res, authUserOf(user));
   sendJson(res, 200, await meReply(ctx));
 }
 
@@ -364,7 +374,7 @@ export async function handleFirstRun(req: IncomingMessage, res: ServerResponse):
   if (await hasUsers(rawDb())) throw new HttpError(409, "an account already exists; log in instead");
   const user = await createFirstAdmin(rawDb(), { username, passwordHash: await hashPassword(password) }, readFirstRunSeed());
   if (!user) throw new HttpError(409, "an account already exists; log in instead");
-  const ctx = await startSession(req, res, { id: user.id, username: user.username, isAdmin: user.isAdmin });
+  const ctx = await startSession(req, res, authUserOf(user));
   sendJson(res, 200, await meReply(ctx));
 }
 
@@ -382,8 +392,15 @@ export async function handleSignup(req: IncomingMessage, res: ServerResponse): P
   const { username, password } = credentials(await readJsonBody<unknown>(req, MAX_CREDENTIALS_BODY));
   const problem = usernameProblem(username) ?? passwordProblem(password);
   if (problem) throw new HttpError(400, problem);
-  const key = `signup:${clientAddress(req.headers, req.socket.remoteAddress)}`;
-  throttleAttempt(res, key);
+  // Every try counts, made or not (signups, never cleared): at most
+  // SIGNUPS_PER_DAY accounts a day from one address, so a script can't make
+  // families (each with its own daily caps for paid calls) without end.
+  const address = clientAddress(req.headers, req.socket.remoteAddress);
+  const wait = signups.attempt(address);
+  if (wait > 0) {
+    res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
+    throw new HttpError(429, "too many new accounts from here today; try again tomorrow");
+  }
   if (!(await hasUsers(rawDb()))) throw new HttpError(409, "no one has an account yet: create the first one on the Mac that runs Lingo Dojo");
   let user;
   try {
@@ -393,14 +410,29 @@ export async function handleSignup(req: IncomingMessage, res: ServerResponse): P
     if (code === "23505") throw new HttpError(409, "that username is taken; choose another");
     throw e;
   }
-  throttleSucceed(key);
-  const ctx = await startSession(req, res, { id: user.id, username: user.username, isAdmin: user.isAdmin });
+  const ctx = await startSession(req, res, authUserOf(user));
   sendJson(res, 200, await meReply(ctx));
 }
 
 /** /api/auth/logout and /api/auth/learner, both behind a session. */
 export async function handleAuth(req: IncomingMessage, res: ServerResponse, ctx: Ctx): Promise<void> {
   const seg = subPath(req);
+  if (seg === "password") {
+    // An account Google made has no password (NO_PASSWORD); it may set one
+    // once, here, being signed in. An account with one changes it with
+    // `npm run user -- passwd` (no current-password check is built here).
+    if (req.method !== "POST") return methodNotAllowed(res, "POST");
+    const { password } = credentials(await readJsonBody<unknown>(req, MAX_CREDENTIALS_BODY));
+    const problem = passwordProblem(password);
+    if (problem) throw new HttpError(400, problem);
+    const user = await findUserByUsername(rawDb(), ctx.user.username);
+    if (!user || user.id !== ctx.user.id) throw new HttpError(401, "log in again");
+    if (user.passwordHash !== NO_PASSWORD) throw new HttpError(409, "this account already has a password");
+    // setPassword ends the account's sessions; this one starts again.
+    await setPassword(rawDb(), user.username, await hashPassword(password));
+    const ctxNew = await startSession(req, res, authUserOf({ ...user, passwordHash: "set" }));
+    return sendJson(res, 200, await meReply(ctxNew));
+  }
   if (seg === "logout") {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
     await deleteSession(rawDb(), ctx.user.id, ctx.sessionId);

@@ -22,9 +22,9 @@ export default function AccountScreen({ kind, googleClientId, onDone }: { kind: 
   const [error, setError] = useState<string | null>(null);
   // A failed Google try used its nonce: a new key draws a fresh button.
   const [googleTry, setGoogleTry] = useState(0);
-  const googleError = useCallback((why: string) => {
+  const googleError = useCallback((why: string, tried: boolean) => {
     setError(why);
-    setGoogleTry((n) => n + 1);
+    if (tried) setGoogleTry((n) => n + 1);
   }, []);
 
   async function submit(e: FormEvent) {

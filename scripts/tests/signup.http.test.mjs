@@ -12,10 +12,10 @@ import { eq } from "drizzle-orm";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import { serveApi } from "./connect-stack.mjs";
 import { copyFixture } from "./helpers.mjs";
-import { PASSWORD, addUser, client } from "./http-session.mjs";
+import { KID, PASSWORD, addUser, client } from "./http-session.mjs";
 import { freshDb } from "./testdb.mjs";
 import { NO_PASSWORD, usernameFromEmail, verifyPassword } from "../auth.mjs";
-import { disableUser } from "../db/accounts.ts";
+import { createLearner, disableUser } from "../db/accounts.ts";
 import { familyMembers, userIdentities, users } from "../db/schema.ts";
 
 const root = copyFixture();
@@ -213,4 +213,48 @@ test("usernameFromEmail keeps a valid username", () => {
   assert.equal(usernameFromEmail("__x__@example.com"), "x");
   assert.equal(usernameFromEmail("王@example.com"), "grown-up");
   assert.equal(usernameFromEmail("a".repeat(60) + "@x.com").length, 28);
+});
+
+/* ------------------------------ review fixes ------------------------------ */
+
+test("Google and sign-up both wait for the first run", async () => {
+  await freshRoutes();
+  assert.equal((await fetch(`${base}/api/auth/google/nonce`)).status, 409);
+  assert.equal((await post("/api/auth/google", { credential: "x" })).status, 409);
+  assert.equal((await post("/api/auth/signup", { username: "early", password: PASSWORD })).status, 409);
+});
+
+test("sign-up: at most SIGNUPS_PER_DAY accounts a day from one address, made or not", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const { SIGNUPS_PER_DAY } = await import("../../web/server/auth.ts");
+  for (let i = 0; i < SIGNUPS_PER_DAY; i++) assert.equal((await post("/api/auth/signup", { username: `kid${i}`, password: PASSWORD })).status, 200);
+  const r = await post("/api/auth/signup", { username: "one-more", password: PASSWORD });
+  assert.equal(r.status, 429);
+  assert.ok(r.headers.get("retry-after"));
+});
+
+test("an account Google made has no password until it sets one; the PIN says so", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const g = await googleSignIn({ sub: "g-444", email: "kim@example.com" });
+  assert.equal(g.status, 200);
+  assert.equal(g.body.user.passwordless, true);
+  // The PIN routes act for a kids learner: one of the new family's.
+  await createLearner(db, g.body.user.id, KID);
+  await g.c.pick("Pip");
+  const pin = await g.c.call("POST", "/api/stickers/pin", { password: "anything", pin: "1234" });
+  assert.equal(pin.status, 403);
+  assert.match(pin.body.error, /no password yet/);
+
+  assert.equal((await g.c.call("POST", "/api/auth/password", { password: "short" })).status, 400);
+  const set = await g.c.call("POST", "/api/auth/password", { password: PASSWORD });
+  assert.equal(set.status, 200, JSON.stringify(set.body));
+  assert.equal(set.body.user.passwordless, undefined);
+  assert.equal((await g.c.call("GET", "/api/auth/me")).body.user.username, "kim", "still signed in (a new session)");
+  assert.equal((await g.c.call("POST", "/api/auth/password", { password: PASSWORD })).status, 409, "only once");
+  const login = await post("/api/auth/login", { username: "kim", password: PASSWORD });
+  assert.equal(login.status, 200, "the password now signs in too");
+  assert.equal((await post("/api/auth/login", { username: "robin", password: PASSWORD })).status, 200);
+  assert.equal((await db.select().from(users).where(eq(users.username, "robin")))[0].passwordHash === NO_PASSWORD, false);
 });
