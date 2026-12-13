@@ -425,3 +425,16 @@ test("a kids learner has no level choice: a level sent with the game's start is 
   assert.deepEqual(r.body.rounds.map((x) => conceptOf(kid, x.phraseId)).sort(), ["apple", "ball", "cat", "dog"]);
   assert.equal((await kid.call("GET", `/api/game/pictures/${poolId("picture", kid.languageId, "passport")}/x`)).status, 404);
 });
+
+test("a family an account made by sign-up or Google started never shares its drawings (ld-f85.2)", async () => {
+  const sam = await someone({ ...ADULT, name: "Sam" });
+  const [{ id }] = await q("select id from users where username = $1", [`pool${n}`]);
+  await q("update users set self_signup = true where id = $1", [id]);
+  const before = (await q("select count(*)::int as n from picture_stock_concepts where origin = 'drawing'"))[0].n;
+  assert.equal((await sam.call("POST", "/api/phrases", { text: "el paraguas", meaning: "umbrella", starred: false })).status, 201);
+  await sam.call("POST", "/api/pictures/fill");
+  await settled();
+  const [drawn] = await q("select x.status as state from phrase_pictures x join phrases p on p.id = x.phrase_id where p.text = 'el paraguas'");
+  assert.equal(drawn?.state, "ready", "drawn for the family itself");
+  assert.equal((await q("select count(*)::int as n from picture_stock_concepts where origin = 'drawing'"))[0].n, before, "nothing shared");
+});

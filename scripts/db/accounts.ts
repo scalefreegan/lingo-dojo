@@ -715,3 +715,15 @@ export async function appendAgentMessage(db: Db, userId: string, m: AgentMessage
 export async function clearAgentMessages(db: Db, userId: string): Promise<void> {
   await forUser(db, userId).removeAllOwned(agentMessages);
 }
+
+/**
+ * Whether the family was started by an account an admin made (`npm run
+ * user`, the first run), not by sign-up or Google (users.self_signup,
+ * ld-f85.2). A family's id is its founder's user id (createOwnFamily).
+ * Only such a family's drawings are shared install-wide (picturePool.ts);
+ * no founder row is not trusted.
+ */
+export async function familyTrusted(db: Db, familyId: string): Promise<boolean> {
+  const [row] = await db.select({ self: users.selfSignup }).from(users).where(eq(users.id, familyId));
+  return !!row && !row.self;
+}

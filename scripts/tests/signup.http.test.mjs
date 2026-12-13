@@ -307,3 +307,18 @@ test("a self-made account's vote never switches a shared reading on; an admin-ma
   const sky = await addUser(db, "sky");
   assert.equal(await propose(db, yixiu, "user", sky.user.id), "active", "two admin-made accounts");
 });
+
+test("a wrong password for an account Google made costs the same scrypt as any other (no timing tell)", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  assert.equal((await googleSignIn({ sub: "g-time", email: "timed@example.com" })).status, 200);
+  const time = async (username) => {
+    const t = performance.now();
+    assert.equal((await post("/api/auth/login", { username, password: "wrong-password-1" })).status, 401);
+    return performance.now() - t;
+  };
+  await time("nobody-here"); // the dummy hash made once
+  const missing = await time("nobody-else");
+  const google = await time("timed");
+  assert.ok(google > missing / 3, `a Google account's refusal took ${google.toFixed(1)} ms, a missing user's ${missing.toFixed(1)} ms`);
+});

@@ -49,8 +49,10 @@ function loadGoogle(): Promise<GoogleId> {
 // try uses it up; the next mount asks again.
 let nonceAsked: Promise<string> | null = null;
 let nonceAt = 0;
-/** The server's cookie lasts 10 minutes: ask again a little before. */
-const NONCE_FRESH_MS = 9 * 60 * 1000;
+/** The server's cookie lasts 10 minutes and the login screen redraws the
+ *  button 9 minutes after each draw (AccountScreen): a nonce older than 8
+ *  is asked for again then, never kept past the redraw by a few ms. */
+const NONCE_FRESH_MS = 8 * 60 * 1000;
 function pageNonce(): Promise<string> {
   if (nonceAsked && Date.now() - nonceAt > NONCE_FRESH_MS) nonceAsked = null;
   if (!nonceAsked) nonceAt = Date.now();

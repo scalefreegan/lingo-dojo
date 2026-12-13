@@ -989,7 +989,13 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   the same cap (a known one signing in never does). An account made by
   sign-up or Google is `users.self_signup` (migration 0033): its votes for
   a shared reading stay suggestions and never count toward the two that
-  switch one on (only accounts an admin made, and an admin's confirm, do).
+  switch one on (only accounts an admin made, and an admin's confirm, do). The
+  same fence keeps install-wide pictures safe: a family whose founder
+  (the user whose id is the family's) is self-made never shares its
+  drawings to the pool (`familyTrusted`), and a self-made account's "not
+  right for kids" report is listed for the admin but holds nothing
+  (`kidsReportedConcepts`). A wrong password for a Google-made account costs
+  the same scrypt as any other refusal.
 - **Google sign-in (ld-f85.2, migration 0032):** `user_identities`
   (provider `google`, subject = the ID token's `sub`, user_id, the email for
   show, created_at; PK (provider, subject)). On when

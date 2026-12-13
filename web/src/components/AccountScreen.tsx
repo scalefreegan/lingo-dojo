@@ -23,12 +23,14 @@ export default function AccountScreen({ kind, googleClientId, onDone }: { kind: 
   // A failed Google try used its nonce: a new key draws a fresh button.
   const [googleTry, setGoogleTry] = useState(0);
   // The server's nonce lasts 10 minutes: a page left open redraws the
-  // button (and asks for a fresh one) every 9, so the first press works.
+  // button (and asks for a fresh one) 9 minutes after each draw, the timer
+  // starting again with every redraw (a failed try's included), so the
+  // button never holds a nonce the server has let go.
   useEffect(() => {
     if (!googleClientId) return;
-    const t = setInterval(() => setGoogleTry((n) => n + 1), 9 * 60 * 1000);
-    return () => clearInterval(t);
-  }, [googleClientId]);
+    const t = setTimeout(() => setGoogleTry((n) => n + 1), 9 * 60 * 1000);
+    return () => clearTimeout(t);
+  }, [googleClientId, googleTry]);
   const googleError = useCallback((why: string, tried: boolean) => {
     setError(why);
     if (tried) setGoogleTry((n) => n + 1);

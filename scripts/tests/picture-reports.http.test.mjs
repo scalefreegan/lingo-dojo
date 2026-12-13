@@ -226,3 +226,15 @@ test("open reports that can't be read fail closed: every concept, added ones too
     await q("alter table picture_reports_away rename to picture_reports");
   }
 });
+
+test("a 'not right for kids' report from an account made by sign-up or Google is listed for the admin but hides nothing (ld-f85.2)", async () => {
+  const pip = await someone([KID]);
+  await word(pip, "der Hund", "dog");
+  const kidSees = async () => (await pip.call("GET", "/api/stock-pictures")).body.concepts.some((c) => c.id === "dog");
+  const sam = await someone();
+  await q("update users set self_signup = true where username = $1", [`user${n}`]);
+  const id = await word(sam, "el perro", "dog");
+  assert.equal((await redraw(sam, id, { reason: "kids" })).body.reported, true);
+  assert.deepEqual((await reports()).map((r) => r.reason), ["kids"], "stored for the admin");
+  assert.equal(await kidSees(), true, "still shown to kids");
+});

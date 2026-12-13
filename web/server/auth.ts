@@ -351,7 +351,10 @@ export async function handleLogin(req: IncomingMessage, res: ServerResponse): Pr
     throw new HttpError(429, `too many failed logins for ${username}; try again in ${s} s`);
   }
   const user = await findUserByUsername(rawDb(), username);
-  const ok = user ? await verifyPassword(password, user.passwordHash) : (await verifyPassword(password, await (dummyHash ??= hashPassword("not a password"))), false);
+  // A missing user and an account Google made (no password) cost the same
+  // scrypt as a wrong password, so the timing names neither.
+  const real = user && user.passwordHash !== NO_PASSWORD;
+  const ok = real ? await verifyPassword(password, user.passwordHash) : (await verifyPassword(password, await (dummyHash ??= hashPassword("not a password"))), false);
   if (!user || !ok || user.disabledAt) throw new HttpError(401, WRONG);
   throttle.succeed(key);
   const ctx = await startSession(req, res, authUserOf(user));

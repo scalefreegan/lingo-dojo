@@ -9,7 +9,7 @@
 
 import { and, asc, eq, gt, isNull, sql, type SQL } from "drizzle-orm";
 import type { Db } from "./owned.ts";
-import { pictureReports } from "./schema.ts";
+import { pictureReports, users } from "./schema.ts";
 
 export type ReportReason = "wrong" | "lookalike" | "kids" | "style";
 export const REPORT_REASONS: readonly ReportReason[] = ["wrong", "lookalike", "kids", "style"];
@@ -38,12 +38,16 @@ export async function addPictureReport(
   return row.id;
 }
 
-/** Concepts with an open "not right for kids" report: kept from kids. */
+/** Concepts with an open "not right for kids" report: kept from kids. Only
+ *  a report by an account an admin made holds a concept: one made by
+ *  sign-up or Google (users.self_signup, ld-f85.2) is in the admin's list
+ *  but hides nothing by itself (anyone on the tailnet can make accounts). */
 export async function kidsReportedConcepts(db: Db): Promise<string[]> {
   const rows = await db
     .selectDistinct({ id: pictureReports.conceptId })
     .from(pictureReports)
-    .where(and(eq(pictureReports.reason, "kids"), isNull(pictureReports.resolvedAt)) as SQL)
+    .innerJoin(users, eq(users.id, pictureReports.userId))
+    .where(and(eq(pictureReports.reason, "kids"), isNull(pictureReports.resolvedAt), eq(users.selfSignup, false)) as SQL)
     .orderBy(asc(pictureReports.conceptId));
   return rows.map((x) => x.id);
 }
