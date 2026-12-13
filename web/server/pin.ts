@@ -59,7 +59,7 @@ function locked(res: ServerResponse | null, until: Date, now: number): HttpError
 
 /** GET /api/stickers/pin: is there a PIN, and is it locked now. */
 export async function readPinState(ctx: Ctx, now = new Date()): Promise<PinState> {
-  const s = await pinState(rawDb(), ctx.user.id, now);
+  const s = await pinState(rawDb(), ctx.family.id, now);
   return { set: s.set, lockedFor: s.lockedUntil ? Math.ceil((s.lockedUntil.getTime() - now.getTime()) / 1000) : 0 };
 }
 
@@ -72,13 +72,13 @@ export async function readPinState(ctx: Ctx, now = new Date()): Promise<PinState
 export async function requirePin(req: IncomingMessage, res: ServerResponse | null, ctx: Ctx, now = new Date()): Promise<void> {
   const sent = req.headers[PIN_HEADER];
   if (sent === undefined) {
-    const s = await pinState(rawDb(), ctx.user.id, now);
+    const s = await pinState(rawDb(), ctx.family.id, now);
     if (!s.set) throw new HttpError(409, "There is no grown-up PIN yet.", PIN_UNSET);
     throw new HttpError(403, "This needs the grown-up PIN.", PIN_NEEDED);
   }
   // Anything but four digits is a wrong try like any other (never compared).
   const pin = typeof sent === "string" && PIN_RE.test(sent) ? sent : null;
-  const r = await checkPin(rawDb(), ctx.user.id, async (hash) => (pin ? verifyPassword(pin, hash) : false), now);
+  const r = await checkPin(rawDb(), ctx.family.id, async (hash) => (pin ? verifyPassword(pin, hash) : false), now);
   if (r.ok) return;
   if (r.why === "unset") throw new HttpError(409, "There is no grown-up PIN yet.", PIN_UNSET);
   if (r.why === "locked") throw locked(res, r.until, now.getTime());
@@ -108,7 +108,7 @@ export async function setPin(req: IncomingMessage, res: ServerResponse, ctx: Ctx
     throw new HttpError(403, "That isn't the account's password.", PIN_PASSWORD);
   }
   passwords.succeed(key);
-  await storePin(rawDb(), ctx.user.id, await hashPassword(pin));
+  await storePin(rawDb(), ctx.family.id, await hashPassword(pin));
   sendJson(res, 200, { set: true, lockedFor: 0 } satisfies PinState);
 }
 

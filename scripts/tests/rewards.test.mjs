@@ -177,9 +177,9 @@ test("a prize is paid from the jar's oldest stickers, snapshotted, and the jar m
   await seed(pip.id, "build", 2);
   const ice = await R.addPrize(db, user.id, { name: "An ice cream", icon: "ice-cream", cost: 3, onlyForLearnerId: null });
   const film = await R.addPrize(db, user.id, { name: "A film night", icon: "film", cost: 5, onlyForLearnerId: null });
-  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, film.id, seen(film)), (e) => e.why === "short");
+  await assert.rejects(R.handOverPrize(db, { familyId: user.id, learnerId: pip.id }, film.id, seen(film)), (e) => e.why === "short");
   const oldest = (await q("select id from stickers where learner_id = $1 and pile = 'jar' order by placed_at limit 3", [pip.id])).map((r) => r.id);
-  const done = await R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, ice.id, seen(ice));
+  const done = await R.handOverPrize(db, { familyId: user.id, learnerId: pip.id }, ice.id, seen(ice));
   assert.deepEqual(done.spent.sort(), oldest.sort());
   assert.deepEqual(await piles(pip.id), { waiting: 0, build: 2, jar: 1, removed: 0, spent: 3 }, "the build is untouched");
   // The snapshot stays when the prize changes or goes.
@@ -188,7 +188,7 @@ test("a prize is paid from the jar's oldest stickers, snapshotted, and the jar m
   assert.equal(await R.removePrize(db, user.id, ice.id), false);
   const [h] = await R.handOversOf(db, pip.id);
   assert.deepEqual([h.kind, h.name, h.icon, h.cost, h.prizeId], ["prize", "An ice cream", "ice-cream", 3, ice.id]);
-  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, ice.id, seen(ice)), (e) => e.why === "gone", "a removed prize is gone");
+  await assert.rejects(R.handOverPrize(db, { familyId: user.id, learnerId: pip.id }, ice.id, seen(ice)), (e) => e.why === "gone", "a removed prize is gone");
   // A spent sticker can't be moved back by a grown-up.
   await assert.rejects(moveSticker(db, pip.id, oldest[0], "jar", "moved"), (e) => e.why === "gone");
 });
@@ -198,7 +198,7 @@ test("two hand-overs racing spend each sticker once", async () => {
   await seed(pip.id, "jar", 5);
   const a = await R.addPrize(db, user.id, { name: "Cookie", icon: "cookie", cost: 3, onlyForLearnerId: null });
   const b = await R.addPrize(db, user.id, { name: "Cake", icon: "cake", cost: 3, onlyForLearnerId: null });
-  const who = { userId: user.id, learnerId: pip.id };
+  const who = { familyId: user.id, learnerId: pip.id };
   const out = await Promise.allSettled([R.handOverPrize(db, who, a.id, seen(a)), R.handOverPrize(db, who, b.id, seen(b)), R.handOverPrize(db, who, a.id, seen(a))]);
   assert.equal(out.filter((o) => o.status === "fulfilled").length, 1, "five stickers pay for one three-sticker prize");
   assert.ok(out.filter((o) => o.status === "rejected").every((o) => o.reason.why === "short"));
@@ -231,15 +231,15 @@ test("the shelf holds twelve, is the account's, and 'only for' keeps a prize fro
   assert.ok((await R.listPrizes(db, user.id, tove.id)).some((p) => p.id === hers.id));
   assert.ok(!(await R.listPrizes(db, user.id, pip.id)).some((p) => p.id === hers.id));
   await seed(pip.id, "jar", 3);
-  await assert.rejects(R.handOverPrize(db, { userId: user.id, learnerId: pip.id }, hers.id, seen(hers)), (e) => e.why === "gone");
+  await assert.rejects(R.handOverPrize(db, { familyId: user.id, learnerId: pip.id }, hers.id, seen(hers)), (e) => e.why === "gone");
   // Another account sees none of it, and can't use it.
   assert.deepEqual(await R.listPrizes(db, other.user.id), []);
   await seed(other.learners[0].id, "jar", 5);
-  await assert.rejects(R.handOverPrize(db, { userId: other.user.id, learnerId: other.learners[0].id }, made[2].id, seen(made[2])), (e) => e.why === "gone");
+  await assert.rejects(R.handOverPrize(db, { familyId: other.user.id, learnerId: other.learners[0].id }, made[2].id, seen(made[2])), (e) => e.why === "gone");
   assert.equal(await R.editPrize(db, other.user.id, made[2].id, { name: "Mine now", icon: "star", cost: 1, onlyForLearnerId: null }), undefined);
   assert.equal(await R.removePrize(db, other.user.id, made[2].id), false);
   // "Only for" can only name the account's own learner (the composite key).
-  await assert.rejects(q("insert into prizes (user_id, name, icon, cost, only_for_learner_id) values ($1, 'x', 'star', 1, $2)", [other.user.id, pip.id]));
+  await assert.rejects(q("insert into prizes (family_id, name, icon, cost, only_for_learner_id) values ($1, 'x', 'star', 1, $2)", [other.user.id, pip.id]));
   // A goal is the learner's own.
   const g = await R.setGoal(db, pip.id, { name: "Bricks", kind: "bricks", pieces: 5, note: null });
   assert.equal(await R.liveGoal(db, tove.id), undefined);
@@ -266,7 +266,7 @@ test("a learner's goal, hand-overs and only-for prizes go with the learner", asy
 test("a hand-over pays the price the screen showed, and a resend of it pays nothing", async () => {
   const { user, learners: [pip] } = await family();
   await seed(pip.id, "jar", 7);
-  const who = { userId: user.id, learnerId: pip.id };
+  const who = { familyId: user.id, learnerId: pip.id };
   const ice = await R.addPrize(db, user.id, { name: "An ice cream", icon: "ice-cream", cost: 3, onlyForLearnerId: null });
   // Repriced elsewhere after the screen was drawn: refused, nothing spent.
   await R.editPrize(db, user.id, ice.id, { name: "An ice cream", icon: "ice-cream", cost: 4, onlyForLearnerId: null });

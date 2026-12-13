@@ -487,6 +487,60 @@ function clozeLangEdits(generated) {
   return joinStatements([...stmts, BACKFILL_0029, BACKFILL_0029_EXAMPLES]);
 }
 
+// 0030_families (ld-f85, docs/DATA.md §Families), the first half of moving
+// learners, the prize shelf and the grown-up PIN from an account to a
+// family: the new tables and the new family_id columns, nullable here, then
+// the backfill. Every account becomes the owner of a family of its own whose
+// id is the account's (and whose name is its username), and every row
+// pointed at an account is pointed at that family. 0031 makes the columns
+// NOT NULL and drops the user_id ones: two migrations so drizzle-kit never
+// has to ask whether family_id is user_id renamed.
+const MARK_0030 = "-- 0030 backfill:";
+const BACKFILL_0030 = `${MARK_0030} every account owns a family of its own, with its id.
+INSERT INTO "families" ("id", "name", "created_at") SELECT "id", "username", "created_at" FROM "users";`;
+const BACKFILL_0030_ROWS = [
+  `INSERT INTO "family_members" ("user_id", "family_id", "role", "created_at") SELECT "id", "id", 'owner', "created_at" FROM "users";`,
+  `UPDATE "learners" SET "family_id" = "user_id";`,
+  `UPDATE "auth_sessions" SET "family_id" = "user_id";`,
+  `UPDATE "prizes" SET "family_id" = "user_id";`,
+  `UPDATE "grownup_pins" SET "family_id" = "user_id";`,
+];
+
+function familyEdits(generated) {
+  if (generated.includes(MARK_0030)) return generated; // already applied
+  const stmts = generated.split(BREAK).map((s) => s.trim()).filter(Boolean);
+  return joinStatements([...stmts, BACKFILL_0030, ...BACKFILL_0030_ROWS]);
+}
+
+// 0031_families_own (ld-f85), the second half: the family columns NOT NULL,
+// the user_id ones dropped. drizzle-kit's order can't run, so three
+// statements move (ORDER_0031), and auth_sessions_learner_fk deletes with
+// SET NULL ("learner_id") again, as in 0000:
+//  1. learners_id_user is dropped only after the two foreign keys that
+//     reference it (auth_sessions_learner_fk, prizes_only_for_fk).
+//  2. grownup_pins' user_id (and with it the old primary key) is dropped
+//     before family_id becomes the primary key.
+//  3. learners_id_family is added before the foreign keys that reference it.
+const ORDER_0031 = [
+  { move: /^ALTER TABLE "learners" DROP CONSTRAINT "learners_id_user";$/, after: /DROP CONSTRAINT "prizes_only_for_fk";$/ },
+  { move: /^ALTER TABLE "grownup_pins" DROP COLUMN "user_id";$/, before: /^ALTER TABLE "grownup_pins" ADD PRIMARY KEY \("family_id"\);$/ },
+  { move: /^ALTER TABLE "learners" ADD CONSTRAINT "learners_id_family" UNIQUE\("id","family_id"\);$/, before: /ADD CONSTRAINT "auth_sessions_member_fk"/ },
+];
+const OWN_SET_NULL = { auth_sessions_learner_fk: "learner_id" };
+
+function familyOwnEdits(generated) {
+  let stmts = generated.split(BREAK).map((s) => s.trim()).filter(Boolean);
+  for (const { move, before, after } of ORDER_0031) {
+    const from = stmts.findIndex((s) => move.test(s));
+    if (from < 0) throw new Error(`hand-edits 0031: no statement matches ${move}`);
+    const [stmt] = stmts.splice(from, 1);
+    const at = stmts.findIndex((s) => (before ?? after).test(s));
+    if (at < 0) throw new Error(`hand-edits 0031: no statement matches ${before ?? after}`);
+    stmts.splice(before ? at : at + 1, 0, stmt);
+  }
+  return setNull(joinStatements(stmts), OWN_SET_NULL);
+}
+
 /* ---------------------------------- all ------------------------------------ */
 
 const EDITS = {
@@ -499,6 +553,8 @@ const EDITS = {
   "0025_stickers": (generated) => setNull(generated, STICKER_SET_NULL),
   "0028_native_per_language": nativeEdits,
   "0029_cloze_translation_lang": clozeLangEdits,
+  "0030_families": familyEdits,
+  "0031_families_own": familyOwnEdits,
 };
 
 /** The migration `tag` as committed, from drizzle-kit's output for it. */

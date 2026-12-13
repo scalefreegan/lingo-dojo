@@ -211,6 +211,20 @@
       "when": 1796937760568,
       "tag": "0029_cloze_translation_lang",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797173434039,
+      "tag": "0030_families",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797173454967,
+      "tag": "0031_families_own",
+      "breakpoints": true
     }
   ]
 }

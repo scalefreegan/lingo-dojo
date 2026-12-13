@@ -150,7 +150,7 @@ test("a malformed pool is a 400 everywhere a pack arrives, and nothing is writte
   const r = await sam.call("POST", "/api/assemble", { pack: { ...randomPack(), random_scene: { collections: [1] } } });
   assert.match(r.body.error, /random_scene\.collections must hold only collection names/);
   assert.equal((await q("select count(*)::int as n from packs where slug = '2026-11-16-bad'"))[0].n, 0);
-  assert.equal((await q("select count(*)::int as n from conversations c join learners l on l.id = c.learner_id join users u on u.id = l.user_id where u.username = $1", [`user${n}`]))[0].n, 0);
+  assert.equal((await q("select count(*)::int as n from conversations c join learners l on l.id = c.learner_id join users u on u.id = l.family_id where u.username = $1", [`user${n}`]))[0].n, 0);
   assert.ok(!fs.existsSync(path.join(exportsDir, "bad.md")));
 });
 
@@ -205,7 +205,7 @@ test("a draw steers clear of the language's most recent scenes: a pool of two al
     await start(sam, travel);
   }
   const drawn = (await q(
-    "select scenario_id from conversations c join learners l on l.id = c.learner_id join users u on u.id = l.user_id where u.username = $1 order by started_at",
+    "select scenario_id from conversations c join learners l on l.id = c.learner_id join users u on u.id = l.family_id where u.username = $1 order by started_at",
     [`user${n}`],
   )).map((x) => x.scenario_id);
   assert.deepEqual(drawn, ["taxi", "hotel", "taxi", "hotel"], "each draw avoids the one before");
@@ -425,7 +425,7 @@ const redraw = (who, id, pack = randomPack(["Travel essentials"]), extra = {}) =
   who.call("POST", `/api/conversations/${id}/redraw`, { mode: "adult", pack, title: "Random scene", ...extra });
 const other = (id) => (id === "taxi" ? "hotel" : "taxi");
 const countFor = async (name) =>
-  (await q("select count(*)::int as n from conversations c join learners l on l.id = c.learner_id join users u on u.id = l.user_id where u.username = $1", [name]))[0].n;
+  (await q("select count(*)::int as n from conversations c join learners l on l.id = c.learner_id join users u on u.id = l.family_id where u.username = $1", [name]))[0].n;
 
 test("draw another before the learner speaks replaces the conversation: another scene, its key and revisit link, the old one gone", async () => {
   const sam = await someone();

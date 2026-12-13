@@ -10,7 +10,7 @@ import { localeFor } from "../../scripts/voice.mjs";
 import { isAvatarId } from "../shared/avatars.ts";
 import {
   LanguageIdentityError, LanguageTakenError, archiveLanguageProfile, archiveLearner, createFirstAdmin, createLanguageProfile, createLearner, createSession,
-  deleteSession, findSession, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
+  deleteSession, familyOf, findSession, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
   listLearners, setSessionLearner, slideSession, updateLanguageProfile, updateLearner, type LanguageProfile, type LanguageProfilePatch,
   type Learner, type LearnerPatch, type NewLearnerWithLanguage,
 } from "../../scripts/db/accounts.ts";
@@ -60,7 +60,10 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./
 /** What every handler receives. `user` is null only on public routes. */
 export interface PublicCtx {
   user: AuthUser | null;
-  /** The session's active learner (one of `user`'s, not archived), or null. */
+  /** The user's family (ld-f85): whose learners, prize shelf and PIN these
+   *  are, and the user's place in it. Null exactly when `user` is. */
+  family: SessionFamily | null;
+  /** The session's active learner (one of the family's, not archived), or null. */
   learner: Learner | null;
   /** The session's active language (one of `learner`'s, not archived); null
    *  exactly when `learner` is. */
@@ -69,9 +72,16 @@ export interface PublicCtx {
   sessionId: string | null;
 }
 
+/** A session's family and the grown-up's role in it. */
+export interface SessionFamily {
+  id: string;
+  role: "owner" | "grownup";
+}
+
 /** The context of a "user" or "admin" route: the user is known. */
 export interface Ctx extends PublicCtx {
   user: AuthUser;
+  family: SessionFamily;
   sessionId: string;
 }
 
@@ -83,7 +93,7 @@ export interface LearnerCtx extends Ctx {
   language: LanguageProfile;
 }
 
-const NO_SESSION: PublicCtx = { user: null, learner: null, language: null, sessionId: null };
+const NO_SESSION: PublicCtx = { user: null, family: null, learner: null, language: null, sessionId: null };
 
 const secure = (req: IncomingMessage) => isSecureRequest(req.headers);
 
@@ -111,17 +121,17 @@ export async function sessionFor(req: IncomingMessage, res: ServerResponse): Pro
     setCookie(res, clearSessionCookie({ secure: secure(req) }));
     return NO_SESSION;
   }
-  const { session, user } = found;
+  const { session, user, role } = found;
   if (Date.now() - session.lastSeenAt.getTime() >= SLIDE_EVERY_MS) {
     await slideSession(db, user.id, id, new Date(Date.now() + SESSION_MS));
     setCookie(res, sessionCookie(token, { secure: secure(req) }));
   }
-  let learner = session.learnerId ? ((await getLearner(db, user.id, session.learnerId)) ?? null) : null;
+  let learner = session.learnerId ? ((await getLearner(db, session.familyId, session.learnerId)) ?? null) : null;
   const language = learner ? await sessionLanguage(db, user.id, id, learner, session.languageProfileId) : null;
   // The learner archived between the two reads: no learner, as after an
   // archive (the picker).
   if (!language) learner = null;
-  return { user: { id: user.id, username: user.username, isAdmin: user.isAdmin }, learner, language, sessionId: id };
+  return { user: { id: user.id, username: user.username, isAdmin: user.isAdmin }, family: { id: session.familyId, role }, learner, language, sessionId: id };
 }
 
 /**
@@ -231,8 +241,8 @@ async function meReply(ctx: PublicCtx, req?: IncomingMessage): Promise<MeReply> 
     // the server would refuse (handleFirstRun).
     return { firstRun, ...(firstRun ? { firstRunHere: !!req && isLocal(req) } : {}), user: null, learner: null, language: null, learners: [] };
   }
-  const learners = await listLearners(rawDb(), ctx.user.id);
-  const languages = await languagesByLearner(rawDb(), ctx.user.id);
+  const learners = await listLearners(rawDb(), ctx.family!.id);
+  const languages = await languagesByLearner(rawDb(), ctx.family!.id);
   const info = (l: Learner) => learnerInfo(l, languages.get(l.id) ?? []);
   return {
     firstRun: false,
@@ -270,9 +280,10 @@ function credentials(body: unknown): { username: string; password: string } {
 async function startSession(req: IncomingMessage, res: ServerResponse, user: AuthUser): Promise<PublicCtx> {
   const token = newSessionToken();
   const id = tokenHash(token);
-  await createSession(rawDb(), user.id, id, new Date(Date.now() + SESSION_MS));
+  const session = await createSession(rawDb(), user.id, id, new Date(Date.now() + SESSION_MS));
+  const family = await familyOf(rawDb(), user.id);
   setCookie(res, sessionCookie(token, { secure: secure(req) }));
-  return { user, learner: null, language: null, sessionId: id };
+  return { user, family: { id: session.familyId, role: family?.role ?? "grownup" }, learner: null, language: null, sessionId: id };
 }
 
 /** A login or first-run body is a username and a password (MAX_PASSWORD
@@ -353,7 +364,7 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, ctx:
     const body = await readJsonBody<Partial<PickLearnerRequest>>(req);
     const id = body && typeof body === "object" ? body.learnerId : undefined;
     // Someone else's learner reads the same as no learner at all.
-    if (id !== null && !(await getLearner(rawDb(), ctx.user.id, id))) throw new HttpError(404, "no such learner");
+    if (id !== null && !(await getLearner(rawDb(), ctx.family.id, id))) throw new HttpError(404, "no such learner");
     // It lands on the language it was last practised in (on any device),
     // chosen under the learner's lock, so an archive racing the pick can't
     // leave the session on an archived learner or language.
@@ -493,8 +504,8 @@ export async function handleLearners(req: IncomingMessage, res: ServerResponse, 
   const seg = subPath(req);
   if (!seg) {
     if (req.method === "GET") {
-      const learners = await listLearners(db, ctx.user.id);
-      const languages = await languagesByLearner(db, ctx.user.id);
+      const learners = await listLearners(db, ctx.family.id);
+      const languages = await languagesByLearner(db, ctx.family.id);
       return sendJson(res, 200, { learners: learners.map((l) => learnerInfo(l, languages.get(l.id) ?? [])) } satisfies LearnersReply);
     }
     if (req.method === "POST") {
@@ -504,7 +515,7 @@ export async function handleLearners(req: IncomingMessage, res: ServerResponse, 
       // A new learner comes with its first language, which starts at the
       // mode's first level unless one is given.
       const values: NewLearnerWithLanguage = { ...patch, ...language, name: patch.name, mode, level: language.level || DEFAULT_LEVEL_BY_MODE[mode] };
-      const learner = await createLearner(db, ctx.user.id, values);
+      const learner = await createLearner(db, ctx.family.id, values);
       return sendJson(res, 200, { learner: learnerInfo(learner, [learner.language]) } satisfies LearnerReply);
     }
     return methodNotAllowed(res, "GET, POST");
@@ -514,19 +525,19 @@ export async function handleLearners(req: IncomingMessage, res: ServerResponse, 
   if (rest.length) return sendJson(res, 404, { error: "no such route" });
   if (action === "archive") {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
-    const learner = await archiveLearner(db, ctx.user.id, id);
+    const learner = await archiveLearner(db, ctx.family.id, id);
     if (!learner) throw new HttpError(404, "no such learner");
     return sendJson(res, 200, { learner: await learnerInfoOf(learner) } satisfies LearnerReply);
   }
   if (action !== undefined) return sendJson(res, 404, { error: "no such route" });
   if (req.method === "GET") {
-    const learner = await getLearner(db, ctx.user.id, id);
+    const learner = await getLearner(db, ctx.family.id, id);
     if (!learner) throw new HttpError(404, "no such learner");
     return sendJson(res, 200, { learner: await learnerInfoOf(learner) } satisfies LearnerReply);
   }
   if (req.method === "PATCH") {
     const { patch } = learnerPatch(await readJsonBody<unknown>(req), false);
-    const learner = await updateLearner(db, ctx.user.id, id, patch);
+    const learner = await updateLearner(db, ctx.family.id, id, patch);
     if (!learner) throw new HttpError(404, "no such learner");
     return sendJson(res, 200, { learner: await learnerInfoOf(learner) } satisfies LearnerReply);
   }
@@ -541,7 +552,7 @@ export async function handleLearners(req: IncomingMessage, res: ServerResponse, 
  *  don't act for the page, so they carry no stale check. */
 async function handleLanguages(req: IncomingMessage, res: ServerResponse, ctx: Ctx, learnerId: string, rest: string[]): Promise<void> {
   const db = rawDb();
-  const learner = await getLearner(db, ctx.user.id, learnerId);
+  const learner = await getLearner(db, ctx.family.id, learnerId);
   if (!learner) throw new HttpError(404, "no such learner");
   const [languageId, action, ...more] = rest;
   if (more.length) return sendJson(res, 404, { error: "no such route" });
@@ -565,7 +576,7 @@ async function handleLanguages(req: IncomingMessage, res: ServerResponse, ctx: C
   }
   if (action === "archive") {
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
-    const result = await archiveLanguageProfile(db, ctx.user.id, learner.id, languageId);
+    const result = await archiveLanguageProfile(db, ctx.family.id, learner.id, languageId);
     if ("refused" in result) {
       if (result.refused === "last") throw new HttpError(409, `${learner.name} needs at least one language; add another before archiving this one`);
       throw new HttpError(404, "no such language");

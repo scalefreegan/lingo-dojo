@@ -18,7 +18,7 @@
 // Erasable TypeScript only: the CLI and the tests import it as is.
 
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { findUserByUsername, listLearners, oldestLanguageProfile, type User } from "./accounts.ts";
+import { familyOf, findUserByUsername, listLearners, oldestLanguageProfile, type User } from "./accounts.ts";
 import type { Db } from "./owned.ts";
 import { importPacks, type ImportResult, type PackFiles } from "./packs.ts";
 import { users } from "./schema.ts";
@@ -62,7 +62,9 @@ async function targetUser(db: Db, username?: string): Promise<User> {
 
 export async function importFilePacks(db: Db, opts: { username?: string; files: Record<ImportMode, PackFiles> }): Promise<ImportReport> {
   const user = await targetUser(db, opts.username);
-  const learners = await listLearners(db, user.id);
+  // The account's family's learners (ld-f85).
+  const family = await familyOf(db, user.id);
+  const learners = family ? await listLearners(db, family.id) : [];
   const modes: ModeReport[] = [];
   for (const mode of ["adult", "kids"] as const) {
     const files = opts.files[mode];

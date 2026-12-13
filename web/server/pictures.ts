@@ -191,7 +191,10 @@ async function gameWords(ctx: LearnerCtx, cap: string) {
 /** What a run needs to know about the language it fills. */
 interface FillTarget {
   profile: LanguageProfileRef;
+  /** Whose paid slot the run waits for. */
   userId: string;
+  /** Whose learners' names keep a picture out of the pool (ld-f85). */
+  familyId: string;
   targetLanguage: string;
   nativeLanguage: string;
   /** The learner's mode: a kids learner is never offered an `adults` stock
@@ -206,6 +209,7 @@ const targetOf = (ctx: LearnerCtx): FillTarget => ({
   mode: ctx.learner.mode,
   profile: profileOf(ctx),
   userId: ctx.user.id,
+  familyId: ctx.family.id,
   targetLanguage: ctx.language.targetVariant || ctx.language.targetLanguage || "the target language",
   nativeLanguage: nativeOf(ctx.learner, ctx.language) || "English",
   locale: targetLocale(ctx),
@@ -368,7 +372,7 @@ export function fillPictures(t: FillTarget): boolean {
     // Every learner name on the account (archived ones too), read once a
     // run: no word of one goes to the check's description or the image
     // provider (pictures.mjs cleanDescription).
-    const names = (await listLearners(rawDb(), t.userId, { archived: true })).map((l) => l.name);
+    const names = (await listLearners(rawDb(), t.familyId, { archived: true })).map((l) => l.name);
     // Each pass is one call: re-reading between them picks up an edit, a
     // removal, a redraw or a key added meanwhile.
     for (;;) {
@@ -686,7 +690,7 @@ export async function picturesAfterSession(profile: LanguageProfileRef): Promise
   const owner = await languageProfileOwner(rawDb(), profile);
   if (!owner) return false;
   return fillPictures({
-    mode: owner.mode, profile, userId: owner.userId, targetLanguage: owner.targetLanguage || "the target language", nativeLanguage: owner.nativeLanguage || "English",
+    mode: owner.mode, profile, userId: owner.familyId, familyId: owner.familyId, targetLanguage: owner.targetLanguage || "the target language", nativeLanguage: owner.nativeLanguage || "English",
     locale: localeFor(owner.targetLanguage, owner.targetVariant) ?? "",
   });
 }
@@ -1161,7 +1165,7 @@ export async function handlePictures(req: IncomingMessage, res: ServerResponse, 
       const typed = body?.description;
       if (typed != null && typeof typed !== "string") throw new HttpError(400, "description must be text");
       const own = typeof typed === "string" && typed.trim() !== "";
-      const names = (await listLearners(rawDb(), ctx.user.id, { archived: true })).map((l) => l.name);
+      const names = (await listLearners(rawDb(), ctx.family.id, { archived: true })).map((l) => l.name);
       const d = grownUpDescription(own ? typed : (phrase.meaning ?? ""), names);
       if (d.error !== undefined) {
         throw new HttpError(
@@ -1193,7 +1197,7 @@ export async function handlePictures(req: IncomingMessage, res: ServerResponse, 
       reason = (body.reason ?? undefined) as ReportReason | undefined;
       if (body.show != null && typeof body.show !== "string") throw new HttpError(400, "show must be text");
       if (typeof body.show === "string" && body.show.trim() !== "") {
-        const names = (await listLearners(rawDb(), ctx.user.id, { archived: true })).map((l) => l.name);
+        const names = (await listLearners(rawDb(), ctx.family.id, { archived: true })).map((l) => l.name);
         const d = grownUpDescription(body.show, names);
         if (d.error !== undefined) {
           throw new HttpError(

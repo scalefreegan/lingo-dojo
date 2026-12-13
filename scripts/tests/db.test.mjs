@@ -13,11 +13,11 @@ import path from "node:path";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { freshDb } from "./testdb.mjs";
 import { DEFAULT_DATABASE_URL, READER_ROLE, databaseName, databaseUrl, isLinkedWorktree, readerRole, redact } from "../db/config.mjs";
-import { forLanguageProfile, forLearner, forUser } from "../db/owned.ts";
+import { forFamily, forLanguageProfile, forLearner, forUser } from "../db/owned.ts";
 import { fromRow, newCard, review, toRow } from "../fsrs.mjs";
 import {
   agentMessages, authSessions, cards, clozeItems, conversations, languageProfiles, learners, packFolders, packRevisions, packs, phraseExamples, phrases,
-  reviews, turns, users,
+  families, familyMembers, reviews, turns, users,
 } from "../db/schema.ts";
 
 /** The Postgres SQLSTATE of a failed query (drizzle may wrap the driver's
@@ -40,7 +40,10 @@ const BEFORE = { due: "2026-11-15T00:00:00Z", stability: 0, difficulty: 0, sched
  *  forLanguageProfile takes). */
 async function seed(db, username, ...names) {
   const [user] = await db.insert(users).values({ username, passwordHash: "scrypt$test" }).returning();
-  const rows = await forUser(db, user.id).insert(
+  // Its family, with its id, as createUser makes it (ld-f85).
+  await db.insert(families).values({ id: user.id, name: username });
+  await db.insert(familyMembers).values({ userId: user.id, familyId: user.id, role: "owner" });
+  const rows = await forFamily(db, user.id).insert(
     learners,
     names.map((name) => ({ name, mode: "adult" })),
   );
@@ -71,7 +74,7 @@ test("the migration builds every table, with pg_trgm", async (t) => {
   t.after(close);
   const tables = (await query(`select tablename from pg_tables where schemaname = 'public' order by 1`)).map((r) => r.tablename);
   assert.deepEqual(tables, [
-    "agent_messages", "auth_sessions", "build_goals", "cards", "cloze_calls", "cloze_items", "conversations", "grownup_pins", "hidden_scenes", "language_prefs", "language_profiles", "learners",
+    "agent_messages", "auth_sessions", "build_goals", "cards", "cloze_calls", "cloze_items", "conversations", "families", "family_members", "grownup_pins", "hidden_scenes", "language_prefs", "language_profiles", "learners",
     "pack_folders", "pack_revisions", "packs", "phrase_dismissals", "phrase_examples", "phrase_pictures", "phrase_sightings", "phrases", "picture_calls", "picture_pool_calls", "picture_pool_levels", "picture_pool_words", "picture_reports", "picture_shared_refused", "picture_stock_adults", "picture_stock_calls", "picture_stock_concepts", "prizes", "pronunciation_checks", "reading_check_calls", "reading_corrections", "recent_digests", "redemptions", "reviews",
     "shared_reading_uses", "shared_reading_votes", "shared_readings", "sticker_lessons", "sticker_moves", "stickers", "turns", "user_settings", "users",
   ]);
@@ -160,13 +163,13 @@ test("deleting a learner cascades to everything they own", async (t) => {
     await lang.insert(packRevisions, { packId: pack.id, snapshot: {}, action: "create" });
     await lang.insert(packFolders, { name: "trips" });
   }
-  await forUser(db, userId).remove(learners, eq(learners.id, a));
+  await forFamily(db, userId).remove(learners, eq(learners.id, a));
   for (const table of ["language_profiles", "conversations", "turns", "phrases", "phrase_examples", "cards", "reviews", "packs", "pack_revisions", "pack_folders"]) {
     const rows = await query(`select learner_id from ${table}`);
     assert.deepEqual(rows.map((r) => r.learner_id), [b], `${table}: only the other learner's row is left`);
   }
-  // And a user takes their learners with them.
-  await db.delete(users).where(eq(users.id, userId));
+  // And a family takes its learners with it (ld-f85).
+  await db.delete(families).where(eq(families.id, userId));
   assert.equal((await query(`select count(*)::int as n from phrases`))[0].n, 0);
 });
 
@@ -222,8 +225,8 @@ test("deleting a learner nulls only an auth session's active learner", async (t)
   t.after(close);
   const { userId, learnerIds: [a] } = await seed(db, "ana", "Ana", "Kiddo");
   const mine = forUser(db, userId);
-  await mine.insert(authSessions, { id: "hash-1", learnerId: a, expiresAt: new Date(Date.now() + 86_400_000) });
-  await mine.remove(learners, eq(learners.id, a));
+  await mine.insert(authSessions, { familyId: userId, id: "hash-1", learnerId: a, expiresAt: new Date(Date.now() + 86_400_000) });
+  await forFamily(db, userId).remove(learners, eq(learners.id, a));
   const session = await mine.get(authSessions, eq(authSessions.id, "hash-1"));
   assert.equal(session.learnerId, null, "back to the picker");
   assert.equal(session.userId, userId, "still signed in");
@@ -256,11 +259,11 @@ test("no reference can reach another owner's row", async (t) => {
   // An auth session's active learner must be one of its own user's, and
   // its active language one of that learner's.
   await rejectsWith(
-    forUser(db, ben.userId).insert(authSessions, { id: "hash-2", learnerId: a, expiresAt: new Date(Date.now() + 86_400_000) }),
+    forUser(db, ben.userId).insert(authSessions, { familyId: ben.userId, id: "hash-2", learnerId: a, expiresAt: new Date(Date.now() + 86_400_000) }),
     FOREIGN_KEY,
   );
   await rejectsWith(
-    forUser(db, ben.userId).insert(authSessions, { id: "hash-3", learnerId: b, languageProfileId: ana.profiles[0].id, expiresAt: new Date(Date.now() + 86_400_000) }),
+    forUser(db, ben.userId).insert(authSessions, { familyId: ben.userId, id: "hash-3", learnerId: b, languageProfileId: ana.profiles[0].id, expiresAt: new Date(Date.now() + 86_400_000) }),
     FOREIGN_KEY,
   );
 });
@@ -298,7 +301,7 @@ test("one learner's two languages: no row can sit under the other, and each has 
   await rejectsWith(chinese.insert(cards, { phraseId: hola.id, skill: "recognize" }), FOREIGN_KEY);
   await rejectsWith(chinese.insert(phraseExamples, { phraseId: hola.id, sentence: "x" }), FOREIGN_KEY);
   // A session's language must be its learner's.
-  await forUser(db, userId).insert(authSessions, { id: "hash-z", learnerId: a, languageProfileId: zh.id, expiresAt: new Date(Date.now() + 86_400_000) });
+  await forUser(db, userId).insert(authSessions, { familyId: userId, id: "hash-z", learnerId: a, languageProfileId: zh.id, expiresAt: new Date(Date.now() + 86_400_000) });
   // Deleting a language profile nulls only the session's language.
   await forLearner(db, a).remove(languageProfiles, eq(languageProfiles.id, zh.id));
   const session = await forUser(db, userId).get(authSessions, eq(authSessions.id, "hash-z"));
@@ -563,13 +566,13 @@ test("where() keeps the owner filter in hand-written queries", async (t) => {
   assert.deepEqual(rows, [{ norm: "hola", n: 2 }]);
 });
 
-test("forUser scopes account rows", async (t) => {
+test("forFamily scopes a family's learners", async (t) => {
   const { db, close } = await freshDb();
   t.after(close);
   const one = await seed(db, "ana", "Ana", "Kiddo");
   const two = await seed(db, "ben", "Ben");
-  assert.deepEqual((await forUser(db, one.userId).list(learners, undefined, { orderBy: learners.name })).map((r) => r.name), ["Ana", "Kiddo"]);
-  assert.deepEqual((await forUser(db, two.userId).list(learners)).map((r) => r.name), ["Ben"]);
+  assert.deepEqual((await forFamily(db, one.userId).list(learners, undefined, { orderBy: learners.name })).map((r) => r.name), ["Ana", "Kiddo"]);
+  assert.deepEqual((await forFamily(db, two.userId).list(learners)).map((r) => r.name), ["Ben"]);
 });
 
 /* ------------------------------- trigram search --------------------------- */

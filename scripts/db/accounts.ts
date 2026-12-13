@@ -4,10 +4,12 @@
 // one data layer for them, shared by the dev server (web/server/auth.ts,
 // store.ts) and the user CLI (scripts/user.mjs), and tested on PGlite.
 //
-// Everything a user owns goes through forUser() (owned.ts), so it cannot be
-// read or changed without the owner id; a learner's language profiles go
-// through forLearner(), with a learner id the caller looked up through the
-// user's own scope first (getLearner). The raw handle appears only where
+// A family owns the learners (ld-f85, docs/DATA.md §Families) and every
+// learner query goes through forFamily() (owned.ts); a grown-up's own rows
+// (sessions, settings, agent chat) go through forUser(). Neither can be read
+// or changed without the owner id; a learner's language profiles go through
+// forLearner(), with a learner id the caller looked up through the family's
+// own scope first (getLearner). The raw handle appears only where
 // there is no owner yet: a user by username, a session by token hash, the
 // zero-users check and the CLI's user admin.
 //
@@ -15,16 +17,16 @@
 // as is.
 
 import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
-import { forLearner, forUser, type Db } from "./owned.ts";
+import { forFamily, forLearner, forUser, type Db } from "./owned.ts";
 import { importPacks, type PackFiles } from "./packs.ts";
-import { agentMessages, authSessions, languageProfiles, learners, userSettings, users } from "./schema.ts";
+import { agentMessages, authSessions, families, familyMembers, languageProfiles, learners, userSettings, users } from "./schema.ts";
 
 export type User = typeof users.$inferSelect;
 export type Learner = typeof learners.$inferSelect;
 export type LanguageProfile = typeof languageProfiles.$inferSelect;
 export type Session = typeof authSessions.$inferSelect;
 /** A learner's values on insert: the owner comes from the scope. */
-export type NewLearner = Omit<typeof learners.$inferInsert, "userId" | "id" | "createdAt" | "archivedAt">;
+export type NewLearner = Omit<typeof learners.$inferInsert, "familyId" | "id" | "createdAt" | "archivedAt">;
 /** A language profile's values on insert (the learner comes from the scope). */
 export type NewLanguageProfile = Partial<Pick<LanguageProfile, "targetLanguage" | "targetVariant" | "nativeLanguage" | "level" | "goals" | "notes">>;
 /** A new learner with its first language: both rows' values in one object. */
@@ -74,19 +76,40 @@ export async function hasUsers(db: Db): Promise<boolean> {
   return rows.length > 0;
 }
 
-/** The CLI's `add`. A taken username is the unique violation (23505). */
+/** The CLI's `add`. A taken username is the unique violation (23505). The
+ *  new grown-up owns a new family of their own (ld-f85), in one transaction. */
 export async function createUser(db: Db, values: { username: string; passwordHash: string; isAdmin?: boolean }): Promise<User> {
-  const [row] = await db.insert(users).values({ username: values.username, passwordHash: values.passwordHash, isAdmin: !!values.isAdmin }).returning();
+  return db.transaction(async (tx) => {
+    const [row] = await tx.insert(users).values({ username: values.username, passwordHash: values.passwordHash, isAdmin: !!values.isAdmin }).returning();
+    await createOwnFamily(tx, row);
+    return row;
+  });
+}
+
+/** A family for a new grown-up, who owns it. It takes the grown-up's id, as
+ *  migration 0030 did for every account there was: one id for the founder
+ *  and their family, so nothing keyed by either before families (the
+ *  picture and audio folders, the background slots) moves. */
+async function createOwnFamily(tx: Db, user: User): Promise<void> {
+  await tx.insert(families).values({ id: user.id, name: user.username });
+  await tx.insert(familyMembers).values({ userId: user.id, familyId: user.id, role: "owner" });
+}
+
+/** A grown-up's family and their place in it; undefined for a user with
+ *  none (none is ever left without one). */
+export async function familyOf(db: Db, userId: string): Promise<{ id: string; role: "owner" | "grownup" } | undefined> {
+  const [row] = await db.select({ id: familyMembers.familyId, role: familyMembers.role }).from(familyMembers).where(eq(familyMembers.userId, userId)).limit(1);
   return row;
 }
 
+/** Every user with the number of live learners in their family. */
 export async function listUsers(db: Db): Promise<(User & { learners: number })[]> {
   const rows = await db.select().from(users).orderBy(asc(users.createdAt), asc(users.username));
   const counts = await db
-    .select({ userId: learners.userId, n: sql<number>`count(*)::int` })
-    .from(learners)
-    .where(isNull(learners.archivedAt))
-    .groupBy(learners.userId);
+    .select({ userId: familyMembers.userId, n: sql<number>`count(${learners.id})::int` })
+    .from(familyMembers)
+    .leftJoin(learners, and(eq(learners.familyId, familyMembers.familyId), isNull(learners.archivedAt)))
+    .groupBy(familyMembers.userId);
   const by = new Map(counts.map((c) => [c.userId, c.n]));
   return rows.map((u) => ({ ...u, learners: by.get(u.id) ?? 0 }));
 }
@@ -148,12 +171,13 @@ export async function createFirstAdmin(db: Db, account: { username: string; pass
     await tx.execute(sql`lock table ${users} in share row exclusive mode`);
     if (await hasUsers(tx)) return null;
     const [user] = await tx.insert(users).values({ username: account.username, passwordHash: account.passwordHash, isAdmin: true }).returning();
+    await createOwnFamily(tx, user);
     const mine = forUser(tx, user.id);
     // The seed packs go to the learner of their mode, into its one
     // language, in this transaction: a fresh install starts with them, and a
     // failure leaves no admin.
     for (const values of seed.learners) {
-      const learner = await insertLearner(tx, user.id, values);
+      const learner = await insertLearner(tx, user.id, values); // the family's id is the admin's
       const files = seed.packs?.[learner.mode];
       if (files) await importPacks(tx, learner.language, files);
     }
@@ -171,21 +195,25 @@ const validDate = (s: string) => !!s && !Number.isNaN(Date.parse(s));
 
 /** A new login session; `id` is the token's hash (auth.mjs tokenHash). */
 export async function createSession(db: Db, userId: string, id: string, expiresAt: Date, learnerId: string | null = null): Promise<Session> {
+  const family = await familyOf(db, userId);
+  if (!family) throw new Error("a user with no family can't sign in");
   const mine = forUser(db, userId);
   // Expired sessions of this user go on each login, so the table does not
   // collect every cookie ever issued.
   await mine.remove(authSessions, sql`${authSessions.expiresAt} <= now()`);
-  const [row] = await mine.insert(authSessions, { id, expiresAt, learnerId });
+  const [row] = await mine.insert(authSessions, { id, familyId: family.id, expiresAt, learnerId });
   return row;
 }
 
-/** Owner-less: the session for a cookie, with its user, when it is live (not
- *  expired, user not disabled). */
-export async function findSession(db: Db, id: string): Promise<{ session: Session; user: User } | null> {
+/** Owner-less: the session for a cookie, with its user and their place in
+ *  the session's family, when it is live (not expired, user not disabled;
+ *  the membership's foreign key ends the session if they leave). */
+export async function findSession(db: Db, id: string): Promise<{ session: Session; user: User; role: "owner" | "grownup" } | null> {
   const [row] = await db
-    .select({ session: authSessions, user: users })
+    .select({ session: authSessions, user: users, role: familyMembers.role })
     .from(authSessions)
     .innerJoin(users, eq(users.id, authSessions.userId))
+    .innerJoin(familyMembers, and(eq(familyMembers.userId, authSessions.userId), eq(familyMembers.familyId, authSessions.familyId)))
     .where(and(eq(authSessions.id, id), gt(authSessions.expiresAt, sql`now()`), isNull(users.disabledAt)))
     .limit(1);
   return row ?? null;
@@ -227,16 +255,18 @@ export async function setSessionLearner(
   if (languageProfileId !== null && !isUuid(languageProfileId)) return { refused: "language" };
   return db.transaction(async (tx) => {
     const mine = forUser(tx, userId);
-    const [current] = await tx.select({ learnerId: authSessions.learnerId }).from(authSessions).where(mine.where(authSessions, eq(authSessions.id, id)));
+    const [current] = await tx.select({ learnerId: authSessions.learnerId, familyId: authSessions.familyId }).from(authSessions).where(mine.where(authSessions, eq(authSessions.id, id)));
+    if (!current) return { refused: "learner" as const };
     // Both learners, in id order, so two switches between the same two
     // learners in opposite directions can't each hold the one the other wants.
-    const ids = [...new Set([current?.learnerId, learnerId].filter((v): v is string => !!v))].sort();
+    const ids = [...new Set([current.learnerId, learnerId].filter((v): v is string => !!v))].sort();
     for (const l of ids) await lockLearner(tx, l);
     if (learnerId === null) {
       await mine.update(authSessions, { learnerId: null, languageProfileId: null }, eq(authSessions.id, id));
       return { learner: null, language: null };
     }
-    const learner = await getLearner(tx, userId, learnerId);
+    // The learner must be the session's family's.
+    const learner = await getLearner(tx, current.familyId, learnerId);
     if (!learner) return { refused: "learner" as const };
     const language = languageProfileId
       ? await getLanguageProfile(tx, learnerId, languageProfileId)
@@ -255,11 +285,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
  *  before it reaches Postgres (which would answer a bad uuid with an error). */
 export const isUuid = (v: unknown): v is string => typeof v === "string" && UUID_RE.test(v);
 
-/** This user's learners, oldest first; archived ones only when asked. The
+/** The family's learners, oldest first; archived ones only when asked. The
  *  first run makes two in one transaction (same created_at), so ties go
  *  adult before kids, then by name. */
-export async function listLearners(db: Db, userId: string, opts: { archived?: boolean } = {}): Promise<Learner[]> {
-  return forUser(db, userId).list(learners, opts.archived ? undefined : isNull(learners.archivedAt), {
+export async function listLearners(db: Db, familyId: string, opts: { archived?: boolean } = {}): Promise<Learner[]> {
+  return forFamily(db, familyId).list(learners, opts.archived ? undefined : isNull(learners.archivedAt), {
     orderBy: [asc(learners.createdAt), asc(learners.mode), asc(learners.name)],
   });
 }
@@ -276,41 +306,40 @@ export async function allLearnerNames(db: Db): Promise<string[]> {
   return rows.map((r) => r.name);
 }
 
-/** One of this user's live learners, or undefined (someone else's id, an
+/** One of the family's live learners, or undefined (another family's id, an
  *  archived one, or not an id at all). */
-export async function getLearner(db: Db, userId: string, id: unknown): Promise<Learner | undefined> {
+export async function getLearner(db: Db, familyId: string, id: unknown): Promise<Learner | undefined> {
   if (!isUuid(id)) return undefined;
-  return forUser(db, userId).get(learners, and(eq(learners.id, id), isNull(learners.archivedAt))!);
+  return forFamily(db, familyId).get(learners, and(eq(learners.id, id), isNull(learners.archivedAt))!);
 }
 
 /** A learner and its first language, in the caller's transaction. */
-async function insertLearner(tx: Db, userId: string, values: NewLearnerWithLanguage): Promise<LearnerWithLanguage> {
+async function insertLearner(tx: Db, familyId: string, values: NewLearnerWithLanguage): Promise<LearnerWithLanguage> {
   const split = splitLearnerValues(values);
-  const [learner] = await forUser(tx, userId).insert(learners, split.learner);
+  const [learner] = await forFamily(tx, familyId).insert(learners, split.learner);
   const [language] = await forLearner(tx, learner.id).insert(languageProfiles, split.language);
   return { ...learner, language };
 }
 
 /** A new learner, which always starts with one language (the keep-one rule). */
-export async function createLearner(db: Db, userId: string, values: NewLearnerWithLanguage): Promise<LearnerWithLanguage> {
-  return db.transaction((tx) => insertLearner(tx, userId, values));
+export async function createLearner(db: Db, familyId: string, values: NewLearnerWithLanguage): Promise<LearnerWithLanguage> {
+  return db.transaction((tx) => insertLearner(tx, familyId, values));
 }
 
-export async function updateLearner(db: Db, userId: string, id: string, patch: LearnerPatch): Promise<Learner | undefined> {
+export async function updateLearner(db: Db, familyId: string, id: string, patch: LearnerPatch): Promise<Learner | undefined> {
   if (!isUuid(id)) return undefined;
-  if (!Object.keys(patch).length) return getLearner(db, userId, id);
-  const [row] = await forUser(db, userId).update(learners, patch, and(eq(learners.id, id), isNull(learners.archivedAt))!);
+  if (!Object.keys(patch).length) return getLearner(db, familyId, id);
+  const [row] = await forFamily(db, familyId).update(learners, patch, and(eq(learners.id, id), isNull(learners.archivedAt))!);
   return row;
 }
 
-/** Archive (kept, out of the picker). Sessions that had it active go back to
- *  the picker. */
-export async function archiveLearner(db: Db, userId: string, id: string): Promise<Learner | undefined> {
+/** Archive (kept, out of the picker). Sessions that had it active, any of
+ *  the family's grown-ups', go back to the picker. */
+export async function archiveLearner(db: Db, familyId: string, id: string): Promise<Learner | undefined> {
   if (!isUuid(id)) return undefined;
   return db.transaction(async (tx) => {
-    const mine = forUser(tx, userId);
-    const [row] = await mine.update(learners, { archivedAt: sql`now()` }, and(eq(learners.id, id), isNull(learners.archivedAt))!);
-    if (row) await mine.update(authSessions, { learnerId: null, languageProfileId: null }, eq(authSessions.learnerId, id));
+    const [row] = await forFamily(tx, familyId).update(learners, { archivedAt: sql`now()` }, and(eq(learners.id, id), isNull(learners.archivedAt))!);
+    if (row) await forFamily(tx, familyId).update(authSessions, { learnerId: null, languageProfileId: null }, eq(authSessions.learnerId, id));
     return row;
   });
 }
@@ -328,14 +357,14 @@ export async function listLanguageProfiles(db: Db, learnerId: string, opts: { ar
   });
 }
 
-/** The live languages of every live learner of a user, by learner id (one
+/** The live languages of every live learner of a family, by learner id (one
  *  query, for /api/auth/me's learner list). */
-export async function languagesByLearner(db: Db, userId: string): Promise<Map<string, LanguageProfile[]>> {
+export async function languagesByLearner(db: Db, familyId: string): Promise<Map<string, LanguageProfile[]>> {
   const rows = await db
     .select({ p: languageProfiles })
     .from(languageProfiles)
     .innerJoin(learners, eq(learners.id, languageProfiles.learnerId))
-    .where(and(forUser(db, userId).where(learners, isNull(learners.archivedAt)), isNull(languageProfiles.archivedAt)))
+    .where(and(forFamily(db, familyId).where(learners, isNull(learners.archivedAt)), isNull(languageProfiles.archivedAt)))
     .orderBy(asc(languageProfiles.createdAt), asc(languageProfiles.id));
   const out = new Map<string, LanguageProfile[]>();
   for (const { p } of rows) out.set(p.learnerId, [...(out.get(p.learnerId) ?? []), p]);
@@ -370,14 +399,14 @@ export async function oldestLanguageProfile(db: Db, learnerId: string): Promise<
   return row;
 }
 
-/** Every language profile of every learner of a user, archived ones too, as
+/** Every language profile of every learner of a family, archived ones too, as
  *  scope refs (the idle end of conversations walks them all). */
-export async function languageProfileRefsOfUser(db: Db, userId: string): Promise<{ id: string; learnerId: string }[]> {
+export async function languageProfileRefsOfFamily(db: Db, familyId: string): Promise<{ id: string; learnerId: string }[]> {
   return db
     .select({ id: languageProfiles.id, learnerId: languageProfiles.learnerId })
     .from(languageProfiles)
     .innerJoin(learners, eq(learners.id, languageProfiles.learnerId))
-    .where(forUser(db, userId).where(learners));
+    .where(forFamily(db, familyId).where(learners));
 }
 
 /** Whose a language profile is, archived or not: its learner's account,
@@ -388,10 +417,10 @@ export async function languageProfileRefsOfUser(db: Db, userId: string): Promise
 export async function languageProfileOwner(
   db: Db,
   ref: { id: string; learnerId: string },
-): Promise<{ userId: string; nativeLanguage: string; mode: Learner["mode"]; targetLanguage: string; targetVariant: string } | undefined> {
+): Promise<{ familyId: string; nativeLanguage: string; mode: Learner["mode"]; targetLanguage: string; targetVariant: string } | undefined> {
   const [row] = await db
     .select({
-      userId: learners.userId,
+      familyId: learners.familyId,
       learnerNative: learners.nativeLanguage,
       profileNative: languageProfiles.nativeLanguage,
       mode: learners.mode,
@@ -446,13 +475,13 @@ export async function lockLearner(tx: Db, learnerId: string): Promise<void> {
   await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, learnerId)).for("update");
 }
 
-/** Lock the account's row for this transaction: what serialises a count
- *  over the account's own rows and the write after it (the prize shelf's
+/** Lock the family's row for this transaction: what serialises a count
+ *  over the family's own rows and the write after it (the prize shelf's
  *  cap, rewards.ts). Nothing holding it takes a learner's lock. FOR NO KEY
- *  UPDATE: it queues other cap counts but not the account's other writes,
- *  whose foreign keys to the user only take a key-share lock. */
-export async function lockUser(tx: Db, userId: string): Promise<void> {
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+ *  UPDATE: it queues other cap counts but not the family's other writes,
+ *  whose foreign keys to the family only take a key-share lock. */
+export async function lockFamily(tx: Db, familyId: string): Promise<void> {
+  await tx.select({ id: families.id }).from(families).where(eq(families.id, familyId)).for("no key update");
 }
 
 /** Refuse `target` when another live profile of the learner already has it
@@ -538,7 +567,7 @@ export async function updateLanguageProfile(db: Db, learnerId: string, id: strin
  */
 export async function archiveLanguageProfile(
   db: Db,
-  userId: string,
+  familyId: string,
   learnerId: string,
   id: string,
 ): Promise<{ profile: LanguageProfile } | { refused: "missing" | "last" }> {
@@ -551,7 +580,8 @@ export async function archiveLanguageProfile(
     if (live.length <= 1) return { refused: "last" as const };
     const [profile] = await mine.update(languageProfiles, { archivedAt: sql`now()` }, eq(languageProfiles.id, id));
     const next = await defaultLanguageProfile(tx, learnerId);
-    await forUser(tx, userId).update(
+    // Every grown-up's session of the family on it (ld-f85).
+    await forFamily(tx, familyId).update(
       authSessions,
       { languageProfileId: next!.id },
       and(eq(authSessions.learnerId, learnerId), eq(authSessions.languageProfileId, id))!,

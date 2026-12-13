@@ -69,7 +69,7 @@ export async function languageActivity(db: Db, profile: LanguageProfileRef, utcO
 
 /** Every live learner of the account with its live languages, in the
  *  picker's order: who the household table lists. */
-export async function household(db: Db, userId: string): Promise<{ learner: Learner; languages: LanguageProfile[] }[]> {
-  const [learners, languages] = await Promise.all([listLearners(db, userId), languagesByLearner(db, userId)]);
+export async function household(db: Db, familyId: string): Promise<{ learner: Learner; languages: LanguageProfile[] }[]> {
+  const [learners, languages] = await Promise.all([listLearners(db, familyId), languagesByLearner(db, familyId)]);
   return learners.map((learner) => ({ learner, languages: languages.get(learner.id) ?? [] }));
 }

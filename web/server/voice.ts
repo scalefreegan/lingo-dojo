@@ -447,7 +447,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // A saved conversation must be this learner's and still open (else a 404
     // or 409 whose code sends the Go tab to start a new one), checked before
     // anything runs. Its part of the history starts at conversationStart.
-    const conversation = conversationId ? await openConversation(ctx.user.id, ctx.language, conversationId) : null;
+    const conversation = conversationId ? await openConversation(ctx.family.id, ctx.language, conversationId) : null;
     // A random scene plays the scenario its conversation drew at the start
     // (a 409 without one); any other pack plays as sent.
     const pack = playedPack(body.pack, conversation);

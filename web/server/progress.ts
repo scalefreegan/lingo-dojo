@@ -40,7 +40,7 @@ export async function handleProgress(req: IncomingMessage, res: ServerResponse, 
   if (learnerMode(req, ctx) === "kids") throw new HttpError(403, "the Progress page is for grown-ups");
   const today = dayIndex(new Date(), tz.value);
 
-  const everyone = await household(rawDb(), ctx.user.id);
+  const everyone = await household(rawDb(), ctx.family.id);
   const rows = await Promise.all(
     everyone.map(async ({ learner, languages }) => ({ learner, ...summarize(await Promise.all(languages.map((p) => activityOf(p, tz.value))), today, tz.value) })),
   );

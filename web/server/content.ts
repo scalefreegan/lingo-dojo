@@ -178,7 +178,7 @@ export async function handleProfile(req: IncomingMessage, res: ServerResponse, c
   // learner's half rolls back too, and the page re-reads who's practising.
   const stale = () => new HttpError(409, "choose who's practicing first", STALE_LEARNER);
   const rows = await rawDb().transaction(async (tx) => {
-    const learner = await updateLearner(tx, ctx.user.id, ctx.learner.id, learnerSet);
+    const learner = await updateLearner(tx, ctx.family.id, ctx.learner.id, learnerSet);
     if (!learner) throw stale();
     const language = await updateLanguageProfile(tx, learner.id, ctx.language.id, languageSet).catch((e) => languageWriteError(e, learner.name));
     if (!language) throw stale();

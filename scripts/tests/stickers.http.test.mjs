@@ -322,7 +322,7 @@ test("the PIN: set only with the password, never in a reply or a log; wrong, mis
   const ok = await pip.call("POST", "/api/stickers/pin", { password: PASSWORD, pin: "4821" });
   assert.equal(ok.status, 200);
   assert.doesNotMatch(ok.text, /4821/);
-  const [row] = await q("select pin_hash from grownup_pins where user_id = $1", [pip.userId]);
+  const [row] = await q("select pin_hash from grownup_pins where family_id = $1", [pip.userId]);
   assert.match(row.pin_hash, /^scrypt\$/);
   assert.doesNotMatch(row.pin_hash, /4821/);
   // No PIN sent: asked for, not counted. Then the right one works.
@@ -339,15 +339,15 @@ test("the PIN: set only with the password, never in a reply or a log; wrong, mis
   assert.equal((await pip.call("GET", "/api/stickers/grownup", undefined, pin("4821"))).status, 429);
   assert.ok((await pip.call("GET", "/api/stickers/pin")).body.lockedFor > 0);
   // Malformed is a wrong try too; the lock is in the database, not the process.
-  const [{ fails, locked_until }] = await q("select fails, locked_until from grownup_pins where user_id = $1", [pip.userId]);
+  const [{ fails, locked_until }] = await q("select fails, locked_until from grownup_pins where family_id = $1", [pip.userId]);
   assert.equal(fails, 0);
   assert.ok(new Date(locked_until) > new Date());
-  await q("update grownup_pins set locked_until = now() - interval '1 second' where user_id = $1", [pip.userId]);
+  await q("update grownup_pins set locked_until = now() - interval '1 second' where family_id = $1", [pip.userId]);
   assert.equal((await pip.call("GET", "/api/stickers/grownup", undefined, pin("12345"))).body.code, "pin_wrong");
   const ledger = await pip.call("GET", "/api/stickers/grownup", undefined, pin("4821"));
   assert.equal(ledger.status, 200);
   assert.equal(ledger.body.moves[0].note, "Helped tidy up");
-  assert.equal((await q("select fails from grownup_pins where user_id = $1", [pip.userId]))[0].fails, 0, "the right PIN starts the count over");
+  assert.equal((await q("select fails from grownup_pins where family_id = $1", [pip.userId]))[0].fails, 0, "the right PIN starts the count over");
   // Changing it asks for the password again, and the old PIN stops working.
   assert.equal((await pip.call("POST", "/api/stickers/pin", { password: PASSWORD, pin: "7777" })).status, 200);
   assert.equal((await pip.call("GET", "/api/stickers/grownup", undefined, pin("4821"))).body.code, "pin_wrong");
