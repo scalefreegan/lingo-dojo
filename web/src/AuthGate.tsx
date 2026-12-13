@@ -40,12 +40,23 @@ export default function AuthGate() {
   // asked once; a dead one is let go.
   const [invite, setInvite] = useState<{ token: string; family: string } | null>(null);
   useEffect(() => {
-    const token = heldInvite();
-    if (!token) return;
-    peekInvite(token).then(
-      (p) => setInvite({ token, family: p.family }),
-      () => dropInvite(),
-    );
+    const look = () => {
+      const token = heldInvite();
+      if (!token) return;
+      peekInvite(token).then(
+        (p) => setInvite({ token, family: p.family }),
+        () => dropInvite(),
+      );
+    };
+    look();
+    // A link pasted into a tab that has the app open changes only the hash
+    // (no reload): take it then too.
+    const onHash = () => {
+      takeInviteFromAddress();
+      look();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const [error, setError] = useState<string | null>(null);
   // "Who's practicing?" opened from the app (to add or archive), with a way back.

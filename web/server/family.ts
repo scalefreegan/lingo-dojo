@@ -141,6 +141,13 @@ export async function joinNewAccount(userId: string, raw: unknown): Promise<"joi
   const token = inviteToken(raw);
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (!token) return "gone";
-  const r = await acceptInvite(rawDb(), { tokenHash: hashInviteToken(token), userId });
-  return "joined" in r || "already" in r ? "joined" : "gone";
+  // The account exists already: a failed join must not fail the sign-up
+  // (a retry would find the name taken). It keeps its own family.
+  try {
+    const r = await acceptInvite(rawDb(), { tokenHash: hashInviteToken(token), userId });
+    return "joined" in r || "already" in r ? "joined" : "gone";
+  } catch (e) {
+    console.warn("[lingo-dojo] invite: joining a new account failed:", String((e as Error)?.message || e));
+    return "gone";
+  }
 }

@@ -8,9 +8,9 @@
 // Erasable TypeScript only: the tests import it as is.
 
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, count, eq, gt, isNull, ne } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import type { Db } from "./owned.ts";
-import { authSessions, families, familyInvites, familyMembers, learners, users } from "./schema.ts";
+import { agentMessages, authSessions, families, familyInvites, familyMembers, languageProfiles, learners, users } from "./schema.ts";
 
 /** A new invite token (32 random bytes, base64url: the link's) and its
  *  SHA-256, all the database keeps. */
@@ -137,6 +137,9 @@ export type JoinResult =
  */
 export async function acceptInvite(db: Db, input: { tokenHash: string; userId: string }, now = new Date()): Promise<JoinResult> {
   return db.transaction(async (tx) => {
+    // One join per user at a time (two tabs, a double press): the user's
+    // row first, so the second reads the membership the first left.
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).for("no key update");
     const [invite] = await tx
       .select({ id: familyInvites.id, familyId: familyInvites.familyId })
       .from(familyInvites)
@@ -145,6 +148,10 @@ export async function acceptInvite(db: Db, input: { tokenHash: string; userId: s
     if (!invite) return { refused: "gone" } as const;
     const [mine] = await tx.select({ familyId: familyMembers.familyId }).from(familyMembers).where(eq(familyMembers.userId, input.userId)).for("update");
     if (mine?.familyId === invite.familyId) return { already: invite.familyId };
+    // The old family's open invites, locked before any family row: deleting
+    // that family later touches them, and a join of one of them holds it
+    // while it waits for the family locks (taking them after would deadlock).
+    if (mine) await tx.select({ id: familyInvites.id }).from(familyInvites).where(and(eq(familyInvites.familyId, mine.familyId), isOpen(now))).for("update");
     // Both families' rows, in id order (no deadlock with a join the other way).
     for (const id of [invite.familyId, mine?.familyId].filter((x): x is string => !!x).sort()) {
       await tx.select({ id: families.id }).from(families).where(eq(families.id, id)).for("update");
@@ -165,6 +172,8 @@ export async function acceptInvite(db: Db, input: { tokenHash: string; userId: s
     await tx.delete(authSessions).where(eq(authSessions.userId, input.userId));
     if (mine) {
       await tx.delete(familyMembers).where(eq(familyMembers.userId, input.userId));
+      // Its invites, locked above, are cancelled before the family goes.
+      await tx.update(familyInvites).set({ cancelledAt: now }).where(and(eq(familyInvites.familyId, mine.familyId), isOpen(now)));
       await tx.delete(families).where(eq(families.id, mine.familyId));
     }
     await tx.insert(familyMembers).values({ userId: input.userId, familyId: invite.familyId, role: "grownup" });
@@ -186,6 +195,7 @@ export async function removeMember(db: Db, familyId: string, userId: string): Pr
       .for("update");
     if (!m || m.role !== "grownup") return false;
     await tx.delete(authSessions).where(eq(authSessions.userId, userId));
+    await dropFamilyAgentHistory(tx as unknown as Db, userId, familyId);
     await tx.delete(familyMembers).where(eq(familyMembers.userId, userId));
     const [u] = await tx.select({ username: users.username }).from(users).where(eq(users.id, userId));
     // Their own family's id is free: a joiner's old family was deleted.
@@ -193,4 +203,18 @@ export async function removeMember(db: Db, familyId: string, userId: string): Pr
     await tx.insert(familyMembers).values({ userId, familyId: userId, role: "owner" });
     return true;
   });
+}
+
+/**
+ * A grown-up leaving a family keeps no content-agent messages from runs that
+ * read its learners' banks (agent_messages.bank_language_profile_id): those
+ * hold the learners' phrases and transcripts. Messages with no bank stay.
+ */
+async function dropFamilyAgentHistory(tx: Db, userId: string, familyId: string): Promise<void> {
+  const profiles = tx
+    .select({ id: languageProfiles.id })
+    .from(languageProfiles)
+    .innerJoin(learners, eq(learners.id, languageProfiles.learnerId))
+    .where(eq(learners.familyId, familyId));
+  await tx.delete(agentMessages).where(and(eq(agentMessages.userId, userId), inArray(agentMessages.bankLanguageProfileId, profiles)));
 }

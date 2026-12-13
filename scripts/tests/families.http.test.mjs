@@ -15,7 +15,8 @@ import { serveApi } from "./connect-stack.mjs";
 import { copyFixture } from "./helpers.mjs";
 import { ADULT, KID, PASSWORD, addUser, client } from "./http-session.mjs";
 import { freshDb } from "./testdb.mjs";
-import { familyInvites, familyMembers, families, users } from "../db/schema.ts";
+import { agentMessages, familyInvites, familyMembers, families, languageProfiles, users } from "../db/schema.ts";
+import { appendAgentMessage } from "../db/accounts.ts";
 import { MAX_OPEN_INVITES } from "../db/families.ts";
 
 const root = copyFixture();
@@ -182,4 +183,31 @@ test("the owner cancels invites and takes a grown-up out, who gets an empty fami
   const me = (await kim.call("GET", "/api/auth/me")).body;
   assert.deepEqual([me.family.role, me.learners.length], ["owner", 0]);
   assert.equal(await familyIdOf("kim"), kimId, "their own family again");
+});
+
+test("two joins of one account at once: one joins, the other is refused, never a 500", async () => {
+  await fresh();
+  const robin = await owner();
+  const sky = await owner("sky", []);
+  const [a, b] = [await invite(robin), await invite(sky)];
+  await addUser(db, "pat");
+  const pat = client(base);
+  await pat.login("pat");
+  const [r1, r2] = await Promise.all([pat.call("POST", "/api/family/join", { token: a }), pat.call("POST", "/api/family/join", { token: b })]);
+  assert.ok([r1, r2].some((r) => r.status === 200), `${r1.status} ${r2.status}`);
+  assert.ok([r1, r2].every((r) => r.status !== 500), `${r1.status} ${r2.status}`);
+  assert.equal((await db.select().from(familyMembers).where(eq(familyMembers.userId, (await db.select().from(users).where(eq(users.username, "pat")))[0].id))).length, 1);
+});
+
+test("a grown-up taken out loses the agent messages that read the family's learners; others stay", async () => {
+  await fresh();
+  const robin = await owner();
+  const token = await invite(robin);
+  const kim = (await (await post("/api/auth/signup", { username: "kim", password: PASSWORD, invite: token })).json()).user;
+  const [{ id: profile }] = await db.select({ id: languageProfiles.id }).from(languageProfiles);
+  await appendAgentMessage(db, kim.id, { role: "assistant", text: "about the family's learner" }, profile);
+  await appendAgentMessage(db, kim.id, { role: "assistant", text: "no bank" });
+  assert.equal((await robin.call("DELETE", `/api/family/members/${kim.id}`)).status, 200);
+  const left = await db.select({ text: agentMessages.text }).from(agentMessages).where(eq(agentMessages.userId, kim.id));
+  assert.deepEqual(left.map((m) => m.text), ["no bank"]);
 });
