@@ -1,0 +1,216 @@
+// Open sign-up and Google sign-in (ld-f85.2) over HTTP on PGlite. Google's
+// keys are a key pair made here (configureGoogle): no token ever reaches
+// Google and nothing leaves the machine. Every name is made up.
+//   node --test scripts/tests/signup.http.test.mjs
+
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { eq } from "drizzle-orm";
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
+import { serveApi } from "./connect-stack.mjs";
+import { copyFixture } from "./helpers.mjs";
+import { PASSWORD, addUser, client } from "./http-session.mjs";
+import { freshDb } from "./testdb.mjs";
+import { NO_PASSWORD, usernameFromEmail, verifyPassword } from "../auth.mjs";
+import { disableUser } from "../db/accounts.ts";
+import { familyMembers, userIdentities, users } from "../db/schema.ts";
+
+const root = copyFixture();
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lingo-dojo-data-"));
+process.env.LINGO_CONTENT_DIR = root;
+process.env.LINGO_DATA_DIR = dataDir;
+process.env.LINGO_ENV_FILE = path.join(dataDir, "no-such.env");
+
+const { apiPlugins } = await import("../../web/server/api.ts");
+const { setDb } = await import("../../web/server/db.ts");
+const { resetLoginThrottle } = await import("../../web/server/auth.ts");
+const { configureGoogle } = await import("../../web/server/google.ts");
+
+const CLIENT_ID = "1234567890-testclient.apps.googleusercontent.com";
+const { publicKey, privateKey } = await generateKeyPair("RS256");
+const jwk = { ...(await exportJWK(publicKey)), kid: "test-key", alg: "RS256", use: "sig" };
+const KEYS = createLocalJWKSet({ keys: [jwk] });
+
+let base, close;
+const dbs = [];
+async function freshRoutes() {
+  const t = await freshDb();
+  dbs.push(t);
+  setDb(t.db);
+  resetLoginThrottle();
+  configureGoogle({ clientId: CLIENT_ID, keys: KEYS });
+  return t;
+}
+before(async () => ({ base, close } = await serveApi(apiPlugins, { db: (await freshRoutes()).db })));
+after(async () => {
+  configureGoogle(undefined);
+  await close();
+  for (const t of dbs) await t.close();
+});
+
+/** An ID token as Google would sign it, with `over` replacing claims. */
+async function idToken(over = {}, key = privateKey) {
+  const claims = { sub: "g-111", email: "Ada.Lovelace+x@example.com", email_verified: true, aud: CLIENT_ID, iss: "https://accounts.google.com", ...over };
+  const { aud, iss, ...rest } = claims;
+  return new SignJWT(rest).setProtectedHeader({ alg: "RS256", kid: "test-key" }).setAudience(aud).setIssuer(iss).setIssuedAt().setExpirationTime(over.exp ?? "5m").sign(key);
+}
+
+const cookieOf = (res, name) => {
+  for (const c of res.headers.getSetCookie()) {
+    const m = new RegExp(`^${name}=([^;]*)`).exec(c);
+    if (m) return m[1];
+  }
+  return null;
+};
+
+/** The page's flow: a nonce (and its cookie), then the token. `nonce`
+ *  replaces the one signed into the token. Returns the reply and a client
+ *  signed in with the session it set. */
+async function googleSignIn(claims = {}, { nonce, sendCookie = true } = {}) {
+  const n = await fetch(`${base}/api/auth/google/nonce`);
+  assert.equal(n.status, 200);
+  const given = (await n.json()).nonce;
+  const cookie = cookieOf(n, "ld_gnonce");
+  assert.equal(cookie, given, "the cookie holds the nonce the page is given");
+  const credential = await idToken({ nonce: nonce ?? given, ...claims });
+  const res = await fetch(`${base}/api/auth/google`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(sendCookie ? { Cookie: `ld_gnonce=${cookie}` } : {}) },
+    body: JSON.stringify({ credential }),
+  });
+  const body = await res.json();
+  const session = cookieOf(res, "ld_session");
+  return { status: res.status, body, c: client(base, { cookie: session ? `ld_session=${session}` : "" }) };
+}
+
+const post = (url, body) => fetch(`${base}${url}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+/* --------------------------------- sign-up -------------------------------- */
+
+test("sign-up: anyone may make an account, which owns a new family and is signed in; a taken name and a weak password are refused", async () => {
+  const { db } = await freshRoutes();
+  // Not before the first run: the first account is the admin, made on the Mac.
+  assert.equal((await post("/api/auth/signup", { username: "early", password: PASSWORD })).status, 409);
+  await addUser(db, "robin");
+
+  const res = await post("/api/auth/signup", { username: "Lee", password: PASSWORD });
+  assert.equal(res.status, 200);
+  const me = await res.json();
+  assert.equal(me.user.username, "lee", "lowercased");
+  assert.equal(me.user.isAdmin, false);
+  assert.deepEqual(me.learners, [], "a new family has no learners yet");
+  const [lee] = await db.select().from(users).where(eq(users.username, "lee"));
+  const [member] = await db.select().from(familyMembers).where(eq(familyMembers.userId, lee.id));
+  assert.deepEqual([member.familyId, member.role], [lee.id, "owner"], "its own family, with its id");
+  const c = client(base, { cookie: `ld_session=${cookieOf(res, "ld_session")}` });
+  assert.equal((await c.call("GET", "/api/auth/me")).body.user.username, "lee", "signed in");
+
+  assert.equal((await post("/api/auth/signup", { username: "robin", password: PASSWORD })).status, 409, "taken");
+  assert.equal((await post("/api/auth/signup", { username: "kim", password: "short" })).status, 400);
+  assert.equal((await post("/api/auth/signup", { username: "no spaces", password: PASSWORD })).status, 400);
+});
+
+/* ------------------------------ Google sign-in ----------------------------- */
+
+test("Google off: no client id on /me and both routes are 404", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  configureGoogle({ clientId: null });
+  try {
+    const me = await (await fetch(`${base}/api/auth/me`)).json();
+    assert.equal(me.googleClientId, undefined);
+    assert.equal((await fetch(`${base}/api/auth/google/nonce`)).status, 404);
+    assert.equal((await post("/api/auth/google", { credential: "x" })).status, 404);
+  } finally {
+    configureGoogle({ clientId: CLIENT_ID, keys: KEYS });
+  }
+});
+
+test("Google: a new account signs up (named from the email, no password, its own family); the same account signs in again as the same user", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  await addUser(db, "ada.lovelacex", PASSWORD); // the name the email would give: the new one gets -2
+
+  const me = (await (await fetch(`${base}/api/auth/me`)).json());
+  assert.equal(me.googleClientId, CLIENT_ID, "the page is told the client id while signed out");
+
+  const first = await googleSignIn();
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.user.username, "ada.lovelacex-2");
+  assert.equal(first.body.user.isAdmin, false);
+  assert.equal((await first.c.call("GET", "/api/auth/me")).body.user.username, "ada.lovelacex-2", "signed in");
+  const [user] = await db.select().from(users).where(eq(users.username, "ada.lovelacex-2"));
+  assert.equal(user.passwordHash, NO_PASSWORD);
+  assert.equal(await verifyPassword("", user.passwordHash), false, "no password signs in to it");
+  const [identity] = await db.select().from(userIdentities).where(eq(userIdentities.userId, user.id));
+  assert.deepEqual([identity.provider, identity.subject, identity.email], ["google", "g-111", "Ada.Lovelace+x@example.com"]);
+  const [member] = await db.select().from(familyMembers).where(eq(familyMembers.userId, user.id));
+  assert.equal(member.familyId, user.id);
+
+  // Again, even with another email on the account: the same user, by `sub`.
+  const again = await googleSignIn({ email: "new.address@example.com" });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.user.id, user.id);
+  assert.equal((await db.select().from(users)).length, 3, "no second user");
+});
+
+test("Google refuses a token that isn't this browser's, this app's, Google's, current or verified, and a disabled account", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const refused = async (label, claims, opts) => {
+    resetLoginThrottle();
+    const r = await googleSignIn(claims, opts);
+    assert.equal(r.status, 401, `${label}: ${JSON.stringify(r.body)}`);
+    assert.equal(r.body.error, "Google didn't sign you in. Try again.", `${label}: one reply for every refusal`);
+  };
+  await refused("another browser's nonce", {}, { nonce: "someone-elses" });
+  await refused("no nonce cookie", {}, { sendCookie: false });
+  await refused("another app's token", { aud: "999-other.apps.googleusercontent.com" });
+  await refused("another issuer", { iss: "https://evil.example" });
+  await refused("unverified email", { email_verified: false });
+  await refused("expired", { exp: Math.floor(Date.now() / 1000) - 3600 });
+  const { privateKey: stranger } = await generateKeyPair("RS256");
+  {
+    resetLoginThrottle();
+    const n = await fetch(`${base}/api/auth/google/nonce`);
+    const nonce = (await n.json()).nonce;
+    const res = await fetch(`${base}/api/auth/google`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `ld_gnonce=${nonce}` },
+      body: JSON.stringify({ credential: await idToken({ nonce }, stranger) }),
+    });
+    assert.equal(res.status, 401, "signed with a key that isn't Google's");
+  }
+  assert.equal((await db.select().from(userIdentities)).length, 0, "no refusal made an account");
+
+  resetLoginThrottle();
+  const ok = await googleSignIn({ sub: "g-222", email: "lee@example.com" });
+  assert.equal(ok.status, 200);
+  await disableUser(db, ok.body.user.username);
+  await refused("disabled", { sub: "g-222", email: "lee@example.com" });
+});
+
+test("Google: a try clears the nonce cookie and sets the session", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const n = await fetch(`${base}/api/auth/google/nonce`);
+  const nonce = (await n.json()).nonce;
+  const credential = await idToken({ nonce, sub: "g-333" });
+  const send = () =>
+    fetch(`${base}/api/auth/google`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: `ld_gnonce=${nonce}` }, body: JSON.stringify({ credential }) });
+  const first = await send();
+  assert.equal(first.status, 200);
+  assert.match(first.headers.getSetCookie().join("\n"), /ld_gnonce=;.*Max-Age=0/, "the nonce cookie is cleared");
+  assert.equal(first.headers.getSetCookie().filter((c) => c.startsWith("ld_session=")).length, 1, "and the session cookie set");
+});
+
+test("usernameFromEmail keeps a valid username", () => {
+  assert.equal(usernameFromEmail("Ada.Lovelace+x@example.com"), "ada.lovelacex");
+  assert.equal(usernameFromEmail("José.Núñez@example.com"), "jose.nunez");
+  assert.equal(usernameFromEmail("__x__@example.com"), "x");
+  assert.equal(usernameFromEmail("王@example.com"), "grown-up");
+  assert.equal(usernameFromEmail("a".repeat(60) + "@x.com").length, 28);
+});

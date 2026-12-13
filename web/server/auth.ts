@@ -10,7 +10,7 @@ import { localeFor } from "../../scripts/voice.mjs";
 import { isAvatarId } from "../shared/avatars.ts";
 import {
   LanguageIdentityError, LanguageTakenError, archiveLanguageProfile, archiveLearner, createFirstAdmin, createLanguageProfile, createLearner, createSession,
-  deleteSession, familyOf, findSession, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
+  createUser, deleteSession, familyOf, findSession, findUserByUsername, getLanguageProfile, getLearner, hasUsers, languagesByLearner, listLanguageProfiles,
   listLearners, setSessionLearner, slideSession, updateLanguageProfile, updateLearner, type LanguageProfile, type LanguageProfilePatch,
   type Learner, type LearnerPatch, type NewLearnerWithLanguage,
 } from "../../scripts/db/accounts.ts";
@@ -21,6 +21,7 @@ import type {
   LearnersReply, LoginRequest, MeReply, Mode, PickLanguageRequest, PickLearnerRequest, Profile,
 } from "../shared/wire.ts";
 import { rawDb } from "./db.ts";
+import { googleClientId } from "./google.ts";
 import { readFirstRunSeed } from "./seed.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
@@ -234,12 +235,13 @@ const isLocal = (req: IncomingMessage) => isDirectLocalRequest(req.headers, req.
 /** This start of the server (MeReply.boot). */
 const BOOT_ID = randomUUID();
 
-async function meReply(ctx: PublicCtx, req?: IncomingMessage): Promise<MeReply> {
+export async function meReply(ctx: PublicCtx, req?: IncomingMessage): Promise<MeReply> {
   if (!ctx.user) {
     const firstRun = !(await hasUsers(rawDb()));
+    const google = googleClientId();
     // firstRunHere lets the page show "do this on the Mac" instead of a form
     // the server would refuse (handleFirstRun).
-    return { firstRun, ...(firstRun ? { firstRunHere: !!req && isLocal(req) } : {}), user: null, learner: null, language: null, learners: [] };
+    return { firstRun, ...(firstRun ? { firstRunHere: !!req && isLocal(req) } : {}), ...(google && !firstRun ? { googleClientId: google } : {}), user: null, learner: null, language: null, learners: [] };
   }
   const learners = await listLearners(rawDb(), ctx.family!.id);
   const languages = await languagesByLearner(rawDb(), ctx.family!.id);
@@ -267,6 +269,22 @@ export function resetLoginThrottle(): void {
   throttle.clear();
 }
 
+/** Count an attempt for `key` before any await, or refuse with a 429 while
+ *  it must wait (the sign-up and Google routes; login keeps its own). */
+export function throttleAttempt(res: ServerResponse, key: string): void {
+  const wait = throttle.attempt(key);
+  if (wait > 0) {
+    const s = Math.ceil(wait / 1000);
+    res.setHeader("Retry-After", String(s));
+    throw new HttpError(429, `too many tries; try again in ${s} s`);
+  }
+}
+
+/** The attempt for `key` worked: it doesn't count as a failure. */
+export function throttleSucceed(key: string): void {
+  throttle.succeed(key);
+}
+
 // A wrong username costs the same scrypt as a wrong password, so the reply
 // time doesn't tell an attacker which usernames exist.
 let dummyHash: Promise<string> | null = null;
@@ -277,7 +295,7 @@ function credentials(body: unknown): { username: string; password: string } {
 }
 
 /** A new session for the user: the row, then the cookie. */
-async function startSession(req: IncomingMessage, res: ServerResponse, user: AuthUser): Promise<PublicCtx> {
+export async function startSession(req: IncomingMessage, res: ServerResponse, user: AuthUser): Promise<PublicCtx> {
   const token = newSessionToken();
   const id = tokenHash(token);
   const session = await createSession(rawDb(), user.id, id, new Date(Date.now() + SESSION_MS));
@@ -346,6 +364,36 @@ export async function handleFirstRun(req: IncomingMessage, res: ServerResponse):
   if (await hasUsers(rawDb())) throw new HttpError(409, "an account already exists; log in instead");
   const user = await createFirstAdmin(rawDb(), { username, passwordHash: await hashPassword(password) }, readFirstRunSeed());
   if (!user) throw new HttpError(409, "an account already exists; log in instead");
+  const ctx = await startSession(req, res, { id: user.id, username: user.username, isAdmin: user.isAdmin });
+  sendJson(res, 200, await meReply(ctx));
+}
+
+/**
+ * Open sign-up (ld-f85.2): anyone who can reach the app may make an account
+ * (the tailnet is the gate), which owns a new family of its own and is
+ * signed in. Not while there is no account at all: the first one is the
+ * first run's, an admin made on the Mac with the seed. Failures (a taken
+ * name included) count on the login throttle by client, so it can't be
+ * used to list usernames quickly.
+ */
+export async function handleSignup(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (subPath(req)) return sendJson(res, 404, { error: "no such route" });
+  if (req.method !== "POST") return methodNotAllowed(res, "POST");
+  const { username, password } = credentials(await readJsonBody<unknown>(req, MAX_CREDENTIALS_BODY));
+  const problem = usernameProblem(username) ?? passwordProblem(password);
+  if (problem) throw new HttpError(400, problem);
+  const key = `signup:${clientAddress(req.headers, req.socket.remoteAddress)}`;
+  throttleAttempt(res, key);
+  if (!(await hasUsers(rawDb()))) throw new HttpError(409, "no one has an account yet: create the first one on the Mac that runs Lingo Dojo");
+  let user;
+  try {
+    user = await createUser(rawDb(), { username, passwordHash: await hashPassword(password) });
+  } catch (e) {
+    const code = (e as { code?: string; cause?: { code?: string } })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
+    if (code === "23505") throw new HttpError(409, "that username is taken; choose another");
+    throw e;
+  }
+  throttleSucceed(key);
   const ctx = await startSession(req, res, { id: user.id, username: user.username, isAdmin: user.isAdmin });
   sendJson(res, 200, await meReply(ctx));
 }

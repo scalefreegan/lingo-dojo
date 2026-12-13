@@ -2,8 +2,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin, ViteDevServer } from "vite";
 import type { ErrorCode, ErrorReply } from "../shared/wire.ts";
 import {
-  handleAuth, handleFirstRun, handleLearners, handleLogin, handleMe, pageLearner, sessionFor, type Ctx, type LearnerCtx, type PublicCtx,
+  handleAuth, handleFirstRun, handleLearners, handleLogin, handleMe, handleSignup, pageLearner, sessionFor, type Ctx, type LearnerCtx, type PublicCtx,
 } from "./auth.ts";
+import { handleGoogle } from "./google.ts";
 import { handleChat, handleSettings } from "./chat.ts";
 import { handleConversations } from "./conversations.ts";
 import { handleContentFiles } from "./editor.ts";
@@ -184,12 +185,15 @@ export function apiPlugins(
 
 /** Every /api mount, in order (the first matching prefix wins). */
 function mountRoutes(middlewares: ViteDevServer["middlewares"]): void {
-  // Logins (auth.ts). The three public routes are mounted on their own
+  // Logins (auth.ts, google.ts). The public routes are mounted on their own
   // paths, ahead of /api/auth, so nothing else under it is public by
   // accident.
   middlewares.use("/api/auth/login", wrap(handleLogin, { auth: "public" }));
   middlewares.use("/api/auth/me", wrap(handleMe, { auth: "public" }));
   middlewares.use("/api/auth/first-run", wrap(handleFirstRun, { auth: "public" }));
+  // Open sign-up and Google sign-in (ld-f85.2), public like login.
+  middlewares.use("/api/auth/signup", wrap(handleSignup, { auth: "public" }));
+  middlewares.use("/api/auth/google", wrap(handleGoogle, { auth: "public" }));
   middlewares.use("/api/auth", wrap(handleAuth));
   middlewares.use("/api/learners", wrap(handleLearners));
   // No cache: every library route re-reads content/ from disk, so an

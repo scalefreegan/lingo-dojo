@@ -156,7 +156,7 @@ export default function AuthGate() {
     );
   }
   if (me.firstRun) return <AccountScreen kind="first-run" onDone={setMe} />;
-  if (!me.user) return <AccountScreen kind="login" onDone={setMe} />;
+  if (!me.user) return <AccountScreen kind="login" googleClientId={me.googleClientId} onDone={setMe} />;
   // Switch learner from the app (ld-8eq): the picker is drawn over the app,
   // which stays mounted (inert, hidden from screen readers), so a scene
   // that is going, its turn in flight and Practice's place survive a look

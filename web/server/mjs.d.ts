@@ -176,6 +176,8 @@ declare module "*/scripts/voice.mjs" {
   export function speakersFor(mode: Mode, opts?: { drill?: boolean }): VoiceSpeaker[];
   export function localeFor(language: unknown, variant?: unknown): string | null;
   export function envFile(): string;
+  /** KEY=VALUE lines of an env file. */
+  export function parseEnv(text: string): Record<string, string>;
   export function voiceKeys(): { elevenlabs: string; azureKey: string; azureRegion: string; bfl: string; openai: string };
   export function configuredProviders(keys: { elevenlabs: string; azureKey: string; azureRegion: string }): Record<TtsProvider, boolean>;
   export function voiceSystemPrompt(markdown: string, mode: Mode, opts?: { drill?: boolean; readings?: boolean }): string;
@@ -306,6 +308,10 @@ declare module "*/scripts/auth.mjs" {
   export const USERNAME_RE: RegExp;
   export function normalizeUsername(name: unknown): string;
   export function usernameProblem(name: unknown): string | null;
+  /** A valid username made from an email's local part (Google sign-up). */
+  export function usernameFromEmail(email: unknown): string;
+  /** The password hash of an account with no password: nothing verifies it. */
+  export const NO_PASSWORD: string;
   export function newSessionToken(): string;
   /** SHA-256 hex: what auth_sessions.id stores. */
   export function tokenHash(token: string): string;

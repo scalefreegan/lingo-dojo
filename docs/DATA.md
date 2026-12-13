@@ -976,7 +976,36 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   key to the membership ends it if the grown-up leaves) and the handler's
   `ctx.family` (`{ id, role }`); every learner, prize and PIN read goes
   through `ctx.family.id`, never `ctx.user.id`. Joining a family is
-  ld-f85.3 (invites); Google sign-in ld-f85.2.
+  ld-f85.3 (invites). The roles have equal powers for now (decided
+  2026-12-13); owner-only family management comes with invites.
+- **Open sign-up (ld-f85.2):** the login screen's "Create an account"
+  (`POST /api/auth/signup {username, password}`, public) makes a user who
+  owns a new family, and signs them in. The tailnet is the gate: whoever
+  can reach the app may make an account. Not before the first run (409:
+  the first account is the admin, made on the Mac). Failures count on the
+  login throttle by client address; a taken name is 409.
+- **Google sign-in (ld-f85.2, migration 0032):** `user_identities`
+  (provider `google`, subject = the ID token's `sub`, user_id, the email for
+  show, created_at; PK (provider, subject)). On when
+  `LINGO_GOOGLE_CLIENT_ID` is set (shell or `.env.local`; a web client id,
+  not a secret): `/api/auth/me` signed out carries `googleClientId`, and the
+  login screen draws Google's own button (Google Identity Services, popup,
+  no One Tap or automatic sign-in; `GoogleButton.tsx`). `GET
+  /api/auth/google/nonce` sets an httpOnly `ld_gnonce` cookie (10 minutes)
+  and returns the nonce the button signs into the token; `POST
+  /api/auth/google {credential}` (`web/server/google.ts`) verifies the ID
+  token with jose against Google's published keys (RS256, issuer
+  accounts.google.com, audience the client id, expiry, `email_verified`,
+  the nonce equal to the cookie's, which every try clears). A known `sub`
+  signs in as its user; an unknown one signs up: a user named from the
+  email (`usernameFromEmail`, `-2`, `-3` when taken) with no password
+  (`NO_PASSWORD`, which nothing verifies; `npm run user -- passwd` gives
+  one), owning a new family. Never matched on email. Any refusal is one
+  401 sentence; a disabled user is refused the same. Off: both routes 404.
+  Google Cloud project `lingo-dojo-517614`, client `lingo-dojo-web`: its
+  JavaScript origins are `http://localhost`, `http://localhost:38400` and
+  the tailnet's `https://interzone-air.tail0bb60a.ts.net:38400`; the
+  consent screen asks only for openid, email and profile.
 - **Learners:** after login, a "Who's practicing?" picker lists the family's
   learners (with Add). The choice is stored on the auth session (`learner_id`).
   The top bar shows the learner and switches between them. Switching to a kids

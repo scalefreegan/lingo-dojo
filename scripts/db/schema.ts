@@ -131,6 +131,31 @@ export const familyMembers = pgTable(
   ],
 );
 
+/**
+ * A way to sign in other than the password (ld-f85.2): today Google's, by
+ * its account id (`subject`, the ID token's `sub`: Google's own stable id,
+ * never the email, which can change hands). One user may have several; one
+ * provider account belongs to one user. The email is kept for the grown-up
+ * to recognise which Google account it is, never matched on.
+ */
+export const userIdentities = pgTable(
+  "user_identities",
+  {
+    provider: text("provider").$type<"google">().notNull(),
+    subject: text("subject").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: text("email").notNull().default(""),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.provider, t.subject] }),
+    check("user_identities_provider", sql`${t.provider} in ('google')`),
+    index("user_identities_user_idx").on(t.userId),
+  ],
+);
+
 export const learners = pgTable(
   "learners",
   {
