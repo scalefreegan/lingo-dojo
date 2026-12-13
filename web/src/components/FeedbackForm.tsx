@@ -5,6 +5,8 @@ import { sessionGoingOn } from "../liveSession";
 import type { LanguageInfo, Mode } from "../types";
 import { Button, inputClass } from "./ui";
 
+const DRAFT_KEY = "ld-feedback-draft";
+
 /* Send feedback (ld-4zj): a note to whoever runs this copy of Lingo Dojo,
  * with what the app was doing attached unless the sender unticks it. The
  * snapshot is built when the form opens and shown in full before it goes. */
@@ -21,7 +23,24 @@ export default function FeedbackForm({
   newAccount?: boolean;
   onDone: () => void;
 }) {
-  const [text, setText] = useState("");
+  // The draft survives the menu closing (Escape, a click beside it): kept
+  // for this tab until it is sent.
+  const [text, setTextState] = useState(() => {
+    try {
+      return sessionStorage.getItem(DRAFT_KEY) ?? "";
+    } catch {
+      return "";
+    }
+  });
+  const setText = (t: string) => {
+    setTextState(t);
+    try {
+      if (t) sessionStorage.setItem(DRAFT_KEY, t);
+      else sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      /* storage blocked: the draft lives as long as the form */
+    }
+  };
   const [attach, setAttach] = useState(true);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -56,7 +75,10 @@ export default function FeedbackForm({
         setBusy(true);
         setError(null);
         sendFeedback({ text, page, ...(attach ? { context: state as unknown as Record<string, unknown> } : {}) }).then(
-          () => setSent(true),
+          () => {
+            setText("");
+            setSent(true);
+          },
           (err: unknown) => {
             setError(err instanceof ApiError ? err.message : String(err));
             setBusy(false);

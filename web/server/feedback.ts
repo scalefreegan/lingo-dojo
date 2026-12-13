@@ -15,6 +15,20 @@ import type { Ctx } from "./auth.ts";
 import { rawDb } from "./db.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
+/** Text Postgres stores: no NUL, no lone surrogate (both refused). */
+function storable(s: string): string {
+  // A lone half of a surrogate pair becomes U+FFFD (String#toWellFormed,
+  // spelled out: the server's TypeScript lib predates it).
+  return s.replaceAll("\0", "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "\uFFFD");
+}
+/** The same for every string in a JSON value, keys included. */
+function storableJson(v: unknown): unknown {
+  if (typeof v === "string") return storable(v);
+  if (Array.isArray(v)) return v.map(storableJson);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [storable(k), storableJson(x)]));
+  return v;
+}
+
 /** The largest snapshot kept, as JSON. */
 const CONTEXT_MAX = 12 << 10;
 
@@ -39,7 +53,7 @@ export async function handleFeedback(req: IncomingMessage, res: ServerResponse, 
   // page doesn't offer it then either).
   if (ctx.learner?.mode === "kids") throw new HttpError(403, "Switch to a grown-up's learner to send feedback.");
   const body = (await readJsonBody<unknown>(req, 32 << 10)) as Partial<FeedbackRequest> | null;
-  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  const text = typeof body?.text === "string" ? storable(body.text).trim() : "";
   if (!text) throw new HttpError(400, "Write something first.");
   if (text.length > FEEDBACK_MAX) throw new HttpError(400, `At most ${FEEDBACK_MAX} characters, please.`);
   const page = typeof body?.page === "string" ? body.page.slice(0, 40).replace(/[^a-z0-9-]/gi, "") : "";
@@ -49,13 +63,17 @@ export async function handleFeedback(req: IncomingMessage, res: ServerResponse, 
   const sent = body?.context;
   const context =
     sent && typeof sent === "object" && !Array.isArray(sent) && JSON.stringify(sent).length <= CONTEXT_MAX
-      ? { ...(sent as Record<string, unknown>), server: { commit: serverCommit(), node: process.version, at: new Date().toISOString() } }
+      ? { ...(storableJson(sent) as Record<string, unknown>), server: { commit: serverCommit(), node: process.version, at: new Date().toISOString() } }
       : null;
+  const note = { userId: ctx.user.id, username: ctx.user.username, text, page, context };
   try {
-    await addFeedback(rawDb(), { userId: ctx.user.id, username: ctx.user.username, text, page, context });
+    await addFeedback(rawDb(), note);
   } catch (e) {
     if (e instanceof FeedbackLimitError) throw new HttpError(429, e.message);
-    throw e;
+    // A snapshot Postgres still won't take: the note goes without it.
+    if (!context) throw e;
+    console.warn("[lingo-dojo] feedback: state not storable, kept the note without it:", String((e as Error)?.message || e));
+    await addFeedback(rawDb(), { ...note, context: null });
   }
   sendJson(res, 201, { sent: true });
 }

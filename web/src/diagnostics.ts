@@ -8,7 +8,12 @@ const KEEP = 10;
 const errors: { at: string; message: string }[] = [];
 const calls: { at: string; method: string; path: string; status: number | "network" }[] = [];
 
-const clip = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n)}…` : s);
+// By code point, never half an emoji (Postgres refuses a lone surrogate);
+// NULs dropped (it refuses those too).
+const clip = (s: string, n = 300) => {
+  const chars = Array.from(s.replaceAll("\0", ""));
+  return chars.length > n ? `${chars.slice(0, n).join("")}…` : chars.join("");
+};
 const push = <T>(list: T[], item: T) => {
   list.push(item);
   if (list.length > KEEP) list.shift();

@@ -57,7 +57,10 @@ export default function AccountMenu({
   packLevel,
   pages,
   tools,
+  tab,
 }: {
+  /** The page the app is on (Go, Practice, Library too): a feedback note's. */
+  tab: string;
   mode: Mode;
   user: AuthUser;
   learner: LearnerInfo;
@@ -224,7 +227,7 @@ export default function AccountMenu({
               </div>
             </section>
 
-            {mode !== "kids" && <FeedbackSection mode={mode} language={language} newAccount={!!user.newAccount} page={pages.find((p) => p.active)?.testId?.replace(/^menu-/, "") ?? ""} />}
+            {mode !== "kids" && <FeedbackSection mode={mode} language={language} newAccount={!!user.newAccount} page={tab} />}
 
             {/* Not while a kids learner is on: inviting and taking grown-ups
                 out are a grown-up's (ld-f85.3). */}

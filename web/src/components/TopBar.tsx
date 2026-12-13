@@ -173,7 +173,7 @@ export default function TopBar({
         {!sceneLive && <TabButton label="Scene" active={sceneSetupOpen} onClick={onSceneSetup} testId="bar-scene" />}
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} />
-        <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
+        <AccountMenu tab={tab} mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
           onSwitchLanguage={onSwitchLanguage} onLanguagesChanged={onLanguagesChanged} onManageLearners={onManageLearners} onLogout={onLogout} onChange={onChange}
           onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} pages={pages} tools={tools} />
       </div>

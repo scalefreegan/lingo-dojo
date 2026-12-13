@@ -80,3 +80,13 @@ test("a new account is marked new in /me (Home asks how it's going)", async () =
   const kim = await who("kim");
   assert.equal((await kim.call("GET", "/api/auth/me")).body.user.newAccount, true);
 });
+
+test("a lone half of an emoji or a NUL in the note or its state is cleaned, never a 500", async () => {
+  const kai = await who("kai");
+  const r = await kai.call("POST", "/api/feedback", { text: "bad\u0000 char \ud83d", page: "go", context: { errors: [{ message: "half \ud83d", "k\u0000": "nul\u0000" }] } });
+  assert.equal(r.status, 201, r.text);
+  const ada = await who("ada2", { admin: true });
+  const [n] = (await ada.call("GET", "/api/feedback/admin")).body.notes.filter((x) => x.username === "kai");
+  assert.equal(n.text, "bad char �");
+  assert.equal(n.context.errors[0].message, "half �");
+});
