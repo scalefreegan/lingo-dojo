@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, STALE_LEARNER_EVENT, UNAUTHORIZED_EVENT, endConversation, getMe, getPageLearner, logout, pickLanguage, pickLearner, setBootId, setPageLearner, settleBeforeSwitch } from "./api";
 import { dropLiveSessions, endLeftSession } from "./liveSession";
 import { hydratePrefs } from "./prefs";
@@ -79,7 +79,14 @@ export default function AuthGate() {
    *  draft, tab and filters a learner had before language profiles become
    *  its oldest language's: the profile migration 0002 made from the
    *  learner's own columns, whose draft they were (draft.ts). */
+  // Whose session the page last showed: when it ends or changes however it
+  // happens (Sign out, a 401, another tab), the next grown-up starts clean
+  // (ld-4zj: no unsent feedback note or errors of the last one's).
+  const lastUser = useRef<string | null | undefined>(undefined);
   const setMe = useCallback((m: MeReply) => {
+    const id = m.user?.id ?? null;
+    if (lastUser.current !== undefined && lastUser.current !== id) forgetDiagnostics();
+    lastUser.current = id;
     const page = m.user && m.learner && m.language ? { learnerId: m.learner.id, languageId: m.language.id } : null;
     if (m.learner?.languages[0]) adoptLearnerKeys(m.learner.id, m.learner.languages[0].id);
     // Before the app draws: what it starts from is read from these.
