@@ -985,7 +985,11 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   the first account is the admin, made on the Mac). Every try counts, made
   or not: at most `SIGNUPS_PER_DAY` (5) a day from one client address,
   then 429, so a script can't make families (each with its own daily caps
-  for paid calls) without end. A taken name is 409.
+  for paid calls) without end. A taken name is 409. A new Google account counts on
+  the same cap (a known one signing in never does). An account made by
+  sign-up or Google is `users.self_signup` (migration 0033): its votes for
+  a shared reading stay suggestions and never count toward the two that
+  switch one on (only accounts an admin made, and an admin's confirm, do).
 - **Google sign-in (ld-f85.2, migration 0032):** `user_identities`
   (provider `google`, subject = the ID token's `sub`, user_id, the email for
   show, created_at; PK (provider, subject)). On when
@@ -1010,7 +1014,9 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   openid, email and profile, and is published (no test-user list).
   Both routes refuse (409) before the first run, like sign-up. The page
   asks for one nonce per page load (StrictMode's second mount shares it)
-  and again after a try or after 9 minutes; a button that couldn't load
+  and again after a try or after 9 minutes (a page left open redraws its
+  button then); the cookie keeps the browser's last 3 (two tabs), a token's
+  nonce must be one of them, and a try takes out only its own; a button that couldn't load
   (Google or the server out of reach) shows why and isn't retried by
   itself. An account Google made has no password: `/api/auth/me` marks it
   `passwordless`, the account menu offers **Set a password** (`POST

@@ -16,6 +16,7 @@ import { KID, PASSWORD, addUser, client } from "./http-session.mjs";
 import { freshDb } from "./testdb.mjs";
 import { NO_PASSWORD, usernameFromEmail, verifyPassword } from "../auth.mjs";
 import { createLearner, disableUser } from "../db/accounts.ts";
+import { propose } from "../db/sharedReadings.ts";
 import { familyMembers, userIdentities, users } from "../db/schema.ts";
 
 const root = copyFixture();
@@ -257,4 +258,52 @@ test("an account Google made has no password until it sets one; the PIN says so"
   assert.equal(login.status, 200, "the password now signs in too");
   assert.equal((await post("/api/auth/login", { username: "robin", password: PASSWORD })).status, 200);
   assert.equal((await db.select().from(users).where(eq(users.username, "robin")))[0].passwordHash === NO_PASSWORD, false);
+});
+
+/* --------------------------- second review's fixes -------------------------- */
+
+test("Google sign-ups count on the same day's cap as password sign-ups; a known Google account still signs in", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const { SIGNUPS_PER_DAY } = await import("../../web/server/auth.ts");
+  assert.equal((await googleSignIn({ sub: "g-first", email: "first@example.com" })).status, 200);
+  for (let i = 1; i < SIGNUPS_PER_DAY; i++) assert.equal((await post("/api/auth/signup", { username: `pw${i}`, password: PASSWORD })).status, 200);
+  assert.equal((await googleSignIn({ sub: "g-new", email: "new@example.com" })).status, 429, "a new Google account over the cap");
+  assert.equal((await googleSignIn({ sub: "g-first", email: "first@example.com" })).status, 200, "signing in again makes nothing");
+});
+
+test("the browser keeps a few nonces: an older tab's button still works, and a try uses up only its own", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const a = await fetch(`${base}/api/auth/google/nonce`);
+  const nA = (await a.json()).nonce;
+  const b = await fetch(`${base}/api/auth/google/nonce`, { headers: { Cookie: `ld_gnonce=${cookieOf(a, "ld_gnonce")}` } });
+  const nB = (await b.json()).nonce;
+  const jar = cookieOf(b, "ld_gnonce");
+  assert.deepEqual(jar.split("."), [nA, nB]);
+  const tryWith = (nonce, cookie) =>
+    idToken({ nonce, sub: "g-tabs", email: "tabs@example.com" }).then((credential) =>
+      fetch(`${base}/api/auth/google`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: `ld_gnonce=${cookie}` }, body: JSON.stringify({ credential }) }),
+    );
+  const first = await tryWith(nA, jar);
+  assert.equal(first.status, 200, "the first tab's nonce");
+  const left = cookieOf(first, "ld_gnonce");
+  assert.equal(left, nB, "only the used one is taken out");
+  assert.equal((await tryWith(nA, left)).status, 401, "used up");
+  assert.equal((await tryWith(nB, left)).status, 200, "the second tab's still works");
+});
+
+test("a self-made account's vote never switches a shared reading on; an admin-made one's does", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const made = async (username) => (await post("/api/auth/signup", { username, password: PASSWORD })).json();
+  const x1 = (await made("x1")).user.id;
+  const x2 = (await made("x2")).user.id;
+  const yixiu = { word: "一宿", key: "一宿", reading: "yī xiǔ", scope: "all" };
+  assert.equal(await propose(db, yixiu, "user", x1), "suggested");
+  assert.equal(await propose(db, yixiu, "user", x2), "suggested", "two self-made accounts are not enough");
+  const robin = (await db.select().from(users).where(eq(users.username, "robin")))[0].id;
+  assert.equal(await propose(db, yixiu, "user", robin), "suggested", "one admin-made vote alone");
+  const sky = await addUser(db, "sky");
+  assert.equal(await propose(db, yixiu, "user", sky.user.id), "active", "two admin-made accounts");
 });

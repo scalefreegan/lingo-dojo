@@ -232,6 +232,13 @@
       "when": 1797175012935,
       "tag": "0032_user_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797176659210,
+      "tag": "0033_self_signup",
+      "breakpoints": true
     }
   ]
 }

@@ -90,6 +90,11 @@ export const users = pgTable(
     /** `scrypt$N$r$p$salt$hash` (DATA.md §Auth). */
     passwordHash: text("password_hash").notNull(),
     isAdmin: boolean("is_admin").notNull().default(false),
+    /** Made by the account's own sign-up (the login screen or Google,
+     *  ld-f85.2), not by an admin (`npm run user`, the first run). Its votes
+     *  never switch a shared reading on (sharedReadings.ts): anyone on the
+     *  tailnet can make two such accounts in a minute. */
+    selfSignup: boolean("self_signup").notNull().default(false),
     createdAt: createdAt(),
     disabledAt: tz("disabled_at"),
   },

@@ -264,9 +264,20 @@ export async function meReply(ctx: PublicCtx, req?: IncomingMessage): Promise<Me
 /** One process, one Mac: in memory is enough (DATA.md). */
 const throttle = createLoginThrottle();
 
-/** Sign-ups by client address, a day's window; a success counts too. */
+/** Sign-ups by client address, a day's window; a success counts too.
+ *  Password and Google sign-ups share it (signupAttempt). */
 export const SIGNUPS_PER_DAY = 5;
 const signups = createLoginThrottle({ max: SIGNUPS_PER_DAY, windowMs: 24 * 3600 * 1000, waitMs: 24 * 3600 * 1000 });
+
+/** Count a new account from this request's address, or refuse with a 429
+ *  once the day's SIGNUPS_PER_DAY are made. Before any await. */
+export function signupAttempt(req: IncomingMessage, res: ServerResponse): void {
+  const wait = signups.attempt(clientAddress(req.headers, req.socket.remoteAddress));
+  if (wait > 0) {
+    res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
+    throw new HttpError(429, "too many new accounts from here today; try again tomorrow");
+  }
+}
 
 /** For tests: forget every failure (and every sign-up). */
 export function resetLoginThrottle(): void {
@@ -395,16 +406,11 @@ export async function handleSignup(req: IncomingMessage, res: ServerResponse): P
   // Every try counts, made or not (signups, never cleared): at most
   // SIGNUPS_PER_DAY accounts a day from one address, so a script can't make
   // families (each with its own daily caps for paid calls) without end.
-  const address = clientAddress(req.headers, req.socket.remoteAddress);
-  const wait = signups.attempt(address);
-  if (wait > 0) {
-    res.setHeader("Retry-After", String(Math.ceil(wait / 1000)));
-    throw new HttpError(429, "too many new accounts from here today; try again tomorrow");
-  }
+  signupAttempt(req, res);
   if (!(await hasUsers(rawDb()))) throw new HttpError(409, "no one has an account yet: create the first one on the Mac that runs Lingo Dojo");
   let user;
   try {
-    user = await createUser(rawDb(), { username, passwordHash: await hashPassword(password) });
+    user = await createUser(rawDb(), { username, passwordHash: await hashPassword(password), selfSignup: true });
   } catch (e) {
     const code = (e as { code?: string; cause?: { code?: string } })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
     if (code === "23505") throw new HttpError(409, "that username is taken; choose another");

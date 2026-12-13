@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "self_signup" boolean DEFAULT false NOT NULL;

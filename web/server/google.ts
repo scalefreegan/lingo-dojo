@@ -6,7 +6,7 @@ import { NO_PASSWORD, clientAddress, isSecureRequest, parseCookies, serializeCoo
 import { createIdentityUser, findIdentityUser, hasUsers } from "../../scripts/db/accounts.ts";
 import { envFile, parseEnv } from "../../scripts/voice.mjs";
 import type { GoogleNonceReply, GoogleSignInRequest } from "../shared/wire.ts";
-import { authUserOf, meReply, startSession, throttleAttempt, throttleSucceed } from "./auth.ts";
+import { authUserOf, meReply, signupAttempt, startSession, throttleAttempt, throttleSucceed } from "./auth.ts";
 import { rawDb } from "./db.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
@@ -42,6 +42,11 @@ const GOOGLE_KEYS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 const CLIENT_ID_RE = /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/;
 
 export const NONCE_COOKIE = "ld_gnonce";
+/** Nonces a browser holds at once (two login tabs, a button redrawn), kept
+ *  in the one cookie joined by "." (base64url has none); a token's must be
+ *  one of them, and a try takes its own out. */
+const NONCES_KEPT = 3;
+const noncesOf = (req: IncomingMessage): string[] => (parseCookies(req.headers.cookie)[NONCE_COOKIE] ?? "").split(".").filter(Boolean);
 /** Long enough to open the popup and choose an account. */
 const NONCE_MS = 10 * 60 * 1000;
 
@@ -84,12 +89,12 @@ export interface GoogleAccount {
 /** Verify an ID token from the page for `nonce`, or null for any reason a
  *  sign-in is refused (forged, expired, another site's, unverified email,
  *  another browser's). Never says which: the reply is the same. */
-export async function verifyGoogleToken(token: string, clientId: string, nonce: string): Promise<GoogleAccount | null> {
+export async function verifyGoogleToken(token: string, clientId: string, nonces: string[]): Promise<GoogleAccount | null> {
   try {
     const { payload } = await jwtVerify(token, keys(), { issuer: GOOGLE_ISSUERS, audience: clientId, algorithms: ["RS256"], clockTolerance: 30 });
     if (typeof payload.sub !== "string" || !payload.sub) return null;
     if (payload.email_verified !== true || typeof payload.email !== "string") return null;
-    if (typeof payload.nonce !== "string" || !nonce || payload.nonce !== nonce) return null;
+    if (typeof payload.nonce !== "string" || !payload.nonce || !nonces.includes(payload.nonce)) return null;
     return { subject: payload.sub, email: payload.email };
   } catch {
     return null;
@@ -97,6 +102,17 @@ export async function verifyGoogleToken(token: string, clientId: string, nonce: 
 }
 
 const REFUSED = "Google didn't sign you in. Try again.";
+
+/** The nonce a token claims, read without trusting it: only to take that
+ *  nonce out of the cookie once tried. "" when unreadable. */
+function tokenNonce(token: string): string {
+  try {
+    const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as { nonce?: unknown };
+    return typeof claims.nonce === "string" ? claims.nonce : "";
+  } catch {
+    return "";
+  }
+}
 
 /** An ID token is a few kilobytes; the body is that and its key. */
 const MAX_BODY = 16 << 10;
@@ -113,7 +129,8 @@ export async function handleGoogle(req: IncomingMessage, res: ServerResponse): P
   if (seg === "nonce") {
     if (req.method !== "GET") return methodNotAllowed(res, "GET");
     const nonce = randomBytes(24).toString("base64url");
-    res.setHeader("Set-Cookie", serializeCookie(NONCE_COOKIE, nonce, { maxAge: NONCE_MS / 1000, httpOnly: true, sameSite: "Strict", secure }));
+    const kept = [...noncesOf(req), nonce].slice(-NONCES_KEPT).join(".");
+    res.setHeader("Set-Cookie", serializeCookie(NONCE_COOKIE, kept, { maxAge: NONCE_MS / 1000, httpOnly: true, sameSite: "Strict", secure }));
     res.setHeader("Cache-Control", "no-store");
     return sendJson(res, 200, { nonce } satisfies GoogleNonceReply);
   }
@@ -124,15 +141,21 @@ export async function handleGoogle(req: IncomingMessage, res: ServerResponse): P
   if (!credential) throw new HttpError(400, "credential is required");
   const key = `google:${clientAddress(req.headers, req.socket.remoteAddress)}`;
   throttleAttempt(res, key);
-  const nonce = parseCookies(req.headers.cookie)[NONCE_COOKIE] ?? "";
-  // The nonce is used up whatever happens: one token, one try.
-  res.setHeader("Set-Cookie", serializeCookie(NONCE_COOKIE, "", { maxAge: 0, httpOnly: true, sameSite: "Strict", secure }));
-  const account = await verifyGoogleToken(credential, clientId, nonce);
+  const nonces = noncesOf(req);
+  const account = await verifyGoogleToken(credential, clientId, nonces);
+  // The token's nonce is used up whatever happens: one token, one try. The
+  // browser's others (another tab's) stay.
+  const tried = tokenNonce(credential);
+  const used = nonces.filter((n) => n !== tried);
+  res.setHeader("Set-Cookie", serializeCookie(NONCE_COOKIE, used.join("."), { maxAge: used.length ? NONCE_MS / 1000 : 0, httpOnly: true, sameSite: "Strict", secure }));
   if (!account) throw new HttpError(401, REFUSED);
   const db = rawDb();
-  const user =
-    (await findIdentityUser(db, "google", account.subject)) ??
-    (await createIdentityUser(db, { provider: "google", subject: account.subject, email: account.email, base: usernameFromEmail(account.email), noPassword: NO_PASSWORD }));
+  let user = await findIdentityUser(db, "google", account.subject);
+  if (!user) {
+    // A new account: the same day's cap per address as password sign-up.
+    signupAttempt(req, res);
+    user = await createIdentityUser(db, { provider: "google", subject: account.subject, email: account.email, base: usernameFromEmail(account.email), noPassword: NO_PASSWORD });
+  }
   if (user.disabledAt) throw new HttpError(401, REFUSED);
   throttleSucceed(key);
   const ctx = await startSession(req, res, authUserOf(user));

@@ -149,12 +149,14 @@ export async function propose(db: Db, entry: SharedEntry, source: SharedSource, 
     const flags = { byUser: row.byUser || source === "user", byRecap: row.byRecap || source === "recap" };
     if (flags.byUser !== row.byUser || flags.byRecap !== row.byRecap) await tx.update(sharedReadings).set(flags).where(eq(sharedReadings.id, row.id));
     if (row.status === "active") return "active";
-    // Voters who are not disabled, and whether any of them chose it by hand.
+    // Voters who are not disabled and were made by an admin (a self-made
+    // account's vote is a suggestion only: anyone on the tailnet can make
+    // two; ld-f85.2), and whether any of them chose it by hand.
     const [{ voters, byHand }] = await tx
       .select({ voters: sql<number>`count(distinct ${sharedReadingVotes.userId})::int`, byHand: sql<boolean>`coalesce(bool_or(${sharedReadingVotes.source} = 'user'), false)` })
       .from(sharedReadingVotes)
       .innerJoin(users, eq(users.id, sharedReadingVotes.userId))
-      .where(and(eq(sharedReadingVotes.sharedReadingId, row.id), isNull(users.disabledAt)));
+      .where(and(eq(sharedReadingVotes.sharedReadingId, row.id), isNull(users.disabledAt), eq(users.selfSignup, false)));
     if (voters >= VOTES_TO_ACTIVATE && byHand) {
       const [other] = await tx.select({ id: sharedReadings.id }).from(sharedReadings).where(and(eq(sharedReadings.key, entry.key), eq(sharedReadings.scope, entry.scope), eq(sharedReadings.status, "active")));
       if (!other) {

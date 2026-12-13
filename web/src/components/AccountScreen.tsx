@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, createFirstAccount, login, signUp } from "../api";
 import type { MeReply } from "../types";
 import GoogleButton from "./GoogleButton";
@@ -22,6 +22,13 @@ export default function AccountScreen({ kind, googleClientId, onDone }: { kind: 
   const [error, setError] = useState<string | null>(null);
   // A failed Google try used its nonce: a new key draws a fresh button.
   const [googleTry, setGoogleTry] = useState(0);
+  // The server's nonce lasts 10 minutes: a page left open redraws the
+  // button (and asks for a fresh one) every 9, so the first press works.
+  useEffect(() => {
+    if (!googleClientId) return;
+    const t = setInterval(() => setGoogleTry((n) => n + 1), 9 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [googleClientId]);
   const googleError = useCallback((why: string, tried: boolean) => {
     setError(why);
     if (tried) setGoogleTry((n) => n + 1);

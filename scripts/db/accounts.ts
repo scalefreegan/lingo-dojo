@@ -78,9 +78,12 @@ export async function hasUsers(db: Db): Promise<boolean> {
 
 /** The CLI's `add`. A taken username is the unique violation (23505). The
  *  new grown-up owns a new family of their own (ld-f85), in one transaction. */
-export async function createUser(db: Db, values: { username: string; passwordHash: string; isAdmin?: boolean }): Promise<User> {
+export async function createUser(db: Db, values: { username: string; passwordHash: string; isAdmin?: boolean; selfSignup?: boolean }): Promise<User> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(users).values({ username: values.username, passwordHash: values.passwordHash, isAdmin: !!values.isAdmin }).returning();
+    const [row] = await tx
+      .insert(users)
+      .values({ username: values.username, passwordHash: values.passwordHash, isAdmin: !!values.isAdmin, selfSignup: !!values.selfSignup })
+      .returning();
     await createOwnFamily(tx, row);
     return row;
   });
@@ -131,7 +134,7 @@ export async function createIdentityUser(
       );
       let username = values.base;
       for (let n = 2; taken.has(username); n++) username = `${values.base}-${n}`;
-      const [user] = await tx.insert(users).values({ username, passwordHash: values.noPassword }).returning();
+      const [user] = await tx.insert(users).values({ username, passwordHash: values.noPassword, selfSignup: true }).returning();
       await createOwnFamily(tx, user);
       await tx.insert(userIdentities).values({ provider: values.provider, subject: values.subject, userId: user.id, email: values.email });
       return user;
