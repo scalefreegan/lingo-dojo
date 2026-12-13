@@ -19,7 +19,7 @@
 import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { forFamily, forLearner, forUser, type Db } from "./owned.ts";
 import { importPacks, type PackFiles } from "./packs.ts";
-import { agentMessages, authSessions, families, familyMembers, languageProfiles, learners, userSettings, users } from "./schema.ts";
+import { agentMessages, authSessions, families, familyMembers, languageProfiles, learners, userIdentities, userSettings, users } from "./schema.ts";
 
 export type User = typeof users.$inferSelect;
 export type Learner = typeof learners.$inferSelect;
@@ -78,9 +78,12 @@ export async function hasUsers(db: Db): Promise<boolean> {
 
 /** The CLI's `add`. A taken username is the unique violation (23505). The
  *  new grown-up owns a new family of their own (ld-f85), in one transaction. */
-export async function createUser(db: Db, values: { username: string; passwordHash: string; isAdmin?: boolean }): Promise<User> {
+export async function createUser(db: Db, values: { username: string; passwordHash: string; isAdmin?: boolean; selfSignup?: boolean }): Promise<User> {
   return db.transaction(async (tx) => {
-    const [row] = await tx.insert(users).values({ username: values.username, passwordHash: values.passwordHash, isAdmin: !!values.isAdmin }).returning();
+    const [row] = await tx
+      .insert(users)
+      .values({ username: values.username, passwordHash: values.passwordHash, isAdmin: !!values.isAdmin, selfSignup: !!values.selfSignup })
+      .returning();
     await createOwnFamily(tx, row);
     return row;
   });
@@ -93,6 +96,55 @@ export async function createUser(db: Db, values: { username: string; passwordHas
 async function createOwnFamily(tx: Db, user: User): Promise<void> {
   await tx.insert(families).values({ id: user.id, name: user.username });
   await tx.insert(familyMembers).values({ userId: user.id, familyId: user.id, role: "owner" });
+}
+
+/* ------------------------------- identities ------------------------------ */
+// Signing in with Google (ld-f85.2, docs/DATA.md §Auth "Google sign-in").
+
+/** Owner-less: the user a provider account signs in as, if it has one. */
+export async function findIdentityUser(db: Db, provider: "google", subject: string): Promise<User | undefined> {
+  const [row] = await db
+    .select({ user: users })
+    .from(userIdentities)
+    .innerJoin(users, eq(users.id, userIdentities.userId))
+    .where(and(eq(userIdentities.provider, provider), eq(userIdentities.subject, subject)))
+    .limit(1);
+  return row?.user;
+}
+
+/**
+ * Sign-up by a provider account: a new user named `base` (or `base-2`,
+ * `base-3`, … when taken), with no password (`noPassword`, a hash nothing
+ * verifies), owning a new family of their own, and the identity, in one
+ * transaction. Two sign-ups of one Google account at once make one user:
+ * the identity's primary key refuses the second, which then signs in as
+ * the first.
+ */
+export async function createIdentityUser(
+  db: Db,
+  values: { provider: "google"; subject: string; email: string; base: string; noPassword: string },
+): Promise<User> {
+  // A username taken between the read and the insert (another sign-up of
+  // the same name) is a unique violation: read again and retry.
+  for (let attempt = 0; ; attempt++) {
+  try {
+    return await db.transaction(async (tx) => {
+      const taken = new Set(
+        (await tx.select({ u: users.username }).from(users).where(sql`${users.username} = ${values.base} or ${users.username} like ${`${values.base}-%`}`)).map((r) => r.u),
+      );
+      let username = values.base;
+      for (let n = 2; taken.has(username); n++) username = `${values.base}-${n}`;
+      const [user] = await tx.insert(users).values({ username, passwordHash: values.noPassword, selfSignup: true }).returning();
+      await createOwnFamily(tx, user);
+      await tx.insert(userIdentities).values({ provider: values.provider, subject: values.subject, userId: user.id, email: values.email });
+      return user;
+    });
+  } catch (e) {
+    const again = await findIdentityUser(db, values.provider, values.subject);
+    if (again) return again;
+    if (attempt >= 2) throw e;
+  }
+  }
 }
 
 /** A grown-up's family and their place in it; undefined for a user with
@@ -295,14 +347,22 @@ export async function listLearners(db: Db, familyId: string, opts: { archived?: 
 }
 
 /**
- * Every learner name on the install, archived ones too (the shared picture
+ * Every learner name in a trusted family, archived ones too (the shared picture
  * pool, ld-ec9): a learner's drawing or word joins the pool every account
  * sees only when no word of it names any learner anywhere, so this reads
  * across users on purpose. Names only, never who they belong to; they go
  * nowhere but the name check (pictures.mjs nameWords).
  */
 export async function allLearnerNames(db: Db): Promise<string[]> {
-  const rows = await db.selectDistinct({ name: learners.name }).from(learners);
+  // Only families an admin's account started (familyTrusted): those are the
+  // only ones whose drawings are shared, and a self-made family's names
+  // (anyone on the tailnet can add a learner called "the of and") must not
+  // be able to block everyone's drawings and pool words (ld-f85.2).
+  const rows = await db
+    .selectDistinct({ name: learners.name })
+    .from(learners)
+    .innerJoin(users, eq(users.id, learners.familyId))
+    .where(eq(users.selfSignup, false));
   return rows.map((r) => r.name);
 }
 
@@ -662,4 +722,16 @@ export async function appendAgentMessage(db: Db, userId: string, m: AgentMessage
 
 export async function clearAgentMessages(db: Db, userId: string): Promise<void> {
   await forUser(db, userId).removeAllOwned(agentMessages);
+}
+
+/**
+ * Whether the family was started by an account an admin made (`npm run
+ * user`, the first run), not by sign-up or Google (users.self_signup,
+ * ld-f85.2). A family's id is its founder's user id (createOwnFamily).
+ * Only such a family's drawings are shared install-wide (picturePool.ts);
+ * no founder row is not trusted.
+ */
+export async function familyTrusted(db: Db, familyId: string): Promise<boolean> {
+  const [row] = await db.select({ self: users.selfSignup }).from(users).where(eq(users.id, familyId));
+  return !!row && !row.self;
 }

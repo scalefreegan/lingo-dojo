@@ -711,8 +711,8 @@ docs/DATA.md §Mandarin readings):
   one stroke-data file of the public hanzi-writer-data package per
   character, and its licence text, with nothing about any user in it,
   like the JS bundle Vite serves.)
-  `auth` is `"public"` (only `/api/auth/login`, `/me`, `/first-run` and the
-  `/api` 404), `"user"` (the default: no session → 401) or `"admin"` (the
+  `auth` is `"public"` (only `/api/auth/login`, `/me`, `/first-run`,
+  `/signup`, `/google` (and its `/nonce`) and the `/api` 404), `"user"` (the default: no session → 401) or `"admin"` (the
   content agent and its settings, and adding a Voice Library voice to the
   owner's ElevenLabs account: non-admin → 403). A route that acts for the active learner also takes `learner: true`: the
   client's `X-Learner-Id` and `X-Language-Profile-Id` must be the session's
@@ -722,8 +722,10 @@ docs/DATA.md §Mandarin readings):
   mode from `learnerMode(req, ctx)`, never from the request alone. Only an
   `HttpError`'s message reaches the client; anything else is a generic 500.
   Accounts come from `npm run user -- add <name> [--admin] | passwd | list |
-  disable | enable`; the app's only sign-up is the first-run screen while
-  there are no users.
+  disable | enable`, the first-run screen while there are no users, and the
+  login screen's open sign-up: a username and password, or Google
+  (`web/server/google.ts`, `LINGO_GOOGLE_CLIENT_ID`; ld-f85.2, docs/DATA.md
+  §Auth). A new account owns a new family; never an admin.
 - The embedded agent spawns headless `claude -p` with your Claude Code login (no
   API key). It may Read the repo and Write/Edit **only under `content/`**. (the real content root, `LINGO_CONTENT_DIR` included: the prompt's paths and the grants both come from `contentRoot()`, `contentRel()` in `web/server/chat.ts`) After
   every agent turn the server commits any `content/` change (`agent: <summary>`)

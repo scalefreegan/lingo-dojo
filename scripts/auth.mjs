@@ -84,6 +84,21 @@ export function usernameProblem(name) {
   return null;
 }
 
+/** The username a Google sign-up starts from (ld-f85.2): the email's local
+ *  part, lowercased, anything USERNAME_RE refuses dropped, at most 28
+ *  characters (room for a "-99" when it is taken), "grown-up" when nothing
+ *  is left. Valid by construction. */
+export function usernameFromEmail(email) {
+  const local = String(email ?? "").split("@")[0].normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const kept = local.replace(/[^a-z0-9._-]/g, "").replace(/^[._-]+/, "").slice(0, 28).replace(/[._-]+$/, "");
+  return USERNAME_RE.test(kept) ? kept : "grown-up";
+}
+
+/** The password hash of an account that signs in only another way (Google):
+ *  verifyPassword never accepts it (not six `$` parts), so no password signs
+ *  in to it until one is set with `npm run user -- passwd`. */
+export const NO_PASSWORD = "!no-password";
+
 /* --------------------------------- tokens --------------------------------- */
 
 /** A new session token: 32 random bytes, base64url. Only the browser holds it. */

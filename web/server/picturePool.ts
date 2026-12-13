@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
-import { allLearnerNames } from "../../scripts/db/accounts.ts";
+import { familyTrusted, allLearnerNames } from "../../scripts/db/accounts.ts";
 import type { LanguageProfileRef } from "../../scripts/db/owned.ts";
 import {
   ownPoolIds, poolCallDone, poolCallStarted, poolCallsSince, setDrawingKidsSafe, shareDrawing, sharedFiles, storePoolWords, storedPool, takenNorms, uncheckedDrawings, unshareDrawing,
@@ -238,6 +238,8 @@ export function fillPoolWords(userId: string): boolean {
 export interface ShareFrom {
   profile: LanguageProfileRef;
   userId: string;
+  /** Only a family an admin's account started shares (familyTrusted). */
+  familyId: string;
   mode: string;
   locale: string;
 }
@@ -253,6 +255,9 @@ export interface ShareFrom {
 export async function shareDrawings(t: ShareFrom, phrases: CandidatePhrase[], rows: Map<string, PictureRow>, slot: SlotWait): Promise<number> {
   let shared = 0;
   try {
+    // A family started by sign-up or Google keeps its drawings to itself:
+    // anyone on the tailnet can make one (ld-f85.2).
+    if (!(await familyTrusted(rawDb(), t.familyId))) return 0;
     const names = await allLearnerNames(rawDb());
     const list = shareable(phrases, rows, { shared: await sharedFiles(rawDb()), themes: currentThemes(imageProvider().key), names });
     const key = poolKey(t.locale);

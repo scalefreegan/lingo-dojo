@@ -131,7 +131,12 @@ export async function propose(db: Db, entry: SharedEntry, source: SharedSource, 
     // One voter at a time per user: the daily count below is exact under
     // concurrent votes (no key update: it doesn't block rows referencing
     // the user).
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+    const [voter] = await tx.select({ self: users.selfSignup }).from(users).where(eq(users.id, userId)).for("no key update");
+    // An account made by sign-up or Google (ld-f85.2) may vote for a reading
+    // already on the list, never add one: anyone on the tailnet can make
+    // accounts, and new rows count toward MAX_SHARED for everyone. Its own
+    // choice still stands for its learner (reading_corrections).
+    if (voter?.self && !row) return "suggested";
     const [mine] = row ? await tx.select({ source: sharedReadingVotes.source }).from(sharedReadingVotes).where(and(eq(sharedReadingVotes.sharedReadingId, row.id), eq(sharedReadingVotes.userId, userId))) : [];
     const voted = !!mine;
     // A person's own choice after their recap's answer makes that vote theirs
@@ -149,12 +154,14 @@ export async function propose(db: Db, entry: SharedEntry, source: SharedSource, 
     const flags = { byUser: row.byUser || source === "user", byRecap: row.byRecap || source === "recap" };
     if (flags.byUser !== row.byUser || flags.byRecap !== row.byRecap) await tx.update(sharedReadings).set(flags).where(eq(sharedReadings.id, row.id));
     if (row.status === "active") return "active";
-    // Voters who are not disabled, and whether any of them chose it by hand.
+    // Voters who are not disabled and were made by an admin (a self-made
+    // account's vote is a suggestion only: anyone on the tailnet can make
+    // two; ld-f85.2), and whether any of them chose it by hand.
     const [{ voters, byHand }] = await tx
       .select({ voters: sql<number>`count(distinct ${sharedReadingVotes.userId})::int`, byHand: sql<boolean>`coalesce(bool_or(${sharedReadingVotes.source} = 'user'), false)` })
       .from(sharedReadingVotes)
       .innerJoin(users, eq(users.id, sharedReadingVotes.userId))
-      .where(and(eq(sharedReadingVotes.sharedReadingId, row.id), isNull(users.disabledAt)));
+      .where(and(eq(sharedReadingVotes.sharedReadingId, row.id), isNull(users.disabledAt), eq(users.selfSignup, false)));
     if (voters >= VOTES_TO_ACTIVATE && byHand) {
       const [other] = await tx.select({ id: sharedReadings.id }).from(sharedReadings).where(and(eq(sharedReadings.key, entry.key), eq(sharedReadings.scope, entry.scope), eq(sharedReadings.status, "active")));
       if (!other) {

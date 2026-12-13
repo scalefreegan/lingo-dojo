@@ -420,6 +420,9 @@ export interface AuthUser {
   id: string;
   username: string;
   isAdmin: boolean;
+  /** Only on an account with no password (made by Google sign-in): the
+   *  menu offers to set one, which choosing the grown-up PIN needs. */
+  passwordless?: true;
 }
 
 /** A learner: who is practising, under a login. The profile keys are
@@ -466,6 +469,9 @@ export interface MeReply {
    *  local one). Absent or false: the page says to do it on the Mac. */
   firstRunHere?: boolean;
   user: AuthUser | null;
+  /** Signed out and past the first run, with Google sign-in on: the web
+   *  client id the page draws Google's button with (ld-f85.2). */
+  googleClientId?: string;
   learner: LearnerInfo | null;
   /** The session's active language, one of `learner.languages`; null
    *  exactly when `learner` is. */
@@ -546,6 +552,16 @@ export interface LanguageReply {
 
 /** PUT /api/auth/language — make one of the active learner's languages the
  *  session's active one. Answers with MeReply. */
+/** GET /api/auth/google/nonce: the nonce to give Google's button. */
+export interface GoogleNonceReply {
+  nonce: string;
+}
+
+/** POST /api/auth/google: the ID token Google's button handed the page. */
+export interface GoogleSignInRequest {
+  credential: string;
+}
+
 export interface PickLanguageRequest {
   languageId: string;
 }

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { createLoginThrottle, hashPassword, verifyPassword } from "../../scripts/auth.mjs";
+import { NO_PASSWORD, createLoginThrottle, hashPassword, verifyPassword } from "../../scripts/auth.mjs";
 import { findUserByUsername } from "../../scripts/db/accounts.ts";
 import { checkPin, pinState, storePin } from "../../scripts/db/pins.ts";
 import { PIN_RE } from "../../scripts/stickers.mjs";
@@ -104,6 +104,8 @@ export async function setPin(req: IncomingMessage, res: ServerResponse, ctx: Ctx
     throw new HttpError(429, `Too many wrong passwords. Wait ${s} seconds.`, PIN_LOCKED);
   }
   const user = await findUserByUsername(rawDb(), ctx.user.username);
+  // An account Google made has no password to prove the grown-up with yet.
+  if (user?.passwordHash === NO_PASSWORD) throw new HttpError(403, "This account has no password yet: set one in the account menu (Set a password), then choose the PIN.", PIN_PASSWORD);
   if (!user || user.id !== ctx.user.id || !(await verifyPassword(password, user.passwordHash))) {
     throw new HttpError(403, "That isn't the account's password.", PIN_PASSWORD);
   }

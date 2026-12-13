@@ -976,7 +976,65 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   key to the membership ends it if the grown-up leaves) and the handler's
   `ctx.family` (`{ id, role }`); every learner, prize and PIN read goes
   through `ctx.family.id`, never `ctx.user.id`. Joining a family is
-  ld-f85.3 (invites); Google sign-in ld-f85.2.
+  ld-f85.3 (invites). The roles have equal powers for now (decided
+  2026-12-13); owner-only family management comes with invites.
+- **Open sign-up (ld-f85.2):** the login screen's "Create an account"
+  (`POST /api/auth/signup {username, password}`, public) makes a user who
+  owns a new family, and signs them in. The tailnet is the gate: whoever
+  can reach the app may make an account. Not before the first run (409:
+  the first account is the admin, made on the Mac). Every try counts, made
+  or not: at most `SIGNUPS_PER_DAY` (5) a day from one client address,
+  then 429, so a script can't make families (each with its own daily caps
+  for paid calls) without end. A taken name is 409. A new Google account counts on
+  the same cap (a known one signing in never does). An account made by
+  sign-up or Google is `users.self_signup` (migration 0033): its votes for
+  a shared reading stay suggestions and never count toward the two that
+  switch one on (only accounts an admin made, and an admin's confirm, do). The
+  same fence keeps install-wide pictures safe: a family whose founder
+  (the user whose id is the family's) is self-made never shares its
+  drawings to the pool (`familyTrusted`), and a self-made account's "not
+  right for kids" report is listed for the admin but holds nothing
+  (`kidsReportedConcepts`; a report whose author was deleted still holds).
+  A self-made account may vote for a shared reading already on the list
+  but never adds a row (rows count toward `MAX_SHARED` for everyone), and
+  the install-wide learner-name check (`allLearnerNames`) reads only
+  trusted families' learners, so a self-made family's names can't block
+  others' drawings or pool words. A wrong password for a Google-made account costs
+  the same scrypt as any other refusal.
+- **Google sign-in (ld-f85.2, migration 0032):** `user_identities`
+  (provider `google`, subject = the ID token's `sub`, user_id, the email for
+  show, created_at; PK (provider, subject)). On when
+  `LINGO_GOOGLE_CLIENT_ID` is set (shell or `.env.local`; a web client id,
+  not a secret): `/api/auth/me` signed out carries `googleClientId`, and the
+  login screen draws Google's own button (Google Identity Services, popup,
+  no One Tap or automatic sign-in; `GoogleButton.tsx`). `GET
+  /api/auth/google/nonce` sets an httpOnly `ld_gnonce` cookie (10 minutes)
+  and returns the nonce the button signs into the token; `POST
+  /api/auth/google {credential}` (`web/server/google.ts`) verifies the ID
+  token with jose against Google's published keys (RS256, issuer
+  accounts.google.com, audience the client id, expiry, `email_verified`,
+  the nonce equal to the cookie's, which every try clears). A known `sub`
+  signs in as its user; an unknown one signs up: a user named from the
+  email (`usernameFromEmail`, `-2`, `-3` when taken) with no password
+  (`NO_PASSWORD`, which nothing verifies; `npm run user -- passwd` gives
+  one), owning a new family. Never matched on email. Any refusal is one
+  401 sentence; a disabled user is refused the same. Off: both routes 404.
+  The Google Cloud web client's JavaScript origins are `http://localhost`,
+  `http://localhost:38400` and the tailnet's
+  `https://<mac>.<tailnet>.ts.net:38400`; the consent screen asks only for
+  openid, email and profile, and is published (no test-user list).
+  Both routes refuse (409) before the first run, like sign-up. The page
+  asks for one nonce per page load (StrictMode's second mount shares it)
+  and again after a try or after 9 minutes (a page left open redraws its
+  button then); the cookie keeps the browser's last 3 (two tabs), a token's
+  nonce must be one of them, and a try takes out only its own; a button that couldn't load
+  (Google or the server out of reach) shows why and isn't retried by
+  itself. An account Google made has no password: `/api/auth/me` marks it
+  `passwordless`, the account menu offers **Set a password** (`POST
+  /api/auth/password` with `{password, credential}`: a fresh Google
+  sign-in as this account, nonce-checked like one, since the session alone
+  could be a child's; only while it has none; the session starts again),
+  and choosing the grown-up PIN, which asks for the password, says so.
 - **Learners:** after login, a "Who's practicing?" picker lists the family's
   learners (with Add). The choice is stored on the auth session (`learner_id`).
   The top bar shows the learner and switches between them. Switching to a kids

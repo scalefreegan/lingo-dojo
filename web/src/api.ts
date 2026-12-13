@@ -17,7 +17,7 @@
 import type {
   ContentFileKind, ContentFileReply, ContentFileSave, ContentFileSaved, Problem,
   AssembleResult, ChatCommit, ChatDone, ChatError, ChatHeartbeat, ChatHistoryReply, ChatReply, ChatRequest, ChatStart,
-  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, MeReply, Mode,
+  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, GoogleNonceReply, GoogleSignInRequest, MeReply, Mode,
   DeletedPacksReply, PackDeleteReply, PackInput, PackRestoreReply, PackRevisionsReply, PickLanguageRequest, PickLearnerRequest,
   PackMoveRequest, PackRenameRequest, PackWriteReply, PacksReply, ProfileReply, ProfileRequest, RecapReply, SettingsReply, SettingsRequest,
   VoiceCastReply, VoiceCastRequest, PhraseInput, PhraseLookupReply, PhraseReply, PhraseShow, PhraseSort, PhrasesReply, MasteryBand,
@@ -277,6 +277,26 @@ export async function login(username: string, password: string): Promise<MeReply
 /** POST /api/auth/first-run — the first account (an admin), only while there are none. */
 export function createFirstAccount(username: string, password: string): Promise<MeReply> {
   return req<MeReply>("/api/auth/first-run", json({ username, password } satisfies LoginRequest));
+}
+
+/** POST /api/auth/signup — a new account with its own family (open sign-up, ld-f85.2). */
+export function signUp(username: string, password: string): Promise<MeReply> {
+  return req<MeReply>("/api/auth/signup", json({ username, password } satisfies LoginRequest));
+}
+
+/** POST /api/auth/password — a first password for an account Google made (it has none). */
+export function setFirstPassword(password: string, credential: string): Promise<MeReply> {
+  return req<MeReply>("/api/auth/password", json({ password, credential }));
+}
+
+/** GET /api/auth/google/nonce — the nonce for Google's button (and its cookie). */
+export function googleNonce(): Promise<GoogleNonceReply> {
+  return req<GoogleNonceReply>("/api/auth/google/nonce");
+}
+
+/** POST /api/auth/google — sign in (or up) with the ID token Google's button gave. */
+export function googleSignIn(credential: string): Promise<MeReply> {
+  return req<MeReply>("/api/auth/google", json({ credential } satisfies GoogleSignInRequest));
 }
 
 export function logout(): Promise<{ ok: true }> {

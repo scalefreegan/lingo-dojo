@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthUser, ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
 import { OVERRIDE_FIELDS, formatSessionLine, languageLine, sessionValues, type Draft } from "../draft";
 import { LearnerAvatar } from "./Avatar";
 import { Flag } from "./Flag";
 import { LanguagePanel } from "./LanguagePanel";
 import { ProfilePanel } from "./ProfilePanel";
-import { Button } from "./ui";
+import { Button, inputClass } from "./ui";
+import { ApiError, getMe, setFirstPassword } from "../api";
+import GoogleButton from "./GoogleButton";
 import { useTheme, type ThemeChoice } from "../theme";
 
 /** One entry of the menu's Go to or Library tools section. */
@@ -222,6 +224,8 @@ export default function AccountMenu({
 
             <ThemeChoices />
 
+            {user.passwordless && <FirstPassword />}
+
             <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
               <p className="min-w-0 truncate text-sm text-fg-3 sm:text-xs" data-testid="account-name">
                 Logged in as <span className="font-medium text-fg-2">{user.username}</span>
@@ -304,4 +308,71 @@ function ThemeChoices() {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="px-0.5 text-sm font-medium text-fg-3 sm:text-xs">{children}</h2>;
+}
+
+/**
+ * An account Google made has no password (ld-f85.2); choosing the grown-up
+ * PIN asks for one, so it is set here, once, confirmed by signing in with
+ * Google again (the session alone could be a child's on the grown-up's
+ * browser). The server starts a new session and the page reloads on it.
+ */
+function FirstPassword() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tryKey, setTryKey] = useState(0);
+  useEffect(() => {
+    if (!open || clientId) return;
+    getMe().then(
+      (me) => (me.googleClientId ? setClientId(me.googleClientId) : setError("Google sign-in is off on this install.")),
+      (e: unknown) => setError(e instanceof ApiError ? e.message : String(e)),
+    );
+  }, [open, clientId]);
+  // Read at the moment Google answers: the fields as they are then.
+  const latest = useRef({ password, again });
+  useEffect(() => {
+    latest.current = { password, again };
+  }, [password, again]);
+  const send = useCallback((credential: string) => {
+    const { password: p, again: a } = latest.current;
+    if (p !== a) return Promise.reject(new Error("The two passwords don't match."));
+    return setFirstPassword(p, credential);
+  }, []);
+  const done = useCallback(() => window.location.reload(), []);
+  const failed = useCallback((why: string, tried: boolean) => {
+    setError(why);
+    if (tried) setTryKey((n) => n + 1);
+  }, []);
+  if (!open) {
+    return (
+      <div className="flex items-center justify-between gap-3 text-sm text-fg-3 sm:text-xs">
+        <p>You sign in with Google. A password is needed to choose the grown-up PIN.</p>
+        <Button className="shrink-0 sm:text-xs" onClick={() => setOpen(true)} data-testid="set-password">
+          Set a password
+        </Button>
+      </div>
+    );
+  }
+  const ready = password.length >= 8 && password === again;
+  return (
+    <div className="flex flex-col gap-2 text-sm text-fg-2" data-testid="set-password-form">
+      <label className="flex flex-col gap-1">
+        New password
+        <input className={inputClass} type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1">
+        Password again
+        <input className={inputClass} type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+      </label>
+      <p className="text-fg-3 sm:text-xs">{ready ? "Then confirm it's you with Google:" : "At least 8 characters, typed twice. Then confirm it's you with Google."}</p>
+      {error && (
+        <p className="text-err" role="alert">
+          {error}
+        </p>
+      )}
+      {ready && clientId && <GoogleButton key={tryKey} clientId={clientId} send={send} text="continue_with" onDone={done} onError={failed} />}
+    </div>
+  );
 }
