@@ -978,6 +978,27 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   through `ctx.family.id`, never `ctx.user.id`. Joining a family is
   ld-f85.3 (invites). The roles have equal powers for now (decided
   2026-12-13); owner-only family management comes with invites.
+- **Invites (ld-f85.3, migration 0034):** a family's owner invites
+  another grown-up by a link, `#/join/<token>`, from the account menu's
+  **Family** section (not shown while a kids learner is on) or `npm run
+  user -- invite <owner>`. `family_invites` keeps only the token's SHA-256;
+  an invite is open while unused, not cancelled and under 7 days old
+  (`INVITE_DAYS`), at most 5 open a family (`MAX_OPEN_INVITES`, counted
+  under the family's lock), 8 grown-ups a family. The page takes the token
+  off the address at once into the tab's sessionStorage (`web/src/invite.ts`),
+  so it survives Google's popup, and shows the family's name (`POST
+  /api/auth/invite`, public, the token in the body, never the URL). A *new*
+  account made with it (sign-up's or Google's `invite`) joins that family
+  instead of keeping its own (the reply's `invite`: `joined` | `gone`); an
+  account that exists is asked once signed in (`POST /api/family/join`).
+  One family per grown-up, so joining moves them: only out of a family that
+  is theirs alone with no learner, archived ones included (else 409), which
+  is then deleted with its PIN and prizes; their sessions end and one
+  starts. `GET /api/family` (the name, grown-ups, and the owner's open
+  invites), `PUT` (rename, owner), `DELETE /api/family/invites/<id>` and
+  `/members/<userId>` (owner; never the owner): a grown-up taken out gets
+  an empty family of their own again (id = their user id). Queries in
+  `scripts/db/families.ts`, routes `web/server/family.ts`.
 - **Open sign-up (ld-f85.2):** the login screen's "Create an account"
   (`POST /api/auth/signup {username, password}`, public) makes a user who
   owns a new family, and signs them in. The tailnet is the gate: whoever

@@ -712,11 +712,26 @@ export async function listAgentMessages(db: Db, userId: string, last?: number, s
 /** `bank`: the language profile whose phrase bank the run could read
  *  (AgentMessageScope), stored with the message. */
 export async function appendAgentMessage(db: Db, userId: string, m: AgentMessage, bank: string | null = null): Promise<void> {
-  await forUser(db, userId).insert(agentMessages, {
+  const row = {
     role: m.role,
     text: m.text,
     ...(validDate(m.ts) ? { ts: new Date(m.ts) } : {}),
     ...(bank ? { bankLanguageProfileId: bank } : {}),
+  };
+  if (!bank) return void (await forUser(db, userId).insert(agentMessages, row));
+  // A message that read a learner's bank is kept only while the user is a
+  // grown-up of that learner's family (ld-f85.3): a run can outlast a
+  // removal, and removeMember drops these once. Under the user's row lock,
+  // as removeMember takes it, so the two never cross.
+  await db.transaction(async (tx) => {
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+    const [still] = await tx
+      .select({ id: languageProfiles.id })
+      .from(languageProfiles)
+      .innerJoin(learners, eq(learners.id, languageProfiles.learnerId))
+      .innerJoin(familyMembers, and(eq(familyMembers.familyId, learners.familyId), eq(familyMembers.userId, userId)))
+      .where(eq(languageProfiles.id, bank));
+    if (still) await forUser(tx as unknown as Db, userId).insert(agentMessages, row);
   });
 }
 

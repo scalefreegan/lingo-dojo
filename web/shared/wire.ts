@@ -477,6 +477,14 @@ export interface MeReply {
    *  exactly when `learner` is. */
   language: LanguageInfo | null;
   learners: LearnerInfo[];
+  /** With a login: the family the grown-up is in, and their place in it
+   *  (ld-f85.3; the account menu shows its name). */
+  family?: { name: string; role: "owner" | "grownup" };
+  /** Only on the reply to a sign-up or Google sign-up that held an invite:
+   *  whether the new account joined that family (else it has its own):
+   *  `gone` (used, cancelled, run out), `full` (8 grown-ups), `failed` (try
+   *  joining again from the link: the invite is kept). */
+  invite?: "joined" | "gone" | "full" | "failed";
   /** The active language's kept choices (docs/DATA.md §Kept choices); with
    *  no language active, none. */
   prefs?: import("./prefs.ts").PrefMap;
@@ -531,6 +539,11 @@ export interface LoginRequest {
   password: string;
 }
 
+/** Open sign-up: a username and password, and an invite if one is held. */
+export interface SignupRequest extends LoginRequest {
+  invite?: string;
+}
+
 /** POST /api/learners: name and mode required, with the learner's first
  *  language (its target language, variant, level, goals and notes; a
  *  learner always has one). PATCH /api/learners/:id takes only name,
@@ -560,6 +573,35 @@ export interface GoogleNonceReply {
 /** POST /api/auth/google: the ID token Google's button handed the page. */
 export interface GoogleSignInRequest {
   credential: string;
+  /** An invite held through the popup: a new account joins its family. */
+  invite?: string;
+}
+
+/** Families (ld-f85.3, web/server/family.ts). */
+export interface FamilyMember {
+  userId: string;
+  username: string;
+  role: "owner" | "grownup";
+  you: boolean;
+}
+export interface InviteSummary {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+}
+export interface FamilyReply {
+  name: string;
+  role: "owner" | "grownup";
+  members: FamilyMember[];
+  /** Open invites: the owner's only (empty for a grown-up). */
+  invites: InviteSummary[];
+}
+/** A new invite: the token is shown this once (only its hash is kept). */
+export interface MadeInvite extends InviteSummary {
+  token: string;
+}
+export interface InvitePeek {
+  family: string;
 }
 
 export interface PickLanguageRequest {

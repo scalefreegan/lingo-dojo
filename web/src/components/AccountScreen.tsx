@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiError, createFirstAccount, login, signUp } from "../api";
+import { ApiError, createFirstAccount, googleSignIn, login, signUp } from "../api";
+import { dropInvite } from "../invite";
 import type { MeReply } from "../types";
 import GoogleButton from "./GoogleButton";
 import { Mochi } from "./Mascots";
@@ -10,8 +11,33 @@ import { Button, Card, inputClass } from "./ui";
  * the tailnet is the gate); and, only while there are no accounts at all,
  * "Create the first account", which makes the admin with the seed
  * (docs/DATA.md §Auth). A new account owns a new family of its own. */
-export default function AccountScreen({ kind, googleClientId, onDone }: { kind: "login" | "first-run"; googleClientId?: string; onDone: (me: MeReply) => void }) {
+export default function AccountScreen({
+  kind,
+  googleClientId,
+  invite,
+  onDone: done,
+}: {
+  kind: "login" | "first-run";
+  googleClientId?: string;
+  /** An invite link held (ld-f85.3): a new account, by sign-up or Google,
+   *  joins that family; an existing one is asked once it is signed in. */
+  invite?: { token: string; family: string };
+  onDone: (me: MeReply) => void;
+}) {
   const first = kind === "first-run";
+  const token = invite?.token;
+  // A reply that says what became of the invite has used it (joined, or it
+  // was dead): let it go. A plain login keeps it for the join prompt.
+  const onDone = useCallback(
+    (me: MeReply) => {
+      // Joined, or dead: let it go. Full or failed: kept (the server's
+      // invite is still open; joining from the link may work later).
+      if (me.invite === "joined" || me.invite === "gone") dropInvite();
+      done(me);
+    },
+    [done],
+  );
+  const sendGoogle = useCallback((credential: string) => googleSignIn(credential, token), [token]);
   // Login's own sign-up form: a username and the password twice, like the first run's.
   const [signingUp, setSigningUp] = useState(false);
   const making = first || signingUp;
@@ -45,7 +71,7 @@ export default function AccountScreen({ kind, googleClientId, onDone }: { kind: 
     setBusy(true);
     setError(null);
     try {
-      onDone(first ? await createFirstAccount(username, password) : signingUp ? await signUp(username, password) : await login(username, password));
+      onDone(first ? await createFirstAccount(username, password) : signingUp ? await signUp(username, password, token) : await login(username, password));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
       setBusy(false);
@@ -63,6 +89,11 @@ export default function AccountScreen({ kind, googleClientId, onDone }: { kind: 
               No one has an account yet. This one is the admin: it can use the content agent, and it starts with the learners, voice settings and agent chat this
               copy of Lingo Dojo has now. Add other people later with <code className="font-mono text-xs">npm run user -- add</code>.
             </p>
+          ) : invite ? (
+            <p className="text-sm text-fg-2" data-testid="invite-note">
+              You're invited to join the family <strong className="text-fg">{invite.family}</strong>. Sign in with Google or create an account to join; if you already
+              have one, log in.
+            </p>
           ) : signingUp ? (
             <p className="text-sm text-fg-2">A new account for your family. Add who's practising after.</p>
           ) : (
@@ -71,7 +102,7 @@ export default function AccountScreen({ kind, googleClientId, onDone }: { kind: 
         </div>
         {!first && !signingUp && googleClientId && (
           <>
-            <GoogleButton key={googleTry} clientId={googleClientId} onDone={onDone} onError={googleError} />
+            <GoogleButton key={googleTry} clientId={googleClientId} send={sendGoogle} onDone={onDone} onError={googleError} />
             <p className="flex items-center gap-2 text-xs text-fg-3" aria-hidden="true">
               <span className="h-px flex-1 bg-line" />
               or

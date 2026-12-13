@@ -22,6 +22,8 @@ import type {
 } from "../shared/wire.ts";
 import { rawDb } from "./db.ts";
 import { googleClientId, googleConfirms } from "./google.ts";
+import { joinNewAccount } from "./family.ts";
+import { familyName } from "../../scripts/db/families.ts";
 import { readFirstRunSeed } from "./seed.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
@@ -252,6 +254,7 @@ export async function meReply(ctx: PublicCtx, req?: IncomingMessage): Promise<Me
     learner: ctx.learner ? info(ctx.learner) : null,
     language: ctx.learner && ctx.language ? languageInfo(ctx.language) : null,
     learners: learners.map(info),
+    family: { name: (await familyName(rawDb(), ctx.family!.id)) ?? "", role: ctx.family!.role },
     // A Google-made account sets its first password by signing in with
     // Google again (handleAuth "password"): the page needs the client id.
     ...(ctx.user.passwordless && googleClientId() ? { googleClientId: googleClientId()! } : {}),
@@ -406,7 +409,8 @@ export async function handleFirstRun(req: IncomingMessage, res: ServerResponse):
 export async function handleSignup(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (subPath(req)) return sendJson(res, 404, { error: "no such route" });
   if (req.method !== "POST") return methodNotAllowed(res, "POST");
-  const { username, password } = credentials(await readJsonBody<unknown>(req, MAX_CREDENTIALS_BODY));
+  const body = await readJsonBody<unknown>(req, MAX_CREDENTIALS_BODY);
+  const { username, password } = credentials(body);
   const problem = usernameProblem(username) ?? passwordProblem(password);
   if (problem) throw new HttpError(400, problem);
   // Every try counts, made or not (signups, never cleared): at most
@@ -422,8 +426,11 @@ export async function handleSignup(req: IncomingMessage, res: ServerResponse): P
     if (code === "23505") throw new HttpError(409, "that username is taken; choose another");
     throw e;
   }
+  // With an invite held, the new account joins that family (before its
+  // session: joining ends the account's sessions).
+  const invite = await joinNewAccount(user.id, (body as { invite?: unknown } | null)?.invite);
   const ctx = await startSession(req, res, authUserOf(user));
-  sendJson(res, 200, await meReply(ctx));
+  sendJson(res, 200, { ...(await meReply(ctx)), ...(invite ? { invite } : {}) });
 }
 
 /** /api/auth/logout and /api/auth/learner, both behind a session. */

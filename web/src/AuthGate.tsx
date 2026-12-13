@@ -7,6 +7,12 @@ import type { MeReply } from "./types";
 import App from "./App";
 import AccountScreen from "./components/AccountScreen";
 import LearnerPicker from "./components/LearnerPicker";
+import JoinFamily from "./components/JoinFamily";
+import { dropInvite, heldInvite, takeInviteFromAddress } from "./invite";
+import { peekInvite } from "./api";
+
+// Before anything reads the address: an invite link's token leaves it.
+takeInviteFromAddress();
 
 /* Who is using the app, before anything else (docs/DATA.md §Auth):
  *
@@ -30,6 +36,35 @@ const LEAVE_MS = 1500;
 
 export default function AuthGate() {
   const [me, setMeState] = useState<MeReply | null>(null);
+  // An invite link held in this tab (ld-f85.3), and the family it names:
+  // asked once; a dead one is let go.
+  const [invite, setInvite] = useState<{ token: string; family: string } | null>(null);
+  // A new account whose invite died before it was made: it has a family of
+  // its own, and is told so once.
+  const [inviteGone, setInviteGone] = useState<"gone" | "full" | "failed" | null>(null);
+  useEffect(() => {
+    const look = () => {
+      const token = heldInvite();
+      if (!token) return;
+      peekInvite(token).then(
+        (p) => setInvite({ token, family: p.family }),
+        // Only a dead invite (404) is let go: a busy server (429, 503) or a
+        // dropped network keeps it for the next look (a reload, a new link).
+        (e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) dropInvite();
+        },
+      );
+    };
+    look();
+    // A link pasted into a tab that has the app open changes only the hash
+    // (no reload): take it then too.
+    const onHash = () => {
+      takeInviteFromAddress();
+      look();
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const [error, setError] = useState<string | null>(null);
   // "Who's practicing?" opened from the app (to add or archive), with a way back.
   const [picking, setPicking] = useState(false);
@@ -156,7 +191,45 @@ export default function AuthGate() {
     );
   }
   if (me.firstRun) return <AccountScreen kind="first-run" onDone={setMe} />;
-  if (!me.user) return <AccountScreen kind="login" googleClientId={me.googleClientId} onDone={setMe} />;
+  if (!me.user) return <AccountScreen kind="login" googleClientId={me.googleClientId} invite={invite ?? undefined} onDone={(m) => {
+    if (m.invite === "joined" || m.invite === "gone") setInvite(null);
+    if (m.invite && m.invite !== "joined") setInviteGone(m.invite);
+    setMe(m);
+  }} />;
+  if (inviteGone) {
+    return (
+      <main className="flex min-h-screen items-center justify-center p-4">
+        <div className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-line bg-panel p-6 text-center" role="alert" data-testid="invite-gone">
+          <p className="text-sm text-fg-2">
+            {inviteGone === "gone"
+              ? "Your account is made, but the invite had been used, cancelled or had run out by then, so you have a family of your own for now. Ask for a new link to join theirs."
+              : inviteGone === "full"
+                ? "Your account is made, but that family already has as many grown-ups as it can, so you have a family of your own for now."
+                : "Your account is made, but joining the family didn't work just then. You'll be asked to join again next."}
+          </p>
+          <button type="button" className="text-sm text-fg underline underline-offset-2" onClick={() => setInviteGone(null)}>
+            Continue
+          </button>
+        </div>
+      </main>
+    );
+  }
+  // Signed in with an invite held (a password login, or Google as an
+  // account that exists): ask. (One in that family already just goes on:
+  // the server answers a join to one's own family as done.)
+  if (invite && heldInvite() === invite.token) {
+    return (
+      <JoinFamily
+        family={invite.family}
+        token={invite.token}
+        me={me}
+        onDone={(m) => {
+          setInvite(null);
+          if (m) setMe(m);
+        }}
+      />
+    );
+  }
   // Switch learner from the app (ld-8eq): the picker is drawn over the app,
   // which stays mounted (inert, hidden from screen readers), so a scene
   // that is going, its turn in flight and Practice's place survive a look

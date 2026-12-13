@@ -8,6 +8,7 @@ import { ProfilePanel } from "./ProfilePanel";
 import { Button, inputClass } from "./ui";
 import { ApiError, getMe, setFirstPassword } from "../api";
 import GoogleButton from "./GoogleButton";
+import FamilyPanel from "./FamilyPanel";
 import { useTheme, type ThemeChoice } from "../theme";
 
 /** One entry of the menu's Go to or Library tools section. */
@@ -221,6 +222,15 @@ export default function AccountMenu({
                 ))}
               </div>
             </section>
+
+            {/* Not while a kids learner is on: inviting and taking grown-ups
+                out are a grown-up's (ld-f85.3). */}
+            {mode !== "kids" && (
+              <section className="flex flex-col gap-1.5 border-t border-line pt-3">
+                <SectionTitle>Family</SectionTitle>
+                <FamilyPanel />
+              </section>
+            )}
 
             <ThemeChoices />
 

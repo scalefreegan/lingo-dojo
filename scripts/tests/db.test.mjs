@@ -74,7 +74,7 @@ test("the migration builds every table, with pg_trgm", async (t) => {
   t.after(close);
   const tables = (await query(`select tablename from pg_tables where schemaname = 'public' order by 1`)).map((r) => r.tablename);
   assert.deepEqual(tables, [
-    "agent_messages", "auth_sessions", "build_goals", "cards", "cloze_calls", "cloze_items", "conversations", "families", "family_members", "grownup_pins", "hidden_scenes", "language_prefs", "language_profiles", "learners",
+    "agent_messages", "auth_sessions", "build_goals", "cards", "cloze_calls", "cloze_items", "conversations", "families", "family_invites", "family_members", "grownup_pins", "hidden_scenes", "language_prefs", "language_profiles", "learners",
     "pack_folders", "pack_revisions", "packs", "phrase_dismissals", "phrase_examples", "phrase_pictures", "phrase_sightings", "phrases", "picture_calls", "picture_pool_calls", "picture_pool_levels", "picture_pool_words", "picture_reports", "picture_shared_refused", "picture_stock_adults", "picture_stock_calls", "picture_stock_concepts", "prizes", "pronunciation_checks", "reading_check_calls", "reading_corrections", "recent_digests", "redemptions", "reviews",
     "shared_reading_uses", "shared_reading_votes", "shared_readings", "sticker_lessons", "sticker_moves", "stickers", "turns", "user_identities", "user_settings", "users",
   ]);

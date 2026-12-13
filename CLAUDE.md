@@ -283,7 +283,11 @@ a family owns the learners, the prize shelf and the grown-up PIN
 (`family_id`, `forFamily` in `scripts/db/owned.ts`); grown-ups belong to
 one through `family_members` (owner | grownup) and sign in as themselves.
 A new user owns a new family with their own id (`createUser`), so a
-founder's family id is their user id. Handlers read learners, prizes and
+founder's family id is their user id. Owners invite more grown-ups by a link
+(ld-f85.3: `family_invites`, hash only, 7 days; `scripts/db/families.ts`,
+`web/server/family.ts`, the menu's Family section, `npm run user -- invite`);
+a new account made with one joins, an existing one joins only out of a
+family that is theirs alone with no learner. Handlers read learners, prizes and
 the PIN through `ctx.family.id`, never `ctx.user.id`; sessions, settings,
 agent chat and the admin flag stay per grown-up.
 A learner's name and picture (ld-9sp, migration 0027, docs/DATA.md §A
@@ -712,7 +716,7 @@ docs/DATA.md §Mandarin readings):
   character, and its licence text, with nothing about any user in it,
   like the JS bundle Vite serves.)
   `auth` is `"public"` (only `/api/auth/login`, `/me`, `/first-run`,
-  `/signup`, `/google` (and its `/nonce`) and the `/api` 404), `"user"` (the default: no session → 401) or `"admin"` (the
+  `/signup`, `/google` (and its `/nonce`), `/invite` and the `/api` 404), `"user"` (the default: no session → 401) or `"admin"` (the
   content agent and its settings, and adding a Voice Library voice to the
   owner's ElevenLabs account: non-admin → 403). A route that acts for the active learner also takes `learner: true`: the
   client's `X-Learner-Id` and `X-Language-Profile-Id` must be the session's

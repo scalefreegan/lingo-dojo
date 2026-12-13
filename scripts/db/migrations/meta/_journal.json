@@ -239,6 +239,13 @@
       "when": 1797176659210,
       "tag": "0033_self_signup",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797195701523,
+      "tag": "0034_family_invites",
+      "breakpoints": true
     }
   ]
 }
