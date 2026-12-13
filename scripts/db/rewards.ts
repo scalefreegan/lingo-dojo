@@ -1,7 +1,7 @@
 // The big build and the prize shelf: the only code that reads or writes
 // build_goals, prizes and redemptions (docs/DATA.md §The big build and the
 // prize shelf). The goal and the hand-overs are a kids learner's own
-// (forLearner); the shelf is the account's (forUser).
+// (forLearner); the shelf is the family's (forFamily, ld-f85).
 //
 // A hand-over spends stickers through the sticker ledger in the same
 // transaction: each sticker it takes gets a sticker_moves row (`built` from
@@ -17,8 +17,8 @@
 import { and, asc, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { PRIZE_SHELF_MAX } from "../../web/shared/rewards.ts";
 import { oldestFirst } from "../rewards.mjs";
-import { lockLearner, lockUser } from "./accounts.ts";
-import { forLearner, forUser, type Db } from "./owned.ts";
+import { lockLearner, lockFamily } from "./accounts.ts";
+import { forLearner, forFamily, type Db } from "./owned.ts";
 import { buildGoals, prizes, redemptions, stickerMoves, stickers, type BuildKind } from "./schema.ts";
 
 export type GoalRow = typeof buildGoals.$inferSelect;
@@ -127,7 +127,7 @@ export async function handOverGoal(db: Db, learnerId: string, goalId: string, se
 }
 
 /**
- * Hand a prize over: one of the account's live prizes this learner may
+ * Hand a prize over: one of the family's live prizes this learner may
  * have (for everyone, or only for them), paid with its cost in the treat
  * jar's oldest stickers (`spent`), and its redemption: a snapshot of the
  * name, icon and cost. `seen.cost` is the price the screen showed: a
@@ -141,7 +141,7 @@ export async function handOverGoal(db: Db, learnerId: string, goalId: string, se
  */
 export async function handOverPrize(
   db: Db,
-  owner: { userId: string; learnerId: string },
+  owner: { familyId: string; learnerId: string },
   prizeId: string,
   seen: { cost: number; submitId: string },
   now = new Date(),
@@ -153,7 +153,7 @@ export async function handOverPrize(
       if (had.prizeId !== prizeId) throw new RewardRefused("stale", "That hand-over was for another prize.");
       return { redemption: had, spent: [], replayed: true };
     }
-    const prize = await forUser(tx, owner.userId).get(prizes, and(eq(prizes.id, prizeId), shelfFor(owner.learnerId)) as SQL);
+    const prize = await forFamily(tx, owner.familyId).get(prizes, and(eq(prizes.id, prizeId), shelfFor(owner.learnerId)) as SQL);
     if (!prize) throw new RewardRefused("gone", "That prize isn't on the shelf.");
     if (prize.cost !== seen.cost) throw new RewardRefused("stale", "That prize was changed. Have a look at the shelf again.");
     const [redemption] = await forLearner(tx, owner.learnerId).insert(redemptions, {
@@ -177,32 +177,32 @@ const onShelf = isNull(prizes.removedAt);
 const shelfFor = (learnerId: string): SQL => and(onShelf, or(isNull(prizes.onlyForLearnerId), eq(prizes.onlyForLearnerId, learnerId))) as SQL;
 const shelfOrder = [asc(prizes.cost), asc(prizes.createdAt), asc(prizes.id)];
 
-/** The account's live prizes, cheapest first; with `learnerId`, only the
+/** The family's live prizes, cheapest first; with `learnerId`, only the
  *  ones that learner sees (never another's "only for"). */
-export async function listPrizes(db: Db, userId: string, learnerId?: string): Promise<PrizeRow[]> {
-  return forUser(db, userId).list(prizes, learnerId ? shelfFor(learnerId) : onShelf, { orderBy: shelfOrder });
+export async function listPrizes(db: Db, familyId: string, learnerId?: string): Promise<PrizeRow[]> {
+  return forFamily(db, familyId).list(prizes, learnerId ? shelfFor(learnerId) : onShelf, { orderBy: shelfOrder });
 }
 
 type PrizeFields = { name: string; icon: string; cost: number; onlyForLearnerId: string | null };
 
 /** Put a prize on the shelf. RewardRefused "full" at PRIZE_SHELF_MAX live
- *  ones, counted under the account's row lock (two adds can't both pass). */
-export async function addPrize(db: Db, userId: string, v: PrizeFields, now = new Date()): Promise<PrizeRow> {
+ *  ones, counted under the family's row lock (two adds can't both pass). */
+export async function addPrize(db: Db, familyId: string, v: PrizeFields, now = new Date()): Promise<PrizeRow> {
   return db.transaction(async (tx) => {
-    await lockUser(tx, userId);
-    const mine = forUser(tx, userId);
+    await lockFamily(tx, familyId);
+    const mine = forFamily(tx, familyId);
     const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(prizes).where(mine.where(prizes, onShelf));
     if (n >= PRIZE_SHELF_MAX) throw new RewardRefused("full", `The shelf holds ${PRIZE_SHELF_MAX} prizes. Take one off first.`);
     return (await mine.insert(prizes, { ...v, createdAt: now, updatedAt: now }))[0];
   });
 }
 
-/** Change a prize on the shelf; undefined when the account has no such live prize. */
-export async function editPrize(db: Db, userId: string, id: string, v: PrizeFields, now = new Date()): Promise<PrizeRow | undefined> {
-  return (await forUser(db, userId).update(prizes, { ...v, updatedAt: now }, and(eq(prizes.id, id), onShelf) as SQL))[0];
+/** Change a prize on the shelf; undefined when the family has no such live prize. */
+export async function editPrize(db: Db, familyId: string, id: string, v: PrizeFields, now = new Date()): Promise<PrizeRow | undefined> {
+  return (await forFamily(db, familyId).update(prizes, { ...v, updatedAt: now }, and(eq(prizes.id, id), onShelf) as SQL))[0];
 }
 
 /** Take a prize off the shelf (its hand-overs keep their snapshot). */
-export async function removePrize(db: Db, userId: string, id: string, now = new Date()): Promise<boolean> {
-  return (await forUser(db, userId).update(prizes, { removedAt: now, updatedAt: now }, and(eq(prizes.id, id), onShelf) as SQL)).length > 0;
+export async function removePrize(db: Db, familyId: string, id: string, now = new Date()): Promise<boolean> {
+  return (await forFamily(db, familyId).update(prizes, { removedAt: now, updatedAt: now }, and(eq(prizes.id, id), onShelf) as SQL)).length > 0;
 }

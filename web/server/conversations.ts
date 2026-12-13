@@ -5,7 +5,7 @@ import { isDrill, loadContent, modeRoot, normalizePack } from "../../scripts/con
 import {
   CONVERSATION_ID_RE, IDLE_END_MS, MAX_PAGE, MAX_TURN_PAGE, PAGE_SIZE, TURN_PAGE, conversationTitle, itemFromRow, planTurnWrite, readPage,
 } from "../../scripts/conversations.mjs";
-import { languageProfileRefsOfUser, type LanguageProfile } from "../../scripts/db/accounts.ts";
+import { languageProfileRefsOfFamily, type LanguageProfile } from "../../scripts/db/accounts.ts";
 import { hiddenSet } from "../../scripts/db/hidden.ts";
 import { forLanguageProfile, type LanguageProfileRef } from "../../scripts/db/owned.ts";
 import { addScenarioPhrases, forgetUnused, lockTurnWrite, recordGlosses, unrecordGlosses } from "../../scripts/db/phrases.ts";
@@ -197,15 +197,15 @@ const lastActivity = sql`coalesce(${LAST_TURN}, "conversations"."started_at")`;
  *  every language of every learner (archived ones too), at their last
  *  activity (so History's length isn't two idle hours longer), and run the
  *  hook for each. Called by every route that touches conversations, the
- *  voice turn included. All of the account's, not only the active
+ *  voice turn included. All of the family's, not only the active
  *  language's: a session left open in German when the page switched to
  *  Chinese (its End lost) still ends, and its hook still runs, on the next
  *  request in any language. Each language is updated through its own scope.
  *  A conversation with a turn running is skipped (its last turn is about to
  *  be now), except `own`: the conversation the calling turn holds, which it
  *  checks itself. */
-export async function endIdle(userId: string, own?: string): Promise<void> {
-  for (const profile of await languageProfileRefsOfUser(rawDb(), userId)) {
+export async function endIdle(familyId: string, own?: string): Promise<void> {
+  for (const profile of await languageProfileRefsOfFamily(rawDb(), familyId)) {
     const busy = turningFor(profile.learnerId).filter((id) => id !== own);
     const rows = await profileRows(profile).update(
       conversations,
@@ -277,8 +277,8 @@ export function conversationIdOf(id: unknown): string | null {
 /** The conversation a voice turn names, open and this language's: else the
  *  404 or 409 that sends the Go tab to start a new one. The turn holds its
  *  lock (takeTurnLock) before calling this. */
-export async function openConversation(userId: string, profile: LanguageProfileRef, id: string): Promise<Conversation> {
-  await endIdle(userId, id);
+export async function openConversation(familyId: string, profile: LanguageProfileRef, id: string): Promise<Conversation> {
+  await endIdle(familyId, id);
   const conv = await profileRows(profile).get(conversations, eq(conversations.id, id));
   if (!conv) throw new HttpError(404, "no such conversation", NO_CONVERSATION);
   if (conv.endedAt) throw new HttpError(409, "that conversation has ended", CONVERSATION_ENDED);
@@ -484,7 +484,7 @@ async function makeConversation(body: Partial<ConversationCreateRequest>, mode: 
   // (below), never the client's: Play again sends a snapshot back.
   const { review: _ignored, random_draw: _alsoIgnored, revisit: _andThis, ...sent } = body.pack as PackInput & { review?: unknown; random_draw?: unknown; revisit?: unknown };
   const random = randomSceneOf(sent);
-  await endIdle(ctx.user.id);
+  await endIdle(ctx.family.id);
   const library = loadContent(modeRoot(mode));
   // A random scene is drawn here, once, as the conversation is made: every
   // later turn plays the scenario this snapshot records (voice.ts
@@ -614,7 +614,7 @@ async function redraw(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx
   const mode = learnerMode(req, ctx, body?.mode ?? undefined);
   if (!isPack(body?.pack)) throw new HttpError(400, "body must carry the pack");
   if (!randomSceneOf(body.pack)) throw new HttpError(400, "only a random scene can draw another");
-  await endIdle(ctx.user.id);
+  await endIdle(ctx.family.id);
   const mine = profileRows(ctx.language);
   if (!(await mine.get(conversations, eq(conversations.id, id)))) throw new HttpError(404, "no such conversation", NO_CONVERSATION);
   const release = await holdForEnd(ctx.learner.id, id);
@@ -636,7 +636,7 @@ async function redraw(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx
 }
 
 async function list(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx): Promise<void> {
-  await endIdle(ctx.user.id);
+  await endIdle(ctx.family.id);
   const params = new URL(req.url ?? "/", "http://localhost").searchParams;
   const { limit, start } = readPage(params, { size: PAGE_SIZE, max: MAX_PAGE });
   // `scene`: one scene's sessions (History's expanded group).
@@ -699,7 +699,7 @@ function playablePack(snapshot: Record<string, unknown>): PackInput {
 }
 
 async function get(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx, id: string): Promise<void> {
-  await endIdle(ctx.user.id);
+  await endIdle(ctx.family.id);
   const mine = profileRows(ctx.language);
   const conv = await mine.get(conversations, eq(conversations.id, id));
   const head = conv && (await summaryOf(ctx.language, id));
@@ -731,7 +731,7 @@ async function get(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx, i
 
 async function end(res: ServerResponse, ctx: LearnerCtx, id: string): Promise<void> {
   const learnerId = ctx.learner.id;
-  await endIdle(ctx.user.id);
+  await endIdle(ctx.family.id);
   if (!(await profileRows(ctx.language).get(conversations, eq(conversations.id, id)))) throw new HttpError(404, "no such conversation", NO_CONVERSATION);
   // Waits for a turn holding the conversation (stored first), and refuses
   // any turn that arrives while ending (the lock, above).
@@ -749,7 +749,7 @@ async function end(res: ServerResponse, ctx: LearnerCtx, id: string): Promise<vo
 }
 
 async function remove(res: ServerResponse, ctx: LearnerCtx, id: string): Promise<void> {
-  await endIdle(ctx.user.id);
+  await endIdle(ctx.family.id);
   // A hard delete; the turns cascade. A turn still running for it finds the
   // row gone when it comes to write, and answers unsaved.
   const gone = await profileRows(ctx.language).remove(conversations, eq(conversations.id, id));
@@ -775,7 +775,7 @@ export async function handleConversations(req: IncomingMessage, res: ServerRespo
   }
   if (parts.length === 1 && (parts[0] === "scenes" || parts[0] === "overview")) {
     if (req.method !== "GET") return methodNotAllowed(res, "GET");
-    await endIdle(ctx.user.id);
+    await endIdle(ctx.family.id);
     return parts[0] === "scenes" ? scenes(req, res, ctx) : handleOverview(res, ctx);
   }
   const [id, action, ...rest] = parts;
@@ -792,7 +792,7 @@ export async function handleConversations(req: IncomingMessage, res: ServerRespo
     return redraw(req, res, ctx, id.toLowerCase());
   }
   if (action === "recap") {
-    await endIdle(ctx.user.id);
+    await endIdle(ctx.family.id);
     return handleRecap(req, res, ctx, id.toLowerCase());
   }
   if (action === "recap-tones") return handleRecapTones(req, res, ctx, id.toLowerCase());

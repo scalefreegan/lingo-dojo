@@ -96,13 +96,48 @@ export const users = pgTable(
   (t) => [check("users_username_lowercase", sql`${t.username} = lower(${t.username})`)],
 );
 
+/**
+ * A family (ld-f85, docs/DATA.md §Families): what owns the learners, the
+ * prize shelf and the grown-up PIN. Several grown-ups (users) belong to one,
+ * each signing in themselves. A family made with its first grown-up takes
+ * that grown-up's id (createUser; migration 0030 did the same for every
+ * account there was), so a one-grown-up family's id is its owner's.
+ */
+export const families = pgTable("families", {
+  id: id(),
+  /** Shown to the family's grown-ups; the first grown-up's username to start. */
+  name: text("name").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+/** A grown-up's place in a family: one family per user for now (the primary
+ *  key), `owner` for the one who made it, `grownup` for one who joined. */
+export const familyMembers = pgTable(
+  "family_members",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    role: text("role").$type<"owner" | "grownup">().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("family_members_role", sql`${t.role} in ('owner', 'grownup')`),
+    index("family_members_family_idx").on(t.familyId),
+    unique("family_members_user_family").on(t.userId, t.familyId),
+  ],
+);
+
 export const learners = pgTable(
   "learners",
   {
     id: id(),
-    userId: uuid("user_id")
+    familyId: uuid("family_id")
       .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .references(() => families.id, { onDelete: "cascade" }),
     /** The profile's learner_name. */
     name: text("name").notNull(),
     mode: text("mode").$type<"adult" | "kids">().notNull(),
@@ -123,8 +158,8 @@ export const learners = pgTable(
   (t) => [
     check("learners_mode", sql`${t.mode} in ('adult', 'kids')`),
     check("learners_avatar", sql`${t.avatar} ~ '^[a-z][a-z0-9-]{0,39}$'`),
-    index("learners_user_idx").on(t.userId),
-    unique("learners_id_user").on(t.id, t.userId),
+    index("learners_family_idx").on(t.familyId),
+    unique("learners_id_family").on(t.id, t.familyId),
   ],
 );
 
@@ -170,7 +205,10 @@ export const authSessions = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    /** The active learner, one of this user's (composite key). Deleting
+    /** The user's family when the session began (composite key to their
+     *  membership: leaving the family ends the session). */
+    familyId: uuid("family_id").notNull(),
+    /** The active learner, one of the family's (composite key). Deleting
      *  the learner nulls only this column, so the session falls back to the
      *  picker. */
     learnerId: uuid("learner_id"),
@@ -192,7 +230,8 @@ export const authSessions = pgTable(
   },
   (t) => [
     // Hand-edited to ON DELETE SET NULL ("learner_id") (hand-edits.mjs).
-    foreignKey({ name: "auth_sessions_learner_fk", columns: [t.learnerId, t.userId], foreignColumns: [learners.id, learners.userId] }).onDelete("set null"),
+    foreignKey({ name: "auth_sessions_learner_fk", columns: [t.learnerId, t.familyId], foreignColumns: [learners.id, learners.familyId] }).onDelete("set null"),
+    foreignKey({ name: "auth_sessions_member_fk", columns: [t.userId, t.familyId], foreignColumns: [familyMembers.userId, familyMembers.familyId] }).onDelete("cascade"),
     // Hand-edited to ON DELETE SET NULL ("language_profile_id") (hand-edits.mjs).
     foreignKey({ name: "auth_sessions_language_profile_fk", columns: [t.languageProfileId, t.learnerId], foreignColumns: [languageProfiles.id, languageProfiles.learnerId] }).onDelete("set null"),
     index("auth_sessions_user_idx").on(t.userId),
@@ -1666,9 +1705,9 @@ export const prizes = pgTable(
   "prizes",
   {
     id: id(),
-    userId: uuid("user_id")
+    familyId: uuid("family_id")
       .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .references(() => families.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     icon: text("icon").notNull(),
     cost: integer("cost").notNull(),
@@ -1681,8 +1720,8 @@ export const prizes = pgTable(
     check("prizes_name", sql`char_length(${t.name}) between 1 and 24`),
     check("prizes_icon", sql`${t.icon} ~ '^[a-z][a-z-]{0,23}$'`),
     check("prizes_cost", sql`${t.cost} between 1 and 999`),
-    foreignKey({ name: "prizes_only_for_fk", columns: [t.onlyForLearnerId, t.userId], foreignColumns: [learners.id, learners.userId] }).onDelete("cascade"),
-    index("prizes_user_idx").on(t.userId, t.createdAt),
+    foreignKey({ name: "prizes_only_for_fk", columns: [t.onlyForLearnerId, t.familyId], foreignColumns: [learners.id, learners.familyId] }).onDelete("cascade"),
+    index("prizes_family_idx").on(t.familyId, t.createdAt),
   ],
 );
 
@@ -1789,9 +1828,9 @@ export const stickerMoves = pgTable(
 export const grownupPins = pgTable(
   "grownup_pins",
   {
-    userId: uuid("user_id")
+    familyId: uuid("family_id")
       .primaryKey()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .references(() => families.id, { onDelete: "cascade" }),
     pinHash: text("pin_hash").notNull(),
     fails: smallint("fails").notNull().default(0),
     lockedUntil: tz("locked_until"),

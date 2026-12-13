@@ -10,9 +10,10 @@
 //   await mine.insert(phrases, { lang, text, norm, source }); // both owners filled in
 //   forLearner(db, id).list(users);                       // does not compile
 //
-// Three scopes, one per level of ownership:
+// Four scopes, one per level of ownership:
 //
-//   forUser(db, userId)                 account rows (learners, sessions, settings)
+//   forUser(db, userId)                 a grown-up's rows (sessions, settings)
+//   forFamily(db, familyId)             a family's rows (learners, prizes, PIN)
 //   forLearner(db, learnerId)           a learner's rows (its language profiles)
 //   forLanguageProfile(db, { id, learnerId })
 //                                       one language's rows (packs, folders,
@@ -52,7 +53,7 @@ import type * as schema from "./schema.ts";
  *  in the app, PGlite in the tests). */
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-export type OwnerKey = "learnerId" | "userId" | "languageProfileId";
+export type OwnerKey = "learnerId" | "userId" | "familyId" | "languageProfileId";
 
 /** A table whose rows are owned through column(s) `K`. */
 export type OwnedTable<K extends OwnerKey> = PgTable & { [P in K]: PgColumn };
@@ -110,8 +111,8 @@ export interface OwnedScope<K extends OwnerKey, X extends OwnerKey = never> {
   removeAllOwned<T extends Fits<K, X>>(table: T): Promise<Row<T>[]>;
 }
 
-const SCOPE_OF: Record<OwnerKey, string> = { userId: "forUser", learnerId: "forLearner", languageProfileId: "forLanguageProfile" };
-const OWNER_NAME: Record<OwnerKey, string> = { userId: "user", learnerId: "learner", languageProfileId: "language profile" };
+const SCOPE_OF: Record<OwnerKey, string> = { userId: "forUser", familyId: "forFamily", learnerId: "forLearner", languageProfileId: "forLanguageProfile" };
+const OWNER_NAME: Record<OwnerKey, string> = { userId: "user", familyId: "family", learnerId: "learner", languageProfileId: "language profile" };
 
 /**
  * A scope over the rows owned through every key of `owners` (all must
@@ -218,8 +219,11 @@ function scope<K extends OwnerKey, X extends OwnerKey>(db: Db, owners: Record<K,
 export const forLearner = (db: Db, learnerId: string): OwnedScope<"learnerId", "languageProfileId"> =>
   scope(db, { learnerId }, "learnerId", ["languageProfileId"]);
 
-/** Account rows a user owns: learners, auth sessions, settings, agent messages. */
+/** Rows one grown-up owns: auth sessions, settings, agent messages. */
 export const forUser = (db: Db, userId: string): OwnedScope<"userId"> => scope(db, { userId }, "userId", []);
+
+/** Rows a family owns (ld-f85): learners, the prize shelf, the grown-up PIN. */
+export const forFamily = (db: Db, familyId: string): OwnedScope<"familyId"> => scope(db, { familyId }, "familyId", []);
 
 /** What identifies a language profile's rows: the profile and its learner. */
 export interface LanguageProfileRef {

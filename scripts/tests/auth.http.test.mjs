@@ -23,7 +23,7 @@ import {
   updateLanguageProfile,
 } from "../db/accounts.ts";
 import * as schema from "../db/schema.ts";
-import { agentMessages, authSessions, languageProfiles, learners, userSettings, users } from "../db/schema.ts";
+import { agentMessages, authSessions, families, familyMembers, languageProfiles, learners, userSettings, users } from "../db/schema.ts";
 
 const root = copyFixture();
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "lingo-dojo-data-"));
@@ -621,6 +621,34 @@ test("languages across learners and accounts: another learner's or another accou
 
 /* ------------------------------- cross-tenant ----------------------------- */
 
+test("a family's second grown-up shares its learners, signs in as themselves and is refused another family's", async () => {
+  const { db } = await freshRoutes();
+  const robin = await as(db, "robin", { learners: [ADULT, KID] });
+  const other = await as(db, "mallory", { learners: [{ ...ADULT, name: "Mo" }] });
+  // Lee joins Robin's family (ld-f85.3 will do this with an invite): their
+  // own new family goes, their membership moves.
+  const lee = await addUser(db, "lee", PASSWORD);
+  await db.update(familyMembers).set({ familyId: robin.user.id, role: "grownup" }).where(eq(familyMembers.userId, lee.user.id));
+  await db.delete(families).where(eq(families.id, lee.user.id));
+  const c = anon();
+  await c.login("lee");
+
+  const me = (await c.call("GET", "/api/auth/me")).body;
+  assert.equal(me.user.username, "lee", "signed in as themselves");
+  assert.deepEqual(me.learners.map((l) => l.name), ["Sam", "Pip"], "the family's learners");
+  await c.pick("Sam");
+  assert.equal((await c.call("GET", "/api/auth/me")).body.learner.name, "Sam");
+  const [session] = await db.select().from(authSessions).where(eq(authSessions.userId, lee.user.id));
+  assert.equal(session.familyId, robin.user.id, "the session is in the family");
+
+  // A learner archived by one grown-up is gone for the other.
+  await robin.c.call("POST", `/api/learners/${robin.learners[1].id}/archive`);
+  assert.deepEqual((await c.call("GET", "/api/learners")).body.learners.map((l) => l.name), ["Sam"]);
+  // Another family's learner is a 404, as for any other account.
+  assert.equal((await c.call("PUT", "/api/auth/learner", { learnerId: other.learners[0].id })).status, 404);
+  assert.equal((await other.c.call("PUT", "/api/auth/learner", { learnerId: robin.learners[0].id })).status, 404);
+});
+
 test("cross-tenant: a second user never sees or changes the first user's learners, settings or agent chat", async () => {
   const { db } = await freshRoutes();
   const a = await as(db, "robin", { admin: true, learners: [ADULT, KID] });
@@ -635,7 +663,7 @@ test("cross-tenant: a second user never sees or changes the first user's learner
   assert.equal((await b.c.call("PATCH", `/api/learners/${sam.id}`, { name: "Hijacked" })).status, 404);
   assert.equal((await b.c.call("POST", `/api/learners/${pip.id}/archive`)).status, 404);
   assert.equal((await b.c.call("PUT", "/api/auth/learner", { learnerId: sam.id })).status, 404);
-  const rows = await db.select().from(learners).where(eq(learners.userId, a.user.id));
+  const rows = await db.select().from(learners).where(eq(learners.familyId, a.user.id));
   assert.deepEqual(rows.map((r) => [r.name, r.archivedAt]), [["Sam", null], ["Pip", null]]);
   assert.equal((await b.c.call("GET", "/api/content")).body.profile.learner_name, undefined, "no learner picked: no profile, never Sam's");
   // The session table refuses another user's learner even past the route.

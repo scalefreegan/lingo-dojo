@@ -11,8 +11,14 @@
  *  `profileId`, `conversationId`, `phraseIds`. */
 export async function seedBank(query) {
   const one = async (text, params) => (await query(text, params))[0];
-  const user = async (name) => one("insert into users (username, password_hash) values ($1, 'not-a-real-hash') returning id", [name]);
-  const learner = async (userId, name) => one("insert into learners (user_id, name, mode, native_language) values ($1, $2, 'adult', 'English') returning id", [userId, name]);
+  // A user and the family it owns, with its id (accounts.ts createOwnFamily).
+  const user = async (name) => {
+    const row = await one("insert into users (username, password_hash) values ($1, 'not-a-real-hash') returning id", [name]);
+    await one("insert into families (id, name) values ($1, $2) returning id", [row.id, name]);
+    await one("insert into family_members (user_id, family_id, role) values ($1, $1, 'owner') returning user_id", [row.id]);
+    return row;
+  };
+  const learner = async (userId, name) => one("insert into learners (family_id, name, mode, native_language) values ($1, $2, 'adult', 'English') returning id", [userId, name]);
   const profile = async (learnerId, lang) => one("insert into language_profiles (learner_id, target_language) values ($1, $2) returning id", [learnerId, lang]);
 
   /** A language's bank: `words` as phrases (each with a reviewed card;

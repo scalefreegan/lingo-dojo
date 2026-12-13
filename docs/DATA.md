@@ -177,7 +177,8 @@ another owner's row:
 | `reviews.conversation_id` | `conversations (id, learner_id)`, and `(id, language_profile_id)` (migration 0003) |
 | `phrase_examples.conversation_id` | `conversations (id, learner_id)`, and `(id, language_profile_id)` (migration 0003) |
 | `phrase_examples.turn_id` | `turns (id, learner_id)`, and `(id, language_profile_id)` (migration 0003) |
-| `auth_sessions.learner_id` | `learners (id, user_id)` |
+| `auth_sessions.learner_id` | `learners (id, family_id)` (migration 0031; `user_id` before) |
+| `auth_sessions.user_id` | `family_members (user_id, family_id)` (migration 0031) |
 | `auth_sessions.language_profile_id` | `language_profiles (id, learner_id)` (migration 0002) |
 
 On delete they null only the link column: `ON DELETE SET NULL (col)`, which
@@ -198,7 +199,7 @@ no change missing from the snapshot, and checks the delete columns in the
 catalog.
 
 **The owned-row helper** is `scripts/db/owned.ts`:
-`forLearner(db, learnerId)`, `forUser(db, userId)` and
+`forLearner(db, learnerId)`, `forUser(db, userId)`, `forFamily(db, familyId)` (ld-f85) and
 `forLanguageProfile(db, { id, learnerId })` return a scope with
 `list`, `get`, `insert`, `insertOrIgnore` (added in phase 2), `upsert`, `update`, `remove`, `removeAllOwned` and
 `where`. Each one adds `owner = id and (cond)`, or stamps the owner on insert.
@@ -233,12 +234,17 @@ zero-users check of the first run). As built, every account query is in
 ```
 users           id, username (unique, lowercased), password_hash, is_admin,
                 created_at, disabled_at
-auth_sessions   id (sha256 of the cookie token), user_id, learner_id (active;
-                one of user_id's learners, composite key),
+families        id, name, created_at   (0030; a family made with its first
+                grown-up has that grown-up's id)
+family_members  user_id (pk: one family per user), family_id, role
+                (owner|grownup), created_at; unique (user_id, family_id)
+auth_sessions   id (sha256 of the cookie token), user_id, family_id
+                ((user_id, family_id) → family_members, cascade), learner_id
+                (active; one of the family's learners, composite key),
                 language_profile_id (active; one of learner_id's languages,
                 composite key), created_at, expires_at, last_seen_at
-learners        id, user_id, name, mode (adult|kids), native_language,
-                created_at, archived_at; unique (id, user_id)
+learners        id, family_id, name, mode (adult|kids), native_language,
+                created_at, archived_at; unique (id, family_id)
 language_profiles id, learner_id, target_language, target_variant,
                 native_language (0028), level, goals, notes, created_at,
                 last_used_at, archived_at;
@@ -952,7 +958,26 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   `data/chat.jsonl` → `agent_messages`. After that the running app reads and
   writes none of those files; the profiles stay as seeds and for the export
   CLI. This does the learner and settings half of the one-time import below.
-- **Learners:** after login, a "Who's practicing?" picker lists the account's
+- **Families (ld-f85, migrations 0030 and 0031):** a family owns the
+  learners, the prize shelf (`prizes.family_id`) and the grown-up PIN
+  (`grownup_pins.family_id`); several grown-ups (users) may belong to one
+  (`family_members`, one family per user, `owner` or `grownup`), each
+  signing in as themselves. A grown-up's own rows stay theirs: sessions,
+  voice settings, the agent's model and chat, the admin flag. A new user
+  (`createUser`, the first run) owns a new family that takes their id, as
+  0030 made one for every account there was (named for its username,
+  every learner, prize, PIN and session pointed at it); 0031 made the
+  columns NOT NULL and dropped the `user_id` ones (two migrations so
+  drizzle-kit never asks whether `family_id` is `user_id` renamed). So a
+  founder's family id is their user id, and what was keyed by the account
+  before (picture and audio folders, the background slots, a recap's
+  model and reading votes, `languageProfileOwner`'s `familyId`) keeps its
+  key. The session carries its family (`auth_sessions.family_id`, whose
+  key to the membership ends it if the grown-up leaves) and the handler's
+  `ctx.family` (`{ id, role }`); every learner, prize and PIN read goes
+  through `ctx.family.id`, never `ctx.user.id`. Joining a family is
+  ld-f85.3 (invites); Google sign-in ld-f85.2.
+- **Learners:** after login, a "Who's practicing?" picker lists the family's
   learners (with Add). The choice is stored on the auth session (`learner_id`).
   The top bar shows the learner and switches between them. Switching to a kids
   learner switches to kids mode, so the mode now comes from the learner. As
@@ -963,8 +988,8 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   /api/learners/:id` (the mode can't change), `POST /api/learners/:id/archive`
   (kept, out of the picker; sessions that had it go back to the picker) and
   `PUT /api/auth/learner {learnerId}` (null clears it; a learner lands on
-  its last-used language). Every learner id is looked up through the user's
-  own scope, so another account's id is a 404, the same as a missing one.
+  its last-used language). Every learner id is looked up through the family's
+  own scope, so another family's id is a 404, the same as a missing one.
   A learner's languages: see Language profiles.
 - **Per-user settings:** voice settings and casting (`user_settings.voice`),
   the agent's model (`user_settings.model`) and its chat (`agent_messages`,
@@ -4579,7 +4604,7 @@ The adult Progress page (the menu's **Progress**; hidden for a kids learner,
 who gets no streak, and whose session the route refuses with a 403) counts rows that already exist. No table, no points or
 XP: every number is a count. Pure rules in `scripts/progress.mjs`, reads in
 `scripts/db/progress.ts` (each language through `forLanguageProfile`, the
-household through `forUser`), the route `GET /api/progress?tz=`
+household through `forFamily`), the route `GET /api/progress?tz=`
 (`web/server/progress.ts`, `learner: true`; 400 for a `tz` that isn't whole
 minutes within ±14 h, absent is UTC).
 
@@ -4662,7 +4687,7 @@ it uses only pictures that are already ready. Code:
   - `from_pile` is null exactly for `earned` and `added`.
   - A pile's count is the moves into it minus the moves out of it
     (`pileCounts`); `stickers.pile` is a cache of that.
-- **`grownup_pins`**: one row per account (`user_id`).
+- **`grownup_pins`**: one row per family (`family_id`; `user_id` before 0031).
   - Columns: `pin_hash` (scrypt, like a password), `fails` and
     `locked_until`.
 
@@ -4729,7 +4754,7 @@ plays the game's word audio.
 - **The child:** `POST /api/stickers/:id/place {to: "build" | "jar"}` places
   a `waiting` sticker once. Placing it again is a 409; moving it later is a
   grown-up's job.
-- **The PIN:** a 4-digit PIN, one per account, sent as the
+- **The PIN:** a 4-digit PIN, one per family, sent as the
   `X-Grownup-PIN` header.
   - Set or changed with the account's password: `POST /api/stickers/pin
     {password, pin}`. A wrong password is a 403 `pin_password`, throttled
@@ -4782,7 +4807,7 @@ model call. Code:
   - Complete is never stored: it is the build pile's count (a ledger sum)
     reaching `pieces`. Stickers placed before any goal existed count.
   - Handed over, the row is frozen: it is what was handed over.
-- **`prizes`**, the account's (`forUser`): one shelf for the family.
+- **`prizes`**, the family's (`forFamily`, `family_id` since 0031): one shelf for the family.
   `name` (1–24), `icon` (an id of `PRIZE_ICONS`, a fixed set of emoji;
   never text a grown-up typed), `cost` (1–999 stickers),
   `only_for_learner_id` (a learner of the same account by a composite

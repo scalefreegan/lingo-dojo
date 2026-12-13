@@ -196,7 +196,9 @@ async function run(profile: LanguageProfileRef, conv: Conversation, claim: strin
       offered: offered != null,
       kids: conv.mode === "kids",
     });
-    const model = await getModel(owner.userId);
+    // A family has its founder's id (accounts.ts createOwnFamily): the
+    // founder's model setting, as before families.
+    const model = await getModel(owner.familyId);
     let why = "";
     let logged = "";
     for (let attempt = 1; attempt <= TRIES; attempt++) {
@@ -248,7 +250,7 @@ async function run(profile: LanguageProfileRef, conv: Conversation, claim: strin
         // failure here is logged, never the recap's. A kids session's recap
         // settles the child's own marks and votes for nothing shared (a
         // kids learner corrects nothing by hand either).
-        await settleRecapReadings(profile, conv.mode === "kids" ? null : owner.userId, conv.id, zhLocale, read.judged, rows, { kids: conv.mode === "kids" }).catch((e) => console.error(`[lingo-dojo] recap of conversation ${conv.id}: readings: ${detail(e)}`));
+        await settleRecapReadings(profile, conv.mode === "kids" ? null : owner.familyId, conv.id, zhLocale, read.judged, rows, { kids: conv.mode === "kids" }).catch((e) => console.error(`[lingo-dojo] recap of conversation ${conv.id}: readings: ${detail(e)}`));
       }
       return;
     }

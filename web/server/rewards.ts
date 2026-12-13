@@ -72,7 +72,7 @@ const handOver = (r: RedemptionRow): HandOver => ({ id: r.id, kind: r.kind, name
 /** What the child sees: the live goal (with how far the build is) and the
  *  shelf as it is for them. */
 export async function childRewards(ctx: LearnerCtx, piles?: StickerPiles): Promise<{ goal: BuildGoal | null; shelf: Prize[] }> {
-  const [g, shelf, p] = await Promise.all([liveGoal(rawDb(), ctx.learner.id), listPrizes(rawDb(), ctx.user.id, ctx.learner.id), piles ?? pilesOf(ctx.learner.id)]);
+  const [g, shelf, p] = await Promise.all([liveGoal(rawDb(), ctx.learner.id), listPrizes(rawDb(), ctx.family.id, ctx.learner.id), piles ?? pilesOf(ctx.learner.id)]);
   return { goal: g ? childGoal(g, p.build) : null, shelf: shelf.map(childPrize) };
 }
 
@@ -96,7 +96,7 @@ const refused = (e: unknown): never => {
 
 /** The account's kids learners, live ones: who a prize can be "only for". */
 async function kidsLearners(ctx: LearnerCtx) {
-  return (await listLearners(rawDb(), ctx.user.id)).filter((l) => l.mode === "kids");
+  return (await listLearners(rawDb(), ctx.family.id)).filter((l) => l.mode === "kids");
 }
 
 /**
@@ -118,7 +118,7 @@ const grownPrize = (p: PrizeRow): GrownUpPrize => ({ ...childPrize(p), onlyFor: 
 async function rewardsReply(ctx: LearnerCtx): Promise<GrownUpRewardsReply> {
   const [g, shelf, kids, done, piles] = await Promise.all([
     liveGoal(rawDb(), ctx.learner.id),
-    listPrizes(rawDb(), ctx.user.id),
+    listPrizes(rawDb(), ctx.family.id),
     kidsLearners(ctx),
     handOversOf(rawDb(), ctx.learner.id),
     pilesOf(ctx.learner.id),
@@ -192,29 +192,29 @@ export async function handleRewards(req: IncomingMessage, res: ServerResponse, c
     if (req.method !== "POST") return notAllowed(res, "POST");
     if (a === undefined) {
       const v = await prizeFields(ctx, await readJsonBody(req));
-      const p = await addPrize(rawDb(), ctx.user.id, v).catch(refused);
+      const p = await addPrize(rawDb(), ctx.family.id, v).catch(refused);
       sendJson(res, 201, { prize: grownPrize(p) });
       return true;
     }
     const id = prizeId(a);
     if (b === undefined) {
-      const had = (await listPrizes(rawDb(), ctx.user.id)).find((p) => p.id === id);
+      const had = (await listPrizes(rawDb(), ctx.family.id)).find((p) => p.id === id);
       if (!had) throw new HttpError(404, "That prize isn't on the shelf.");
       const v = await prizeFields(ctx, await readJsonBody(req), had.onlyForLearnerId);
-      const p = await editPrize(rawDb(), ctx.user.id, id, v);
+      const p = await editPrize(rawDb(), ctx.family.id, id, v);
       if (!p) throw new HttpError(404, "That prize isn't on the shelf.");
       sendJson(res, 200, { prize: grownPrize(p) });
       return true;
     }
     if (b === "remove" && rest.length === 3) {
-      if (!(await removePrize(rawDb(), ctx.user.id, id))) throw new HttpError(404, "That prize isn't on the shelf.");
+      if (!(await removePrize(rawDb(), ctx.family.id, id))) throw new HttpError(404, "That prize isn't on the shelf.");
       sendJson(res, 200, { ok: true });
       return true;
     }
     if (b === "handover" && rest.length === 3) {
       const r = readPrizeHandOver(await readJsonBody(req));
       if (r.error !== undefined) throw new HttpError(400, r.error);
-      const done = await handOverPrize(rawDb(), { userId: ctx.user.id, learnerId }, id, r.value).catch(refused);
+      const done = await handOverPrize(rawDb(), { familyId: ctx.family.id, learnerId }, id, r.value).catch(refused);
       sendJson(res, 200, await handOverReply(ctx, done.redemption, done.replayed));
       return true;
     }

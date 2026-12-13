@@ -358,7 +358,7 @@ export async function handleStockAdmin(req: IncomingMessage, res: ServerResponse
   if (req.method !== "POST") return methodNotAllowed(res, "POST");
   if (parts.length === 1 && parts[0] === "concepts") {
     const body = await readJsonBody(req);
-    const names = (await listLearners(rawDb(), ctx.user.id, { archived: true })).map((l) => l.name);
+    const names = (await listLearners(rawDb(), ctx.family.id, { archived: true })).map((l) => l.name);
     const r = readNewConcept(body, await stockList(), names);
     if (r.error !== undefined) throw new HttpError(400, r.error);
     if (!(await addCustomStockConcept(rawDb(), r.concept, ctx.user.id))) throw new HttpError(409, `There is already a shared picture called "${r.concept.id}".`);

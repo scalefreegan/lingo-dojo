@@ -209,7 +209,7 @@ or suspended, in the Familiar or Mastered band (`recallBank` and the bank's
 turn that has text) and practice answers (`reviews` other than `session`); an active
 day (practice's 4 a.m. rollover in the page's `tz`) has a finished session
 or 5 answers, and the streak runs to today or yesterday, across the
-learner's languages. The household lists the account's live learners, kids
+learner's languages. The household lists the family's live learners, kids
 too, numbers only. Pure rules `scripts/progress.mjs`, reads
 `scripts/db/progress.ts`. Every `LanguageInfo` carries `locale` and a
 conversation summary `targetLocale` (`localeFor`); `flagFor`
@@ -230,7 +230,7 @@ Stickers and the grown-up PIN (ld-j09.2, migration 0025, docs/DATA.md
 - **Placing.** The child places each new one once, on the big build or in
   the treat jar (`POST /api/stickers/:id/place`). Every pile change writes
   `sticker_moves`, the append-only ledger, whose sums are the counts.
-- **The PIN.** One 4-digit grown-up PIN per account (`grownup_pins`,
+- **The PIN.** One 4-digit grown-up PIN per family (`grownup_pins`,
   scrypt), set with the account's password. It is sent as `X-Grownup-PIN`
   and checked on every grown-up route (`requirePin` in
   `web/server/pin.ts`): add, remove (with a note), move a placed sticker,
@@ -251,7 +251,7 @@ The big build and the prize shelf (ld-j09.3, migration 0026, docs/DATA.md
   (`web/shared/build.ts`, `BuildPicture.tsx`): at most 60 pieces, one
   standing for several above that, the exact count only in text; no image,
   no brand.
-- **The prize shelf** (`prizes`, the account's, `forUser`): name, an icon
+- **The prize shelf** (`prizes`, the family's, `forFamily`): name, an icon
   id from the fixed `PRIZE_ICONS`, cost 1–999, optional "only for" one of
   the account's kids learners; at most 12 live (under `lockUser`); starts
   empty, the form suggests four. A child's shelf never shows another
@@ -278,6 +278,14 @@ The big build and the prize shelf (ld-j09.3, migration 0026, docs/DATA.md
   can be sent. A prize only for a learner archived since keeps its
   `onlyFor` on Save (named "a learner who was removed"); a new one can't
   name them.
+Families (ld-f85, migrations 0030 and 0031, docs/DATA.md §Auth "Families"):
+a family owns the learners, the prize shelf and the grown-up PIN
+(`family_id`, `forFamily` in `scripts/db/owned.ts`); grown-ups belong to
+one through `family_members` (owner | grownup) and sign in as themselves.
+A new user owns a new family with their own id (`createUser`), so a
+founder's family id is their user id. Handlers read learners, prizes and
+the PIN through `ctx.family.id`, never `ctx.user.id`; sessions, settings,
+agent chat and the admin flag stay per grown-up.
 A learner's name and picture (ld-9sp, migration 0027, docs/DATA.md §A
 learner's name and picture): Who's practicing edits a learner in place
 (`EditLearner` in `LearnerPicker.tsx`): the name, and `learners.avatar`, null

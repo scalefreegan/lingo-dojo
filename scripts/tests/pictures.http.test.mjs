@@ -509,8 +509,8 @@ test("a name added after the check stops the drawing too: no picture, no call; t
   openai.mode = "down";
   await drawAll(pip);
   assert.deepEqual((await picturesOf(pip)).map((r) => r.status), ["pending", "pending", "pending"]);
-  const [{ user_id }] = await q("select l.user_id from learners l join language_profiles p on p.learner_id = l.id where p.id = $1", [pip.languageId]);
-  await q("insert into learners (user_id, name, mode, native_language) values ($1, 'Ruby', 'kids', 'English'), ($1, 'Bo', 'kids', 'English')", [user_id]);
+  const [{ user_id }] = await q("select l.family_id as user_id from learners l join language_profiles p on p.learner_id = l.id where p.id = $1", [pip.languageId]);
+  await q("insert into learners (family_id, name, mode, native_language) values ($1, 'Ruby', 'kids', 'English'), ($1, 'Bo', 'kids', 'English')", [user_id]);
   openai.mode = "ok";
   openai.calls = [];
   resetPictureMemory();
@@ -678,7 +678,7 @@ test("a removed picture's file is kept while another row names it", async () => 
 
 /* ------------------- ld-8ou: a busy background slot is waited for ------------------ */
 
-const userOf = async (who) => (await q("select l.user_id from learners l join language_profiles p on p.learner_id = l.id where p.id = $1", [who.languageId]))[0].user_id;
+const userOf = async (who) => (await q("select l.family_id as user_id from learners l join language_profiles p on p.learner_id = l.id where p.id = $1", [who.languageId]))[0].user_id;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Take the user's background slot (as cloze writing would) until release(). */
 function holdSlot(userId) {

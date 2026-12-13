@@ -135,7 +135,7 @@ test("the household: the account's live learners, kids too, numbers only; never 
   const [, pip] = learners;
   await addUser(testDb.db, `other${++n}`, undefined, { learners: [{ ...ADULT, name: "Kit" }] });
   // An archived learner of this account isn't listed.
-  await q(`insert into learners (user_id, name, mode) select user_id, 'Gone', 'adult' from learners where id = $1`, [pip.id]);
+  await q(`insert into learners (family_id, name, mode) select family_id, 'Gone', 'adult' from learners where id = $1`, [pip.id]);
   await q(`update learners set archived_at = now() where name = 'Gone'`);
   await q(
     `insert into conversations (learner_id, language_profile_id, pack_snapshot, title, mode, target_language, ended_at, extraction_status)
