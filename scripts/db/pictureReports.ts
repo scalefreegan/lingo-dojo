@@ -46,8 +46,10 @@ export async function kidsReportedConcepts(db: Db): Promise<string[]> {
   const rows = await db
     .selectDistinct({ id: pictureReports.conceptId })
     .from(pictureReports)
-    .innerJoin(users, eq(users.id, pictureReports.userId))
-    .where(and(eq(pictureReports.reason, "kids"), isNull(pictureReports.resolvedAt), eq(users.selfSignup, false)) as SQL)
+    // A left join: a report whose author was deleted (user_id set null)
+    // still holds; only a known self-made author's is passed over.
+    .leftJoin(users, eq(users.id, pictureReports.userId))
+    .where(and(eq(pictureReports.reason, "kids"), isNull(pictureReports.resolvedAt), sql`coalesce(${users.selfSignup}, false) = false`) as SQL)
     .orderBy(asc(pictureReports.conceptId));
   return rows.map((x) => x.id);
 }

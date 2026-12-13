@@ -438,3 +438,15 @@ test("a family an account made by sign-up or Google started never shares its dra
   assert.equal(drawn?.state, "ready", "drawn for the family itself");
   assert.equal((await q("select count(*)::int as n from picture_stock_concepts where origin = 'drawing'"))[0].n, before, "nothing shared");
 });
+
+test("a self-made family's learner names never block another family's drawing (ld-f85.2)", async () => {
+  const blocker = await someone(KID, { name: "Backpack" });
+  void blocker;
+  const [{ id }] = await q("select id from users where username = $1", [`pool${n}`]);
+  await q("update users set self_signup = true where id = $1", [id]);
+  const sam = await someone({ ...ADULT, name: "Sam" });
+  assert.equal((await sam.call("POST", "/api/phrases", { text: "la mochila", meaning: "backpack", starred: false })).status, 201);
+  await sam.call("POST", "/api/pictures/fill");
+  await settled();
+  assert.equal((await q("select count(*)::int as n from picture_stock_concepts where origin = 'drawing' and 'backpack' = any(words)"))[0].n, 1, "shared despite the self-made family's learner");
+});

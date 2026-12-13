@@ -347,14 +347,22 @@ export async function listLearners(db: Db, familyId: string, opts: { archived?: 
 }
 
 /**
- * Every learner name on the install, archived ones too (the shared picture
+ * Every learner name in a trusted family, archived ones too (the shared picture
  * pool, ld-ec9): a learner's drawing or word joins the pool every account
  * sees only when no word of it names any learner anywhere, so this reads
  * across users on purpose. Names only, never who they belong to; they go
  * nowhere but the name check (pictures.mjs nameWords).
  */
 export async function allLearnerNames(db: Db): Promise<string[]> {
-  const rows = await db.selectDistinct({ name: learners.name }).from(learners);
+  // Only families an admin's account started (familyTrusted): those are the
+  // only ones whose drawings are shared, and a self-made family's names
+  // (anyone on the tailnet can add a learner called "the of and") must not
+  // be able to block everyone's drawings and pool words (ld-f85.2).
+  const rows = await db
+    .selectDistinct({ name: learners.name })
+    .from(learners)
+    .innerJoin(users, eq(users.id, learners.familyId))
+    .where(eq(users.selfSignup, false));
   return rows.map((r) => r.name);
 }
 

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from "jose";
 import { serveApi } from "./connect-stack.mjs";
 import { copyFixture } from "./helpers.mjs";
@@ -321,4 +321,19 @@ test("a wrong password for an account Google made costs the same scrypt as any o
   const missing = await time("nobody-else");
   const google = await time("timed");
   assert.ok(google > missing / 3, `a Google account's refusal took ${google.toFixed(1)} ms, a missing user's ${missing.toFixed(1)} ms`);
+});
+
+test("a self-made account can vote for a reading on the list but never add one", async () => {
+  const { db } = await freshRoutes();
+  await addUser(db, "robin");
+  const x1 = (await (await post("/api/auth/signup", { username: "x1", password: PASSWORD })).json()).user.id;
+  const count = async () => (await db.execute(sql`select count(*)::int as n from shared_readings`)).rows[0].n;
+  const word = { word: "一宿", key: "一宿", reading: "yī xiǔ", scope: "all" };
+  assert.equal(await propose(db, word, "user", x1), "suggested");
+  assert.equal(await count(), 0, "no row added");
+  const robin = (await db.select().from(users).where(eq(users.username, "robin")))[0].id;
+  assert.equal(await propose(db, word, "user", robin), "suggested");
+  assert.equal(await count(), 1);
+  assert.equal(await propose(db, word, "user", x1), "suggested", "a vote on the row is fine");
+  assert.equal((await db.execute(sql`select count(*)::int as n from shared_reading_votes`)).rows[0].n, 2);
 });

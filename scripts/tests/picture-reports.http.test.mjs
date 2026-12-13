@@ -238,3 +238,14 @@ test("a 'not right for kids' report from an account made by sign-up or Google is
   assert.deepEqual((await reports()).map((r) => r.reason), ["kids"], "stored for the admin");
   assert.equal(await kidSees(), true, "still shown to kids");
 });
+
+test("a kids report whose author was deleted still holds the picture from kids", async () => {
+  const pip = await someone([KID]);
+  await word(pip, "der Hund", "dog");
+  const kidSees = async () => (await pip.call("GET", "/api/stock-pictures")).body.concepts.some((c) => c.id === "dog");
+  const sam = await someone();
+  const id = await word(sam, "el perro", "dog");
+  assert.equal((await redraw(sam, id, { reason: "kids" })).body.reported, true);
+  await q("update picture_reports set user_id = null");
+  assert.equal(await kidSees(), false, "still held");
+});

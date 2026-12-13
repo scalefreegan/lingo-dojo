@@ -994,7 +994,12 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   (the user whose id is the family's) is self-made never shares its
   drawings to the pool (`familyTrusted`), and a self-made account's "not
   right for kids" report is listed for the admin but holds nothing
-  (`kidsReportedConcepts`). A wrong password for a Google-made account costs
+  (`kidsReportedConcepts`; a report whose author was deleted still holds).
+  A self-made account may vote for a shared reading already on the list
+  but never adds a row (rows count toward `MAX_SHARED` for everyone), and
+  the install-wide learner-name check (`allLearnerNames`) reads only
+  trusted families' learners, so a self-made family's names can't block
+  others' drawings or pool words. A wrong password for a Google-made account costs
   the same scrypt as any other refusal.
 - **Google sign-in (ld-f85.2, migration 0032):** `user_identities`
   (provider `google`, subject = the ID token's `sub`, user_id, the email for

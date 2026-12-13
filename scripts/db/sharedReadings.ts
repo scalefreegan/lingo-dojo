@@ -131,7 +131,12 @@ export async function propose(db: Db, entry: SharedEntry, source: SharedSource, 
     // One voter at a time per user: the daily count below is exact under
     // concurrent votes (no key update: it doesn't block rows referencing
     // the user).
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("no key update");
+    const [voter] = await tx.select({ self: users.selfSignup }).from(users).where(eq(users.id, userId)).for("no key update");
+    // An account made by sign-up or Google (ld-f85.2) may vote for a reading
+    // already on the list, never add one: anyone on the tailnet can make
+    // accounts, and new rows count toward MAX_SHARED for everyone. Its own
+    // choice still stands for its learner (reading_corrections).
+    if (voter?.self && !row) return "suggested";
     const [mine] = row ? await tx.select({ source: sharedReadingVotes.source }).from(sharedReadingVotes).where(and(eq(sharedReadingVotes.sharedReadingId, row.id), eq(sharedReadingVotes.userId, userId))) : [];
     const voted = !!mine;
     // A person's own choice after their recap's answer makes that vote theirs
