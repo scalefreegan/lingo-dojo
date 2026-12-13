@@ -23,6 +23,7 @@ import PracticeView from "./components/PracticeView";
 import PictureLibraryView from "./components/PictureLibraryView";
 import ProgressView from "./components/ProgressView";
 import SharedReadingsView from "./components/SharedReadingsView";
+import FeedbackView from "./components/FeedbackView";
 import StickerBookView from "./components/StickerBookView";
 import AgentDrawer from "./components/AgentDrawer";
 import ScriptProvider from "./components/ScriptProvider";
@@ -631,7 +632,7 @@ export default function App({
         <main className="flex-1 p-4 pb-[calc(1rem+var(--dock))]">
           <div className={`mx-auto flex w-full flex-col ${tab === "home" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
             {tab === "home" && (
-              <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
+              <HomeView learner={learner} language={language} newAccount={!!user.newAccount} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
                 warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
                 onStart={startScene} onStartPractice={startPractice} onTab={setTab} panel={homePanel} onPanel={setHomePanel} focusPanel={panelFocus} onPanelShown={() => setPanelFocus(false)}>
                 {/* Home's panels (ld-8fh): what were the Scene and Customize
@@ -717,6 +718,15 @@ export default function App({
             ))}
             {/* The shared readings list (ld-4i2): admins only (its routes are
                 admin-only too); anyone else on it by a stale tab is sent on. */}
+            {/* Grown-ups' feedback notes (ld-4zj): admins only, like the
+                readings list. */}
+            {tab === "feedback" && (user.isAdmin ? (
+              <FeedbackView />
+            ) : (
+              <p className="text-sm text-fg-3">
+                Feedback is read by an admin. <button type="button" className="underline" onClick={() => setTab("library")}>Open the Library</button>
+              </p>
+            ))}
             {tab === "readings" && (user.isAdmin ? (
               <SharedReadingsView />
             ) : (

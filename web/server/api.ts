@@ -10,6 +10,7 @@ import { handleConversations } from "./conversations.ts";
 import { handleContentFiles } from "./editor.ts";
 import { handleHiddenScenes } from "./hidden.ts";
 import { handleFamily, handleInvitePeek } from "./family.ts";
+import { handleFeedback, handleFeedbackAdmin } from "./feedback.ts";
 import { handleProgress } from "./progress.ts";
 import { handlePrefs } from "./prefs.ts";
 import { handleReadings, handleReadingsAdmin, handleSharedReadings } from "./readings.ts";
@@ -199,6 +200,10 @@ function mountRoutes(middlewares: ViteDevServer["middlewares"]): void {
   middlewares.use("/api/auth/invite", wrap(handleInvitePeek, { auth: "public" }));
   middlewares.use("/api/auth", wrap(handleAuth));
   middlewares.use("/api/learners", wrap(handleLearners));
+  // Send feedback (ld-4zj): any grown-up sends; an admin reads. The admin
+  // path is mounted first, on its own.
+  middlewares.use("/api/feedback/admin", wrap(handleFeedbackAdmin, { auth: "admin" }));
+  middlewares.use("/api/feedback", wrap(handleFeedback));
   // The family's grown-ups and invites (ld-f85.3): owner-only writes inside.
   middlewares.use("/api/family", wrap(handleFamily));
   // No cache: every library route re-reads content/ from disk, so an

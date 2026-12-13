@@ -94,7 +94,12 @@ export default function TopBar({
           { label: "Progress", active: tab === "progress", onSelect: go("progress"), testId: "menu-progress" },
           { label: "Picture library", active: tab === "pictures", onSelect: go("pictures"), testId: "menu-pictures" },
         ]),
-    ...(user.isAdmin ? [{ label: "Shared readings", active: tab === "readings", onSelect: go("readings"), testId: "menu-readings" }] : []),
+    ...(user.isAdmin
+      ? [
+          { label: "Shared readings", active: tab === "readings", onSelect: go("readings"), testId: "menu-readings" },
+          { label: "Feedback", active: tab === "feedback", onSelect: go("feedback"), testId: "menu-feedback" },
+        ]
+      : []),
   ];
   const tools: MenuLink[] = [
     { label: "Voice settings", onSelect: onVoiceSettings, testId: "menu-voice" },

@@ -17,7 +17,7 @@
 import type {
   ContentFileKind, ContentFileReply, ContentFileSave, ContentFileSaved, Problem,
   AssembleResult, ChatCommit, ChatDone, ChatError, ChatHeartbeat, ChatHistoryReply, ChatReply, ChatRequest, ChatStart,
-  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, SignupRequest, FamilyReply, InvitePeek, MadeInvite, GoogleNonceReply, GoogleSignInRequest, MeReply, Mode,
+  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, SignupRequest, FamilyReply, FeedbackListReply, FeedbackRequest, InvitePeek, MadeInvite, GoogleNonceReply, GoogleSignInRequest, MeReply, Mode,
   DeletedPacksReply, PackDeleteReply, PackInput, PackRestoreReply, PackRevisionsReply, PickLanguageRequest, PickLearnerRequest,
   PackMoveRequest, PackRenameRequest, PackWriteReply, PacksReply, ProfileReply, ProfileRequest, RecapReply, SettingsReply, SettingsRequest,
   VoiceCastReply, VoiceCastRequest, PhraseInput, PhraseLookupReply, PhraseReply, PhraseShow, PhraseSort, PhrasesReply, MasteryBand,
@@ -25,6 +25,7 @@ import type {
   Coaching, LibraryAddReply, LibraryAddRequest, LibraryReply, LibrarySort, TranscribeReply, TtsProvider, VoiceSettingsReply, VoiceSettingsRequest, VoiceSoundRequest, VoiceSpeakRequest, VoiceTurnErrorEvent, VoiceTurnLineEvent, VoiceTurnReply, VoiceTurnRequest, VoicesReply,
 } from "./types";
 import { PLAYBACK_RATE_HEADER } from "../shared/wire.ts";
+import { noteFailedCall } from "./diagnostics.ts";
 import type { PrefRequest } from "../shared/prefs.ts";
 import type { MyReadingsReply, WaitingWordsReply, ReadingSaveReply, ReadingSaveRequest, SharedReadingsAdminReply, SharedReadingsReply } from "../shared/readings.ts";
 
@@ -131,7 +132,17 @@ function pageHeaders(page: PageLearner): Record<string, string> {
 function send(url: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (pageLearner) for (const [k, v] of Object.entries(pageHeaders(pageLearner))) headers.set(k, v);
-  return fetch(url, { ...init, headers });
+  // A failed call is remembered (shape only) for a feedback note (ld-4zj).
+  return fetch(url, { ...init, headers }).then(
+    (res) => {
+      if (!res.ok) noteFailedCall(init.method ?? "GET", url, res.status);
+      return res;
+    },
+    (e: unknown) => {
+      noteFailedCall(init.method ?? "GET", url, "network");
+      throw e;
+    },
+  );
 }
 
 function check401(res: Response): void {
@@ -297,6 +308,17 @@ export function getFamily(): Promise<FamilyReply> {
 export function renameFamily(name: string): Promise<{ name: string }> {
   return req<{ name: string }>("/api/family", json({ name }, "PUT"));
 }
+/** POST /api/feedback — a grown-up's note, with the app's state if kept. */
+export function sendFeedback(body: FeedbackRequest): Promise<{ sent: true }> {
+  return req<{ sent: true }>("/api/feedback", json(body));
+}
+export function listFeedbackNotes(all: boolean): Promise<FeedbackListReply> {
+  return req<FeedbackListReply>(`/api/feedback/admin${all ? "?all=1" : ""}`);
+}
+export function markFeedbackNote(id: string, done: boolean): Promise<{ done: boolean }> {
+  return req<{ done: boolean }>(`/api/feedback/admin/${encodeURIComponent(id)}/done`, json({ done }));
+}
+
 export function makeInvite(): Promise<MadeInvite> {
   return req<MadeInvite>("/api/family/invites", { method: "POST" });
 }

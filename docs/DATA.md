@@ -978,6 +978,20 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   through `ctx.family.id`, never `ctx.user.id`. Joining a family is
   ld-f85.3 (invites). The roles have equal powers for now (decided
   2026-12-13); owner-only family management comes with invites.
+- **Feedback (ld-4zj, migration 0035):** any grown-up sends a note from
+  the account menu's **Send feedback** (and, for an account under 14 days
+  old, `user.newAccount`, from Home's "New here? Tell us how it's going");
+  never while a kids learner is on (403). `POST /api/feedback` `{text ≤
+  2000, page, context?}`, at most 10 a user a day (`FEEDBACK_DAILY`, under
+  the user's row lock). `context` is the app's state the form shows in full
+  before it goes and the sender may untick (`web/src/diagnostics.ts`: page,
+  mode, language and level, whether a scene was going, browser and screen,
+  the address's path only, the last 10 page errors and failed server calls
+  as method, path without query, status); the server adds its commit and
+  time, and drops a snapshot over 12 KB. No scene text, phrases or
+  recordings. Stored in `feedback` (the sender's name kept as it was);
+  read on the admin menu's **Feedback** page (`GET /api/feedback/admin`,
+  `POST …/<id>/done`, `auth: "admin"`). Nothing leaves the machine.
 - **Invites (ld-f85.3, migration 0034):** a family's owner invites
   another grown-up by a link, `#/join/<token>`, from the account menu's
   **Family** section (not shown while a kids learner is on) or `npm run

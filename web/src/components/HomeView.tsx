@@ -1,3 +1,4 @@
+import FeedbackForm from "./FeedbackForm";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { readRound } from "../practiceRound";
 import { listPhrases } from "../api";
@@ -11,7 +12,7 @@ import { scenesWord } from "../../shared/scenes.ts";
 import { Flag } from "./Flag";
 import { MinutesPicker } from "./GoTab";
 import { Kame, Mochi } from "./Mascots";
-import { Button } from "./ui";
+import { Button, Card } from "./ui";
 import type { HomePanel, SceneStatus, Tab } from "./shared";
 
 /* Home (ld-h47.3): where a page load lands. Who is here and in which
@@ -48,8 +49,11 @@ export default function HomeView({
   onPanel,
   focusPanel = false,
   onPanelShown,
+  newAccount = false,
   children,
 }: {
+  /** The grown-up's account is new (ld-4zj): Home asks how it's going. */
+  newAccount?: boolean;
   learner: LearnerInfo;
   language: LanguageInfo;
   /** The scene the draft holds ("" when none is picked). */
@@ -264,7 +268,28 @@ export default function HomeView({
           </button>
         )}
       </nav>
+
+      {/* New accounts (made in the last 14 days, ld-4zj) are asked how it's
+          going; everyone else finds Send feedback in the account menu. */}
+      {newAccount && !kids && <NewHereFeedback learner={learner} language={language} />}
     </div>
+  );
+}
+
+function NewHereFeedback({ learner, language }: { learner: LearnerInfo; language: LanguageInfo }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="mx-auto w-full max-w-xl" data-testid="home-feedback">
+      {open ? (
+        <Card>
+          <FeedbackForm page="home" mode={learner.mode} language={language} newAccount onDone={() => setOpen(false)} />
+        </Card>
+      ) : (
+        <p className="text-center text-sm text-fg-3">
+          New here? <button type="button" className={QUIET} onClick={() => setOpen(true)}>Tell us how it's going</button>
+        </p>
+      )}
+    </section>
   );
 }
 

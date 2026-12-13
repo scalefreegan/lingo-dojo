@@ -316,9 +316,18 @@ function credentials(body: unknown): { username: string; password: string } {
   return { username: normalizeUsername(b.username), password: typeof b.password === "string" ? b.password : "" };
 }
 
+/** An account this young is "new": Home offers it Send feedback (ld-4zj). */
+const NEW_ACCOUNT_MS = 14 * 24 * 3600 * 1000;
+
 /** What the handler and the page are told about a user. */
 export function authUserOf(user: User): AuthUser {
-  return { id: user.id, username: user.username, isAdmin: user.isAdmin, ...(user.passwordHash === NO_PASSWORD ? { passwordless: true as const } : {}) };
+  return {
+    id: user.id,
+    username: user.username,
+    isAdmin: user.isAdmin,
+    ...(user.passwordHash === NO_PASSWORD ? { passwordless: true as const } : {}),
+    ...(Date.now() - new Date(user.createdAt).getTime() < NEW_ACCOUNT_MS ? { newAccount: true as const } : {}),
+  };
 }
 
 /** A new session for the user: the row, then the cookie. */
