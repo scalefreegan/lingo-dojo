@@ -30,7 +30,9 @@ export default function AccountScreen({
   // was dead): let it go. A plain login keeps it for the join prompt.
   const onDone = useCallback(
     (me: MeReply) => {
-      if (me.invite) dropInvite();
+      // Joined, or dead: let it go. Full or failed: kept (the server's
+      // invite is still open; joining from the link may work later).
+      if (me.invite === "joined" || me.invite === "gone") dropInvite();
       done(me);
     },
     [done],

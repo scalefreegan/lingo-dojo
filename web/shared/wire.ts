@@ -481,8 +481,10 @@ export interface MeReply {
    *  (ld-f85.3; the account menu shows its name). */
   family?: { name: string; role: "owner" | "grownup" };
   /** Only on the reply to a sign-up or Google sign-up that held an invite:
-   *  whether the new account joined that family (else it has its own). */
-  invite?: "joined" | "gone";
+   *  whether the new account joined that family (else it has its own):
+   *  `gone` (used, cancelled, run out), `full` (8 grown-ups), `failed` (try
+   *  joining again from the link: the invite is kept). */
+  invite?: "joined" | "gone" | "full" | "failed";
   /** The active language's kept choices (docs/DATA.md §Kept choices); with
    *  no language active, none. */
   prefs?: import("./prefs.ts").PrefMap;

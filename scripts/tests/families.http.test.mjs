@@ -228,3 +228,33 @@ test("two grown-ups joining each other's families at once: never a 500 (one lock
     if (a.status === 200 || b.status === 200) break;
   }
 });
+
+test("an agent message that read the family's bank isn't kept once its grown-up is taken out (a run outlasting the removal)", async () => {
+  await fresh();
+  const robin = await owner();
+  const kim = (await (await post("/api/auth/signup", { username: "kim", password: PASSWORD, invite: await invite(robin) })).json()).user;
+  const [{ id: profile }] = await db.select({ id: languageProfiles.id }).from(languageProfiles);
+  assert.equal((await robin.call("DELETE", `/api/family/members/${kim.id}`)).status, 200);
+  await appendAgentMessage(db, kim.id, { role: "assistant", text: "the run's late reply" }, profile);
+  await appendAgentMessage(db, kim.id, { role: "assistant", text: "no bank" });
+  assert.deepEqual((await db.select({ text: agentMessages.text }).from(agentMessages).where(eq(agentMessages.userId, kim.id))).map((m) => m.text), ["no bank"]);
+});
+
+test("family writes are refused while a kids learner is on; a full family is 'full', and the invite stays open", async () => {
+  await fresh();
+  const robin = await owner("robin", [KID]);
+  await robin.pick(KID.name);
+  assert.equal((await robin.call("POST", "/api/family/invites")).status, 403);
+  assert.equal((await robin.call("GET", "/api/family")).status, 200, "seeing it is fine");
+
+  const ok = await owner("ok", []);
+  const token = await invite(ok);
+  const [{ familyId }] = await db.select({ familyId: familyMembers.familyId }).from(familyMembers).innerJoin(users, eq(users.id, familyMembers.userId)).where(eq(users.username, "ok"));
+  for (let i = 0; i < 7; i++) {
+    const { user } = await addUser(db, `g${i}`);
+    await db.update(familyMembers).set({ familyId, role: "grownup" }).where(eq(familyMembers.userId, user.id));
+  }
+  const r = await (await post("/api/auth/signup", { username: "ninth", password: PASSWORD, invite: token })).json();
+  assert.equal(r.invite, "full");
+  assert.equal((await post("/api/auth/invite", { token })).status, 200, "still open");
+});

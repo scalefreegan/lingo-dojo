@@ -41,7 +41,7 @@ export default function AuthGate() {
   const [invite, setInvite] = useState<{ token: string; family: string } | null>(null);
   // A new account whose invite died before it was made: it has a family of
   // its own, and is told so once.
-  const [inviteGone, setInviteGone] = useState(false);
+  const [inviteGone, setInviteGone] = useState<"gone" | "full" | "failed" | null>(null);
   useEffect(() => {
     const look = () => {
       const token = heldInvite();
@@ -192,8 +192,8 @@ export default function AuthGate() {
   }
   if (me.firstRun) return <AccountScreen kind="first-run" onDone={setMe} />;
   if (!me.user) return <AccountScreen kind="login" googleClientId={me.googleClientId} invite={invite ?? undefined} onDone={(m) => {
-    if (m.invite) setInvite(null);
-    if (m.invite === "gone") setInviteGone(true);
+    if (m.invite === "joined" || m.invite === "gone") setInvite(null);
+    if (m.invite && m.invite !== "joined") setInviteGone(m.invite);
     setMe(m);
   }} />;
   if (inviteGone) {
@@ -201,10 +201,13 @@ export default function AuthGate() {
       <main className="flex min-h-screen items-center justify-center p-4">
         <div className="flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-line bg-panel p-6 text-center" role="alert" data-testid="invite-gone">
           <p className="text-sm text-fg-2">
-            Your account is made, but the invite had been used, cancelled or had run out by then, so you have a family of your own for now. Ask for a new link to
-            join theirs.
+            {inviteGone === "gone"
+              ? "Your account is made, but the invite had been used, cancelled or had run out by then, so you have a family of your own for now. Ask for a new link to join theirs."
+              : inviteGone === "full"
+                ? "Your account is made, but that family already has as many grown-ups as it can, so you have a family of your own for now."
+                : "Your account is made, but joining the family didn't work just then. You'll be asked to join again next."}
           </p>
-          <button type="button" className="text-sm text-fg underline underline-offset-2" onClick={() => setInviteGone(false)}>
+          <button type="button" className="text-sm text-fg underline underline-offset-2" onClick={() => setInviteGone(null)}>
             Continue
           </button>
         </div>

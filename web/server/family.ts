@@ -70,6 +70,9 @@ export async function handleFamily(req: IncomingMessage, res: ServerResponse, ct
   if (rest.length) return sendJson(res, 404, { error: "no such route" });
   const ownerOnly = () => {
     if (!owner) throw new HttpError(403, "Only the family's owner can do that.");
+    // Not while a kids learner is on (the menu hides it; the route agrees):
+    // inviting and taking grown-ups out are a grown-up's.
+    if (ctx.learner?.mode === "kids") throw new HttpError(403, "Switch to a grown-up's learner to manage the family.");
   };
 
   if (!what) {
@@ -137,7 +140,7 @@ export async function handleFamily(req: IncomingMessage, res: ServerResponse, ct
  * family instead of keeping the one createUser made. A dead invite leaves
  * the account in its own family; the reply's `invite` says which.
  */
-export async function joinNewAccount(userId: string, raw: unknown): Promise<"joined" | "gone" | undefined> {
+export async function joinNewAccount(userId: string, raw: unknown): Promise<"joined" | "gone" | "full" | "failed" | undefined> {
   const token = inviteToken(raw);
   if (raw === undefined || raw === null || raw === "") return undefined;
   if (!token) return "gone";
@@ -145,9 +148,10 @@ export async function joinNewAccount(userId: string, raw: unknown): Promise<"joi
   // (a retry would find the name taken). It keeps its own family.
   try {
     const r = await acceptInvite(rawDb(), { tokenHash: hashInviteToken(token), userId });
-    return "joined" in r || "already" in r ? "joined" : "gone";
+    if ("joined" in r || "already" in r) return "joined";
+    return r.refused === "full" ? "full" : "gone";
   } catch (e) {
     console.warn("[lingo-dojo] invite: joining a new account failed:", String((e as Error)?.message || e));
-    return "gone";
+    return "failed";
   }
 }

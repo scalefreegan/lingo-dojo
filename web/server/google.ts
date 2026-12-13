@@ -174,7 +174,7 @@ export async function handleGoogle(req: IncomingMessage, res: ServerResponse): P
   if (!account) throw new HttpError(401, REFUSED);
   const db = rawDb();
   let user = await findIdentityUser(db, "google", account.subject);
-  let invite: "joined" | "gone" | undefined;
+  let invite: Awaited<ReturnType<typeof joinNewAccount>>;
   if (!user) {
     // A new account: the same day's cap per address as password sign-up.
     signupAttempt(req, res);
