@@ -29,6 +29,13 @@ function storableJson(v: unknown): unknown {
   return v;
 }
 
+/** Postgres's codes for text or JSON it won't store. */
+const UNSTORABLE = new Set(["22P02", "22P05", "22021"]);
+const pgCode = (e: unknown): string => {
+  const x = e as { code?: unknown; cause?: { code?: unknown } } | null;
+  return String(x?.code ?? x?.cause?.code ?? "");
+};
+
 /** The largest snapshot kept, as JSON. */
 const CONTEXT_MAX = 12 << 10;
 
@@ -67,13 +74,18 @@ export async function handleFeedback(req: IncomingMessage, res: ServerResponse, 
       : null;
   const note = { userId: ctx.user.id, username: ctx.user.username, text, page, context };
   try {
-    await addFeedback(rawDb(), note);
+    try {
+      await addFeedback(rawDb(), note);
+    } catch (e) {
+      // Only Postgres refusing the snapshot's text (bad JSON or encoding)
+      // sends the note without it; any other failure is the request's.
+      if (!context || !UNSTORABLE.has(pgCode(e))) throw e;
+      console.warn("[lingo-dojo] feedback: state not storable, kept the note without it:", pgCode(e));
+      await addFeedback(rawDb(), { ...note, context: null });
+    }
   } catch (e) {
     if (e instanceof FeedbackLimitError) throw new HttpError(429, e.message);
-    // A snapshot Postgres still won't take: the note goes without it.
-    if (!context) throw e;
-    console.warn("[lingo-dojo] feedback: state not storable, kept the note without it:", String((e as Error)?.message || e));
-    await addFeedback(rawDb(), { ...note, context: null });
+    throw e;
   }
   sendJson(res, 201, { sent: true });
 }

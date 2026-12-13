@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
 import { ApiError, sendFeedback } from "../api";
-import { snapshot, type Snapshot } from "../diagnostics";
+import { FEEDBACK_DRAFT_KEY as DRAFT_KEY, snapshot, type Snapshot } from "../diagnostics";
 import { sessionGoingOn } from "../liveSession";
 import type { LanguageInfo, Mode } from "../types";
 import { Button, inputClass } from "./ui";
 
-const DRAFT_KEY = "ld-feedback-draft";
 
 /* Send feedback (ld-4zj): a note to whoever runs this copy of Lingo Dojo,
  * with what the app was doing attached unless the sender unticks it. The

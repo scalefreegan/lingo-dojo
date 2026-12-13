@@ -9,6 +9,7 @@ import AccountScreen from "./components/AccountScreen";
 import LearnerPicker from "./components/LearnerPicker";
 import JoinFamily from "./components/JoinFamily";
 import { dropInvite, heldInvite, takeInviteFromAddress } from "./invite";
+import { forgetDiagnostics } from "./diagnostics";
 import { peekInvite } from "./api";
 
 // Before anything reads the address: an invite link's token leaves it.
@@ -132,6 +133,9 @@ export default function AuthGate() {
     // The open session's End needs the login it belongs to.
     await leave();
     dropLiveSessions();
+    // The next grown-up on this tab starts clean: no unsent note, no errors
+    // of this one's in a feedback snapshot (ld-4zj).
+    forgetDiagnostics();
     try {
       await logout();
     } catch {

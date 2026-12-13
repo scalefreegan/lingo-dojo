@@ -19,6 +19,20 @@ const push = <T>(list: T[], item: T) => {
   if (list.length > KEEP) list.shift();
 };
 
+/** The feedback form's unsent draft (FeedbackForm), this tab's. */
+export const FEEDBACK_DRAFT_KEY = "ld-feedback-draft";
+
+/** Sign-out: the errors, failed calls and unsent note were that grown-up's. */
+export function forgetDiagnostics(): void {
+  errors.length = 0;
+  calls.length = 0;
+  try {
+    sessionStorage.removeItem(FEEDBACK_DRAFT_KEY);
+  } catch {
+    /* storage blocked: nothing kept */
+  }
+}
+
 let installed = false;
 /** Listen for the page's uncaught errors, once. */
 export function installDiagnostics(): void {
