@@ -114,6 +114,28 @@ function tokenNonce(token: string): string {
   }
 }
 
+/**
+ * A fresh Google sign-in as `userId` (setting a Google-made account's first
+ * password, auth.ts): the token verified and its nonce used up exactly as a
+ * sign-in's, on the same throttle; true only when its subject is this user's
+ * linked Google account.
+ */
+export async function googleConfirms(req: IncomingMessage, res: ServerResponse, credential: string, userId: string): Promise<boolean> {
+  const clientId = googleClientId();
+  if (!clientId) return false;
+  const key = `google:${clientAddress(req.headers, req.socket.remoteAddress)}`;
+  throttleAttempt(res, key);
+  const nonces = noncesOf(req);
+  const account = await verifyGoogleToken(credential, clientId, nonces);
+  const tried = tokenNonce(credential);
+  const used = nonces.filter((n) => n !== tried);
+  res.setHeader("Set-Cookie", serializeCookie(NONCE_COOKIE, used.join("."), { maxAge: used.length ? NONCE_MS / 1000 : 0, httpOnly: true, sameSite: "Strict", secure: isSecureRequest(req.headers) }));
+  const user = account ? await findIdentityUser(rawDb(), "google", account.subject) : undefined;
+  if (!user || user.id !== userId) return false;
+  throttleSucceed(key);
+  return true;
+}
+
 /** An ID token is a few kilobytes; the body is that and its key. */
 const MAX_BODY = 16 << 10;
 

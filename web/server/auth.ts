@@ -21,7 +21,7 @@ import type {
   LearnersReply, LoginRequest, MeReply, Mode, PickLanguageRequest, PickLearnerRequest, Profile,
 } from "../shared/wire.ts";
 import { rawDb } from "./db.ts";
-import { googleClientId } from "./google.ts";
+import { googleClientId, googleConfirms } from "./google.ts";
 import { readFirstRunSeed } from "./seed.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
@@ -252,6 +252,9 @@ export async function meReply(ctx: PublicCtx, req?: IncomingMessage): Promise<Me
     learner: ctx.learner ? info(ctx.learner) : null,
     language: ctx.learner && ctx.language ? languageInfo(ctx.language) : null,
     learners: learners.map(info),
+    // A Google-made account sets its first password by signing in with
+    // Google again (handleAuth "password"): the page needs the client id.
+    ...(ctx.user.passwordless && googleClientId() ? { googleClientId: googleClientId()! } : {}),
     // With the first reply, so the page has the learner's choices before it
     // draws anything (docs/DATA.md §Kept choices).
     ...(ctx.learner && ctx.language ? { prefs: await listPrefs(rawDb(), ctx.language) } : {}),
@@ -428,15 +431,21 @@ export async function handleAuth(req: IncomingMessage, res: ServerResponse, ctx:
   const seg = subPath(req);
   if (seg === "password") {
     // An account Google made has no password (NO_PASSWORD); it may set one
-    // once, here, being signed in. An account with one changes it with
-    // `npm run user -- passwd` (no current-password check is built here).
+    // once, here, with a fresh Google sign-in as its proof (`credential`, an
+    // ID token for this account, nonce-checked like a sign-in): the session
+    // alone isn't, since a child on the grown-up's browser has it, and the
+    // password is what choosing the grown-up PIN asks for. An account with
+    // one changes it with `npm run user -- passwd`.
     if (req.method !== "POST") return methodNotAllowed(res, "POST");
-    const { password } = credentials(await readJsonBody<unknown>(req, MAX_CREDENTIALS_BODY));
+    const body = (await readJsonBody<unknown>(req, 16 << 10)) as { password?: unknown; credential?: unknown } | null;
+    const password = typeof body?.password === "string" ? body.password : "";
+    const credential = typeof body?.credential === "string" ? body.credential : "";
     const problem = passwordProblem(password);
     if (problem) throw new HttpError(400, problem);
     const user = await findUserByUsername(rawDb(), ctx.user.username);
     if (!user || user.id !== ctx.user.id) throw new HttpError(401, "log in again");
     if (user.passwordHash !== NO_PASSWORD) throw new HttpError(409, "this account already has a password");
+    if (!credential || !(await googleConfirms(req, res, credential, user.id))) throw new HttpError(403, "Sign in with Google as this account to set its password.");
     // setPassword ends the account's sessions; this one starts again.
     await setPassword(rawDb(), user.username, await hashPassword(password));
     const ctxNew = await startSession(req, res, authUserOf({ ...user, passwordHash: "set" }));

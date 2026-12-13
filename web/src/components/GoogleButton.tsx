@@ -71,7 +71,21 @@ const message = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e
 /** `onError(why, tried)`: `tried` is a sign-in that failed (its nonce is
  *  used up, so the parent draws a fresh button); a button that couldn't load
  *  isn't retried by itself (no loop when Google or the server is out of reach). */
-export default function GoogleButton({ clientId, onDone, onError }: { clientId: string; onDone: (me: MeReply) => void; onError: (why: string, tried: boolean) => void }) {
+export default function GoogleButton({
+  clientId,
+  onDone,
+  onError,
+  send = googleSignIn,
+  text = "signin_with",
+}: {
+  clientId: string;
+  onDone: (me: MeReply) => void;
+  onError: (why: string, tried: boolean) => void;
+  /** What the credential is for: a sign-in by default; the account menu's
+   *  first password sends it with the password instead. */
+  send?: (credential: string) => Promise<MeReply>;
+  text?: "signin_with" | "continue_with";
+}) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
@@ -89,13 +103,13 @@ export default function GoogleButton({ clientId, onDone, onError }: { clientId: 
             if (!r.credential) return onError("Google didn't sign you in.", false);
             nonceAsked = null; // this try uses it up, whatever the answer
             try {
-              onDone(await googleSignIn(r.credential));
+              onDone(await send(r.credential));
             } catch (e) {
               onError(message(e), true);
             }
           },
         });
-        id.renderButton(box.current, { type: "standard", theme: "outline", size: "large", shape: "rectangular", text: "signin_with", width: Math.min(320, box.current.clientWidth || 320) });
+        id.renderButton(box.current, { type: "standard", theme: "outline", size: "large", shape: "rectangular", text, width: Math.min(320, box.current.clientWidth || 320) });
       } catch (e) {
         if (live) onError(message(e), false);
       }
@@ -104,7 +118,7 @@ export default function GoogleButton({ clientId, onDone, onError }: { clientId: 
       live = false;
       window.google?.accounts.id.cancel();
     };
-  }, [clientId, onDone, onError]);
+  }, [clientId, onDone, onError, send, text]);
   // Google draws its own button inside; the box keeps the space while it loads.
   return <div ref={box} className="flex min-h-11 items-center justify-center" data-testid="google-button" />;
 }

@@ -1031,7 +1031,9 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   (Google or the server out of reach) shows why and isn't retried by
   itself. An account Google made has no password: `/api/auth/me` marks it
   `passwordless`, the account menu offers **Set a password** (`POST
-  /api/auth/password`, only while it has none; the session starts again),
+  /api/auth/password` with `{password, credential}`: a fresh Google
+  sign-in as this account, nonce-checked like one, since the session alone
+  could be a child's; only while it has none; the session starts again),
   and choosing the grown-up PIN, which asks for the password, says so.
 - **Learners:** after login, a "Who's practicing?" picker lists the family's
   learners (with Add). The choice is stored on the auth session (`learner_id`).

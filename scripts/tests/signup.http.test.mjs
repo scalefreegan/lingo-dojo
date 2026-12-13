@@ -249,7 +249,24 @@ test("an account Google made has no password until it sets one; the PIN says so"
   assert.match(pin.body.error, /no password yet/);
 
   assert.equal((await g.c.call("POST", "/api/auth/password", { password: "short" })).status, 400);
-  const set = await g.c.call("POST", "/api/auth/password", { password: PASSWORD });
+  // The session alone is no proof (a child on the grown-up's browser).
+  assert.equal((await g.c.call("POST", "/api/auth/password", { password: PASSWORD })).status, 403);
+  assert.equal((await g.c.call("GET", "/api/auth/me")).body.googleClientId, CLIENT_ID, "the page can draw the button");
+  const proof = async (claims) => {
+    const n = await fetch(`${base}/api/auth/google/nonce`);
+    const nonce = (await n.json()).nonce;
+    return { credential: await idToken({ nonce, ...claims }), cookie: `ld_gnonce=${cookieOf(n, "ld_gnonce")}` };
+  };
+  const withProof = async (claims) => {
+    const { credential, cookie } = await proof(claims);
+    const r = await fetch(`${base}/api/auth/password`, { method: "POST", headers: { "Content-Type": "application/json", Cookie: `${g.c.jar.cookie}; ${cookie}` }, body: JSON.stringify({ password: PASSWORD, credential }) });
+    return { status: r.status, body: await r.json(), session: cookieOf(r, "ld_session") };
+  };
+  assert.equal((await withProof({ sub: "g-other", email: "other@example.com" })).status, 403, "another Google account is no proof");
+  const ok = await withProof({ sub: "g-444", email: "kim@example.com" });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  g.c.jar.cookie = `ld_session=${ok.session}`;
+  const set = ok;
   assert.equal(set.status, 200, JSON.stringify(set.body));
   assert.equal(set.body.user.passwordless, undefined);
   assert.equal((await g.c.call("GET", "/api/auth/me")).body.user.username, "kim", "still signed in (a new session)");

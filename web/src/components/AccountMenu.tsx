@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { AuthUser, ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
 import { OVERRIDE_FIELDS, formatSessionLine, languageLine, sessionValues, type Draft } from "../draft";
 import { LearnerAvatar } from "./Avatar";
@@ -6,7 +6,8 @@ import { Flag } from "./Flag";
 import { LanguagePanel } from "./LanguagePanel";
 import { ProfilePanel } from "./ProfilePanel";
 import { Button, inputClass } from "./ui";
-import { ApiError, setFirstPassword } from "../api";
+import { ApiError, getMe, setFirstPassword } from "../api";
+import GoogleButton from "./GoogleButton";
 import { useTheme, type ThemeChoice } from "../theme";
 
 /** One entry of the menu's Go to or Library tools section. */
@@ -311,15 +312,39 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 
 /**
  * An account Google made has no password (ld-f85.2); choosing the grown-up
- * PIN asks for one, so it is set here, once. The server starts a new
- * session (setting a password ends the old ones) and the page reloads on it.
+ * PIN asks for one, so it is set here, once, confirmed by signing in with
+ * Google again (the session alone could be a child's on the grown-up's
+ * browser). The server starts a new session and the page reloads on it.
  */
 function FirstPassword() {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [clientId, setClientId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tryKey, setTryKey] = useState(0);
+  useEffect(() => {
+    if (!open || clientId) return;
+    getMe().then(
+      (me) => (me.googleClientId ? setClientId(me.googleClientId) : setError("Google sign-in is off on this install.")),
+      (e: unknown) => setError(e instanceof ApiError ? e.message : String(e)),
+    );
+  }, [open, clientId]);
+  // Read at the moment Google answers: the fields as they are then.
+  const latest = useRef({ password, again });
+  useEffect(() => {
+    latest.current = { password, again };
+  }, [password, again]);
+  const send = useCallback((credential: string) => {
+    const { password: p, again: a } = latest.current;
+    if (p !== a) return Promise.reject(new Error("The two passwords don't match."));
+    return setFirstPassword(p, credential);
+  }, []);
+  const done = useCallback(() => window.location.reload(), []);
+  const failed = useCallback((why: string, tried: boolean) => {
+    setError(why);
+    if (tried) setTryKey((n) => n + 1);
+  }, []);
   if (!open) {
     return (
       <div className="flex items-center justify-between gap-3 text-sm text-fg-3 sm:text-xs">
@@ -330,40 +355,24 @@ function FirstPassword() {
       </div>
     );
   }
+  const ready = password.length >= 8 && password === again;
   return (
-    <form
-      className="flex flex-col gap-2 text-sm text-fg-2"
-      data-testid="set-password-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (password !== again) return setError("The two passwords don't match.");
-        setBusy(true);
-        setError(null);
-        setFirstPassword(password).then(
-          () => window.location.reload(),
-          (err: unknown) => {
-            setError(err instanceof ApiError ? err.message : String(err));
-            setBusy(false);
-          },
-        );
-      }}
-    >
+    <div className="flex flex-col gap-2 text-sm text-fg-2" data-testid="set-password-form">
       <label className="flex flex-col gap-1">
         New password
-        <input className={inputClass} type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} />
+        <input className={inputClass} type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
       </label>
       <label className="flex flex-col gap-1">
         Password again
-        <input className={inputClass} type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
+        <input className={inputClass} type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
       </label>
+      <p className="text-fg-3 sm:text-xs">{ready ? "Then confirm it's you with Google:" : "At least 8 characters, typed twice. Then confirm it's you with Google."}</p>
       {error && (
         <p className="text-err" role="alert">
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" className="justify-center" disabled={busy}>
-        {busy ? "Saving…" : "Save password"}
-      </Button>
-    </form>
+      {ready && clientId && <GoogleButton key={tryKey} clientId={clientId} send={send} text="continue_with" onDone={done} onError={failed} />}
+    </div>
   );
 }

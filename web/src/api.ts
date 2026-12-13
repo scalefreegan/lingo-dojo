@@ -285,8 +285,8 @@ export function signUp(username: string, password: string): Promise<MeReply> {
 }
 
 /** POST /api/auth/password — a first password for an account Google made (it has none). */
-export function setFirstPassword(password: string): Promise<MeReply> {
-  return req<MeReply>("/api/auth/password", json({ username: "", password } satisfies LoginRequest));
+export function setFirstPassword(password: string, credential: string): Promise<MeReply> {
+  return req<MeReply>("/api/auth/password", json({ password, credential }));
 }
 
 /** GET /api/auth/google/nonce — the nonce for Google's button (and its cookie). */
