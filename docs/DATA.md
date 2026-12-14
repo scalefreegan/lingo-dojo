@@ -3849,6 +3849,13 @@ Not right for kids, Style is off) and an optional "What should it show
 instead?". `POST /api/pictures/phrase/:id/redraw` takes `{reason?, show?}`;
 no body is the old redraw from the same description.
 
+The same form opens from Practice's **Pictures** game (ld-71p): after an
+adult answers a round, **Picture not helpful?** under the word sends that
+word's picture back from where it was seen (`FlagPicture` in
+`WordPictures.tsx`, the same route; the round's word is a bank phrase by
+then, a pool word adopted on its first answer). The new drawing plays from
+the next game. Never in the kids game.
+
 - `show` becomes the word's description through `grownUpDescription` (the
   check's own cleaning; a learner's name or nothing to draw is a 400 and
   nothing changes), and with it the row's `look_alike` and `kids_safe` are

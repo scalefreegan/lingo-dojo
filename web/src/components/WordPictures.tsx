@@ -250,7 +250,11 @@ export function PictureSection({ phraseId, onChanged, reload = 0 }: { phraseId: 
     setError(null);
     setNote(null);
     try {
-      const r = await changePhrasePicture(phraseId, action, action === "redraw" ? { ...(reason ? { reason } : {}), ...(show.trim() ? { show } : {}) } : {});
+      const r = await changePhrasePicture(
+        phraseId,
+        action,
+        action === "redraw" ? { ...(reason ? { reason } : {}), ...(show.trim() ? { show } : {}), ...(picture?.file ? { seen: picture.file } : {}) } : {},
+      );
       setPicture(r.picture);
       setWatch(action === "redraw" ? REDRAW_POLLS : 0);
       if (action === "redraw") {
@@ -261,6 +265,14 @@ export function PictureSection({ phraseId, onChanged, reload = 0 }: { phraseId: 
       }
       onChanged?.();
     } catch (e) {
+      // Replaced since this card read it (a restyle, another tab): show the
+      // new picture, so what's on screen is what the next press sends.
+      if (e instanceof ApiError && e.status === 409) {
+        void phrasePicture(phraseId).then(
+          (r) => setPicture(r.picture),
+          () => undefined,
+        );
+      }
       setError(errText(e));
     } finally {
       setBusy(false);
@@ -316,60 +328,20 @@ export function PictureSection({ phraseId, onChanged, reload = 0 }: { phraseId: 
               )}
             </div>
             {redrawing && (
-              <form
-                className="flex flex-col gap-2 rounded-lg border border-line p-2"
-                data-testid="picture-redraw-form"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void change("redraw");
+              <RedrawForm
+                stock={picture.stock}
+                busy={busy}
+                reason={reason}
+                onReason={setReason}
+                show={show}
+                onShow={setShow}
+                onSubmit={() => void change("redraw")}
+                onCancel={() => {
+                  setRedrawing(false);
+                  setReason(null);
+                  setShow("");
                 }}
-              >
-                <p className={`${fine} text-fg-2`}>What's wrong with it? (optional)</p>
-                <div className="flex flex-wrap gap-1">
-                  {REASONS.map((r) => (
-                    <button
-                      key={r.id}
-                      type="button"
-                      aria-pressed={reason === r.id}
-                      disabled={busy}
-                      data-testid={`picture-reason-${r.id}`}
-                      onClick={() => setReason(reason === r.id ? null : r.id)}
-                      className={`rounded-full border px-2.5 py-0.5 text-sm sm:text-xs ${reason === r.id ? "border-accent bg-accent-soft text-accent" : "border-line text-fg-2 hover:bg-raised"}`}
-                    >
-                      {r.label}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="text"
-                  value={show}
-                  onChange={(e) => setShow(e.target.value)}
-                  maxLength={DESCRIPTION_MAX}
-                  placeholder="What should it show instead? e.g. a sleeping cat"
-                  aria-label="What should it show instead? (optional)"
-                  disabled={busy}
-                  className={`${inputClass} ${fine} min-w-0 sm:max-w-xs`}
-                  data-testid="picture-redraw-show"
-                />
-                {picture.stock && reason && <p className={`${fine} text-fg-3`}>This is a shared picture: this word gets its own drawing, and the shared one is reported to an admin.</p>}
-                <div className="-ml-2 flex flex-wrap gap-1">
-                  <Button type="submit" variant="ghost" className={small} disabled={busy} data-testid="picture-redraw-go">
-                    Draw again
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className={small}
-                    disabled={busy}
-                    onClick={() => {
-                      setRedrawing(false);
-                      setReason(null);
-                      setShow("");
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
+              />
             )}
             {note && <p className={`${fine} text-fg-3`} data-testid="picture-reported">{note}</p>}
             {picture.status === "none" && (
@@ -399,6 +371,172 @@ export function PictureSection({ phraseId, onChanged, reload = 0 }: { phraseId: 
           </div>
         </div>
       )}
+      {error && <p className={`${fine} text-err`}>{error}</p>}
+    </div>
+  );
+}
+
+/** Draw again's form (ld-ur3): what's wrong (optional) and what to show
+ *  instead (optional), shared by a word's picture in the bank and the
+ *  game's flag (ld-71p). */
+function RedrawForm({
+  stock,
+  busy,
+  reason,
+  onReason,
+  show,
+  onShow,
+  onSubmit,
+  onCancel,
+}: {
+  stock: boolean;
+  busy: boolean;
+  reason: RedrawReason | null;
+  onReason: (r: RedrawReason | null) => void;
+  show: string;
+  onShow: (s: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <form
+      className="flex flex-col gap-2 rounded-lg border border-line p-2"
+      data-testid="picture-redraw-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <p className={`${fine} text-fg-2`}>What's wrong with it? (optional)</p>
+      <div className="flex flex-wrap gap-1">
+        {REASONS.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            aria-pressed={reason === r.id}
+            disabled={busy}
+            data-testid={`picture-reason-${r.id}`}
+            onClick={() => onReason(reason === r.id ? null : r.id)}
+            className={`rounded-full border px-2.5 py-0.5 text-sm sm:text-xs ${reason === r.id ? "border-accent bg-accent-soft text-accent" : "border-line text-fg-2 hover:bg-raised"}`}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+      <input
+        type="text"
+        value={show}
+        onChange={(e) => onShow(e.target.value)}
+        maxLength={DESCRIPTION_MAX}
+        placeholder="What should it show instead? e.g. a sleeping cat"
+        aria-label="What should it show instead? (optional)"
+        disabled={busy}
+        className={`${inputClass} ${fine} min-w-0 sm:max-w-xs`}
+        data-testid="picture-redraw-show"
+      />
+      {stock && reason && <p className={`${fine} text-fg-3`}>This is a shared picture: this word gets its own drawing, and the shared one is reported to an admin.</p>}
+      <div className="-ml-2 flex flex-wrap gap-1">
+        <Button type="submit" variant="ghost" className={small} disabled={busy} data-testid="picture-redraw-go">
+          Draw again
+        </Button>
+        <Button variant="ghost" className={small} disabled={busy} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The picture game's flag (ld-71p): after an adult answers a round, the
+ * word's picture can be sent back from where it was seen, with the same
+ * Draw again form as the bank's. The round's word is a bank phrase by then
+ * (a pool word is adopted on its first answer), so it is the bank's own
+ * redraw route; its picture is read when the form opens (shared or not,
+ * and whether it can be drawn again at all). The new drawing is made in
+ * the background and plays from the next game.
+ */
+export function FlagPicture({ phraseId, seenFile, onFlagged }: { phraseId: string; seenFile: string | undefined; onFlagged?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [picture, setPicture] = useState<PhrasePicture | null | undefined>(undefined);
+  const [reason, setReason] = useState<RedrawReason | null>(null);
+  const [show, setShow] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const ctrl = new AbortController();
+    phrasePicture(phraseId, ctrl.signal).then(
+      (r) => setPicture(r.picture),
+      (e) => {
+        if (!ctrl.signal.aborted) setError(errText(e));
+      },
+    );
+    return () => ctrl.abort();
+  }, [open, phraseId]);
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      // The file the round showed: if the word's picture changed since (a
+      // restyle mid-game), the server refuses rather than redraw, or
+      // report, a picture this learner never saw.
+      const r = await changePhrasePicture(phraseId, "redraw", { ...(reason ? { reason } : {}), ...(show.trim() ? { show } : {}), ...(seenFile ? { seen: seenFile } : {}) });
+      setSent(
+        r.reported
+          ? "Thanks: it will be drawn again for this word, and the shared picture was reported so an admin can look at it. The new one plays from your next game."
+          : "Thanks: it will be drawn again. The new one plays from your next game.",
+      );
+      setOpen(false);
+      onFlagged?.();
+    } catch (e) {
+      // Replaced since the game loaded it: the game can't show the new one,
+      // and a retry would send the same picture, so the form closes.
+      if (e instanceof ApiError && e.status === 409) {
+        setSent(/already replaced/.test(e.message) ? "This picture was already replaced; the new one plays from your next game." : e.message);
+        setOpen(false);
+        return;
+      }
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (sent) return <p className={`${fine} text-fg-3`} data-testid="flag-picture-sent">{sent}</p>;
+  if (!open) {
+    return (
+      <div>
+        <Button variant="ghost" className={`${small} -ml-2 text-fg-3`} onClick={() => setOpen(true)} data-testid="flag-picture">
+          <span aria-hidden="true">⚑</span> Picture not helpful?
+        </Button>
+      </div>
+    );
+  }
+  const close = () => {
+    setOpen(false);
+    setReason(null);
+    setShow("");
+    setError(null);
+  };
+  // Only a picture with a description, settled (not mid-drawing), can be
+  // drawn again, as in the bank.
+  const can = !!picture?.description && picture.status !== "pending" && picture.status !== "none";
+  return (
+    <div className="flex flex-col gap-1" data-testid="flag-picture-panel">
+      {picture === undefined && !error && <p className={`${fine} text-fg-3`}>One moment…</p>}
+      {picture !== undefined && !can && (
+        <p className={`${fine} text-fg-3`}>
+          {picture?.status === "pending" ? "This picture is already being drawn again." : "This picture can't be drawn again from here; try the word in the Phrase bank."}{" "}
+          <button type="button" className="underline" onClick={close}>
+            OK
+          </button>
+        </p>
+      )}
+      {picture && can && <RedrawForm stock={picture.stock} busy={busy} reason={reason} onReason={setReason} show={show} onShow={setShow} onSubmit={() => void submit()} onCancel={close} />}
       {error && <p className={`${fine} text-err`}>{error}</p>}
     </div>
   );

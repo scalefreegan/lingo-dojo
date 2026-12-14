@@ -5,6 +5,7 @@ import { keepPref, readPref } from "../prefs";
 import { answerRound, fillPictures, gameStatus, pictureBlob, startGame, wordAudio } from "../gameApi";
 import type { GameAnswerReply, GameRound, PictureStatus, PoolLevel } from "../types";
 import { RubyText } from "./Ruby";
+import { FlagPicture } from "./WordPictures";
 import { Badge, Button, Card, inputClass } from "./ui";
 
 /* The picture game for an adult learner (bead ld-318; docs/DATA.md §Kids
@@ -87,6 +88,9 @@ export default function PictureGameView({
   const shownAt = useRef(0);
   const submitIds = useRef(new Map<string, string>());
   const made = useRef<{ urls: string[]; audio: HTMLAudioElement[] }>({ urls: [], audio: [] });
+  /** The round on screen (or past the end once done): a flag's late reply
+   *  drops only rounds after it. */
+  const shownIndex = useRef(0);
 
   const release = () => {
     for (const a of made.current.audio) a.pause();
@@ -215,10 +219,22 @@ export default function PictureGameView({
   }
 
   function enter(i: number, list = game) {
+    shownIndex.current = i;
     if (i >= list.length) return setPhase({ kind: "done" });
     shownAt.current = clock();
     setPhase({ kind: "round", i, picked: null, reply: null, error: null });
     say(list[i]);
+  }
+
+  /** A flagged picture (ld-71p) leaves the server's bank at once, so a later
+   *  round of this game that shows it would no longer be the round the
+   *  server deals (its answer a 409): those rounds are dropped from this
+   *  game, their words back in the next. */
+  function dropPicture(pictureId: string) {
+    // Relative to the round showing when the flag comes back, not the one
+    // it was sent from: Next may have been pressed meanwhile, and that
+    // round (and those before it) stay where they are.
+    setGame((g) => g.filter((x, k) => k <= shownIndex.current || !x.round.choices.some((c) => c.id === pictureId)));
   }
 
   async function tap(pictureId: string) {
@@ -304,7 +320,10 @@ export default function PictureGameView({
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised" aria-hidden="true">
             <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${(phase.i / total) * 100}%` }} />
           </div>
-          <Button variant="ghost" className="px-2 py-1 text-sm" onClick={() => setPhase({ kind: "done" })}>
+          <Button variant="ghost" className="px-2 py-1 text-sm" onClick={() => {
+              shownIndex.current = Infinity;
+              setPhase({ kind: "done" });
+            }}>
             End
           </Button>
         </div>
@@ -365,6 +384,14 @@ export default function PictureGameView({
                 {reply.word?.meaning && <p className="text-sm text-fg-2">· {reply.word.meaning}</p>}
               </div>
               {!reply.right && <p className={`${fine} text-fg-3`}>The right picture is marked; it comes back soon.</p>}
+              {/* A picture that didn't help is sent back from here (ld-71p),
+                  where it was seen: keyed by round, so each starts closed. */}
+              <FlagPicture
+                key={item.round.phraseId}
+                phraseId={item.round.phraseId}
+                seenFile={item.round.choices.find((c) => c.id === reply.pictureId)?.file}
+                onFlagged={() => dropPicture(reply.pictureId)}
+              />
               <div>
                 <Button variant="primary" onClick={() => enter(phase.i + 1)} data-testid="picture-game-next">
                   {last ? "Finish" : "Next"}
