@@ -444,7 +444,7 @@ function RedrawForm({
  * and whether it can be drawn again at all). The new drawing is made in
  * the background and plays from the next game.
  */
-export function FlagPicture({ phraseId }: { phraseId: string }) {
+export function FlagPicture({ phraseId, onFlagged }: { phraseId: string; onFlagged?: () => void }) {
   const [open, setOpen] = useState(false);
   const [picture, setPicture] = useState<PhrasePicture | null | undefined>(undefined);
   const [reason, setReason] = useState<RedrawReason | null>(null);
@@ -476,6 +476,7 @@ export function FlagPicture({ phraseId }: { phraseId: string }) {
           : "Thanks: it will be drawn again. The new one plays from your next game.",
       );
       setOpen(false);
+      onFlagged?.();
     } catch (e) {
       setError(errText(e));
     } finally {

@@ -222,6 +222,14 @@ export default function PictureGameView({
     say(list[i]);
   }
 
+  /** A flagged picture (ld-71p) leaves the server's bank at once, so a later
+   *  round of this game that shows it would no longer be the round the
+   *  server deals (its answer a 409): those rounds are dropped from this
+   *  game, their words back in the next. */
+  function dropPicture(i: number, pictureId: string) {
+    setGame((g) => g.filter((x, k) => k <= i || !x.round.choices.some((c) => c.id === pictureId)));
+  }
+
   async function tap(pictureId: string) {
     if (phase.kind !== "round" || phase.picked) return;
     const i = phase.i;
@@ -368,7 +376,7 @@ export default function PictureGameView({
               {!reply.right && <p className={`${fine} text-fg-3`}>The right picture is marked; it comes back soon.</p>}
               {/* A picture that didn't help is sent back from here (ld-71p),
                   where it was seen: keyed by round, so each starts closed. */}
-              <FlagPicture key={item.round.phraseId} phraseId={item.round.phraseId} />
+              <FlagPicture key={item.round.phraseId} phraseId={item.round.phraseId} onFlagged={() => dropPicture(phase.i, reply.pictureId)} />
               <div>
                 <Button variant="primary" onClick={() => enter(phase.i + 1)} data-testid="picture-game-next">
                   {last ? "Finish" : "Next"}
