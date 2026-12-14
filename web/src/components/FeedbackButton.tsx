@@ -26,7 +26,9 @@ export default function FeedbackButton({ page, mode, language, newAccount }: { p
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
   return (
-    <div className="relative flex h-full items-center">
+    // From sm up: a 320px phone's bar has no room for it beside the tabs and
+    // the bubble; there the account sheet offers Send feedback.
+    <div className="relative hidden h-full items-center sm:flex">
       <button
         ref={button}
         type="button"

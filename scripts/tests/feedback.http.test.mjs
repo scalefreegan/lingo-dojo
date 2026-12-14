@@ -115,3 +115,24 @@ test("a stored note is emailed when mail is set up; a failed email still answers
   }
   assert.equal(feedbackMessage({ username: "a", page: "", text: "hi", context: null, at: new Date(0) }).subject, "Lingo Dojo feedback from a: hi");
 });
+
+test("past the install's day of FEEDBACK_MAIL_DAILY notes, notes are stored but not emailed", async () => {
+  const { configureFeedbackMail } = await import("../../web/server/feedbackMail.ts");
+  const { FEEDBACK_MAIL_DAILY, feedbackLastDay } = await import("../db/feedback.ts");
+  const { feedback } = await import("../db/schema.ts");
+  const sent = [];
+  configureFeedbackMail({ to: "owner@example.test", send: async (m) => void sent.push(m) });
+  try {
+    const have = await feedbackLastDay(testDb.db);
+    const fill = Array.from({ length: Math.max(0, FEEDBACK_MAIL_DAILY - have) }, (_, i) => ({ userId: null, username: "filler", text: `f${i}` }));
+    if (fill.length) await testDb.db.insert(feedback).values(fill);
+    const oli = await who("oli");
+    const r = await oli.call("POST", "/api/feedback", { text: "one too many", page: "home" });
+    assert.equal(r.status, 201, r.text);
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.equal(sent.length, 0);
+    assert.ok((await feedbackLastDay(testDb.db)) > FEEDBACK_MAIL_DAILY);
+  } finally {
+    configureFeedbackMail(undefined);
+  }
+});

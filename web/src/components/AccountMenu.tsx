@@ -9,6 +9,7 @@ import { Button, inputClass } from "./ui";
 import { ApiError, getMe, setFirstPassword } from "../api";
 import GoogleButton from "./GoogleButton";
 import FamilyPanel from "./FamilyPanel";
+import FeedbackForm from "./FeedbackForm";
 import { useTheme, type ThemeChoice } from "../theme";
 
 /** One entry of the menu's Go to or Library tools section. */
@@ -56,7 +57,10 @@ export default function AccountMenu({
   packLevel,
   pages,
   tools,
+  tab,
 }: {
+  /** The page the app is on: a feedback note's, sent from the phone sheet. */
+  tab: string;
   mode: Mode;
   user: AuthUser;
   learner: LearnerInfo;
@@ -233,6 +237,9 @@ export default function AccountMenu({
               </section>
             )}
 
+            {/* A phone's way to send feedback: the top bar's bug shows from sm up. */}
+            {mode !== "kids" && <PhoneFeedback page={tab} mode={mode} language={language} newAccount={!!user.newAccount} />}
+
             <ThemeChoices />
 
             {user.passwordless && <FirstPassword />}
@@ -313,6 +320,23 @@ function ThemeChoices() {
           </button>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** Send feedback on a phone (below sm), where the top bar has no room for the bug. */
+function PhoneFeedback({ page, mode, language, newAccount }: { page: string; mode: Mode; language: LanguageInfo; newAccount: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="flex flex-col gap-1.5 border-t border-line pt-3 sm:hidden">
+      <SectionTitle>Feedback</SectionTitle>
+      {open ? (
+        <FeedbackForm page={page} mode={mode} language={language} newAccount={newAccount} onDone={() => setOpen(false)} />
+      ) : (
+        <Button className="self-start" onClick={() => setOpen(true)} data-testid="send-feedback">
+          Send feedback
+        </Button>
+      )}
     </section>
   );
 }

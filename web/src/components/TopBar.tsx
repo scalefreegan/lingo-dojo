@@ -175,7 +175,7 @@ export default function TopBar({
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} />
         {mode !== "kids" && <FeedbackButton page={tab} mode={mode} language={language} newAccount={!!user.newAccount} />}
-        <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
+        <AccountMenu tab={tab} mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
           onSwitchLanguage={onSwitchLanguage} onLanguagesChanged={onLanguagesChanged} onManageLearners={onManageLearners} onLogout={onLogout} onChange={onChange}
           onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} pages={pages} tools={tools} />
       </div>

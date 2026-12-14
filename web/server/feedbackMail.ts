@@ -15,7 +15,9 @@ import { envFile, parseEnv } from "../../scripts/voice.mjs";
  *                             may be left out only when the login is itself
  *                             an address (Gmail)
  *
- * LINGO_SMTP_HOST / LINGO_SMTP_PORT default to smtp.gmail.com:465. The note is
+ * LINGO_SMTP_HOST / LINGO_SMTP_PORT default to smtp.gmail.com:465; any
+ * other port must upgrade to TLS (requireTLS) or nothing is sent, so the
+ * key never crosses the network in the clear. The note is
  * stored first; the mail goes after the reply, and a failure is a log line,
  * never the sender's problem: the admin's Feedback page still has it. */
 
@@ -43,7 +45,7 @@ function fromEnv(): { to: string; send: Send } | null {
   const from = get("LINGO_MAIL_FROM") || (user.includes("@") ? `Lingo Dojo <${user}>` : "");
   if (!to || !user || !pass || !from) return null;
   const port = Number(get("LINGO_SMTP_PORT")) || 465;
-  const transport = nodemailer.createTransport({ host: get("LINGO_SMTP_HOST") || "smtp.gmail.com", port, secure: port === 465, auth: { user, pass } });
+  const transport = nodemailer.createTransport({ host: get("LINGO_SMTP_HOST") || "smtp.gmail.com", port, secure: port === 465, requireTLS: port !== 465, auth: { user, pass } });
   return { to, send: (m) => transport.sendMail({ from, ...m }) };
 }
 

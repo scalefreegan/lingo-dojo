@@ -8,7 +8,7 @@
 
 import { execFileSync } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { FEEDBACK_MAX, FeedbackLimitError, addFeedback, listFeedback, markFeedback } from "../../scripts/db/feedback.ts";
+import { FEEDBACK_MAIL_DAILY, FEEDBACK_MAX, FeedbackLimitError, addFeedback, feedbackLastDay, listFeedback, markFeedback } from "../../scripts/db/feedback.ts";
 import { isUuid } from "../../scripts/db/accounts.ts";
 import type { FeedbackListReply, FeedbackRequest } from "../shared/wire.ts";
 import type { Ctx } from "./auth.ts";
@@ -91,8 +91,15 @@ export async function handleFeedback(req: IncomingMessage, res: ServerResponse, 
     throw e;
   }
   sendJson(res, 201, { sent: true });
-  // Stored: now the owner's email, if set up (never waited, never a failure).
-  void mailFeedback({ username: ctx.user.username, page, text, context: kept, at: new Date() });
+  // Stored: now the owner's email, if set up (never waited, never a
+  // failure), while the install's day is under FEEDBACK_MAIL_DAILY (this
+  // note counted; two at once may both pass at the edge, a note or so over).
+  void feedbackLastDay(rawDb())
+    .then((n) => {
+      if (n <= FEEDBACK_MAIL_DAILY) return mailFeedback({ username: ctx.user.username, page, text, context: kept, at: new Date() });
+      if (n === FEEDBACK_MAIL_DAILY + 1) console.warn(`[lingo-dojo] feedback: over ${FEEDBACK_MAIL_DAILY} notes in a day, no more emails until it falls; all are on the Feedback page.`);
+    })
+    .catch((e: unknown) => console.warn("[lingo-dojo] feedback: email skipped:", String((e as Error)?.message ?? e).slice(0, 200)));
 }
 
 /** /api/feedback/admin (auth "admin"). */
