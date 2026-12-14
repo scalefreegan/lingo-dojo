@@ -44,6 +44,29 @@ property startedByMe : false
 -- for a few hundred ms. Require several consecutive misses before believing
 -- the server is gone.
 property downCount : 0
+-- The helper's bundle id (build-app.sh: BUNDLE_ID.server), as LaunchServices
+-- knows it while its process (npm, vite's parent) is alive.
+property helperId : "com.scalefreegan.lingodojo.server"
+
+-- LaunchServices still lists the helper as a running app. `open` on a
+-- running app starts nothing, and the helper IS still running for a moment
+-- after its server was stopped: Vite lets go of the port at once, then
+-- finishes closing, then npm exits (about half a second on a server that
+-- has been in use). Measured in the system log: the launch request arrived
+-- 80 ms before the old helper's exit, nothing was started, and the 30 s
+-- wait ran out on a server nobody had launched.
+on helperRunning()
+	try
+		set found to do shell script "/usr/bin/lsappinfo find bundleid=" & helperId
+		return found is not ""
+	on error
+		return false
+	end try
+end helperRunning
+
+on openHelper(helperPath)
+	do shell script "open -g " & quoted form of helperPath
+end openHelper
 
 on serverUp()
 	-- probe the app root and require Lingo Dojo's own page title, not merely a
@@ -61,8 +84,17 @@ on startServer()
 	-- inside THIS bundle (Contents/Helpers/), so resolve it from path to me —
 	-- one visible app in /Applications, and the pair can never split up.
 	set helperPath to POSIX path of (path to me) & "Contents/Helpers/Lingo Dojo Server.app"
+	-- A server just stopped (a fresh launch's restart, Quit then a quick
+	-- reopen) leaves its helper running for a moment: see helperRunning.
+	-- Wait for it to be gone first, a few seconds at most (a helper still
+	-- warming up from an earlier click stays; the poll below then adopts
+	-- its server).
+	repeat 10 times
+		if not helperRunning() then exit repeat
+		delay 0.5
+	end repeat
 	try
-		do shell script "open -g " & quoted form of helperPath
+		openHelper(helperPath)
 	on error errMsg
 		sayFailure("The server helper would not launch: " & errMsg)
 		return false
@@ -71,8 +103,23 @@ on startServer()
 	-- warming up can be slow (login-shell init, Vite dep optimize;
 	-- and npm install has to have been run once by hand);
 	-- poll rather than hope
-	repeat 60 times
+	set opens to 1
+	set openedAt to 0
+	repeat with i from 1 to 60
 		if serverUp() then return true
+		-- Belt and braces for the same race: no server and no helper running
+		-- at all means nothing is coming (the open landed on a helper on its
+		-- way out, or what it started died at once), so open it again. Two
+		-- seconds after the last open at the soonest, and twice at most, so
+		-- a server that can't start doesn't loop.
+		if opens < 3 and i - openedAt ≥ 4 and not helperRunning() then
+			set opens to opens + 1
+			set openedAt to i
+			try
+				do shell script "echo " & quoted form of ("[launcher] no server and no helper running: opening the helper again " & (current date)) & " >> ~/Library/Logs/LingoDojo.log"
+				openHelper(helperPath)
+			end try
+		end if
 		delay 0.5
 	end repeat
 	-- Timed out. The server may STILL be seconds from healthy — do not let
@@ -227,9 +274,11 @@ on stopExistingServer()
 	try
 		do shell script "pkill -f " & quoted form of killPattern
 	end try
-	-- wait for it to let go of the port (TERM first, KILL after 10 s)
+	-- wait for it to let go of the port, and for the helper (npm, vite's
+	-- parent) to be gone as an app, so the start that follows really starts
+	-- one (TERM first, KILL after 10 s)
 	repeat with i from 1 to 30
-		if not portBound() then return
+		if not portBound() and not helperRunning() then return
 		if i = 20 then
 			try
 				do shell script "pkill -9 -f " & quoted form of killPattern

@@ -85,6 +85,13 @@ WITHOUT re-prompting.** Recovery, in order:
 Server log: `~/Library/Logs/LingoDojo.log` (the previous run is kept at
 `.log.old`).
 
+A fresh launch stops a server already running from this checkout and
+starts a new one. The helper is opened only once the old helper is gone
+as an app (`helperRunning` in the applet, `lsappinfo`): Vite frees the
+port at once but takes a moment longer to exit, and `open` on a helper
+that is still running starts nothing. That was the "didn't answer within
+30s" dialog on a launch that then worked on the second click.
+
 The app expects `npm install` to have been run once (repo root and `web/`),
 and `npm run db:setup` after any new migration. The launcher starts the server;
 it doesn't install dependencies or migrate, and the server refuses to start on
