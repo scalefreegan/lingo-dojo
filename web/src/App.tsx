@@ -632,7 +632,7 @@ export default function App({
         <main className="flex-1 p-4 pb-[calc(1rem+var(--dock))]">
           <div className={`mx-auto flex w-full flex-col ${tab === "home" ? "max-w-[1200px]" : tab === "go" ? "max-w-[1440px]" : tab === "pictures" ? "max-w-5xl" : "max-w-3xl"}`}>
             {tab === "home" && (
-              <HomeView learner={learner} language={language} newAccount={!!user.newAccount} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
+              <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
                 warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
                 onStart={startScene} onStartPractice={startPractice} onTab={setTab} panel={homePanel} onPanel={setHomePanel} focusPanel={panelFocus} onPanelShown={() => setPanelFocus(false)}>
                 {/* Home's panels (ld-8fh): what were the Scene and Customize

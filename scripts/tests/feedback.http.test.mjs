@@ -90,3 +90,49 @@ test("a lone half of an emoji or a NUL in the note or its state is cleaned, neve
   assert.equal(n.text, "bad char �");
   assert.equal(n.context.errors[0].message, "half �");
 });
+
+test("a stored note is emailed when mail is set up; a failed email still answers 201", async () => {
+  const { configureFeedbackMail, feedbackMessage } = await import("../../web/server/feedbackMail.ts");
+  const sent = [];
+  configureFeedbackMail({ to: "owner@example.test", send: async (m) => void sent.push(m) });
+  try {
+    const nia = await who("nia");
+    const r = await nia.call("POST", "/api/feedback", { text: "The mic button is hard to find\nsecond line", page: "go", context: { mode: "adult" } });
+    assert.equal(r.status, 201, r.text);
+    for (let i = 0; i < 50 && !sent.length; i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "owner@example.test");
+    assert.match(sent[0].subject, /^Lingo Dojo feedback from nia \(go\): The mic button is hard to find…$/);
+    assert.match(sent[0].text, /second line/);
+    assert.match(sent[0].text, /"mode": "adult"/);
+    assert.match(sent[0].text, /"commit"/);
+
+    configureFeedbackMail({ to: "owner@example.test", send: async () => { throw Object.assign(new Error("nope"), { code: "EAUTH" }); } });
+    const r2 = await nia.call("POST", "/api/feedback", { text: "again", page: "" });
+    assert.equal(r2.status, 201, r2.text);
+  } finally {
+    configureFeedbackMail(undefined);
+  }
+  assert.equal(feedbackMessage({ username: "a", page: "", text: "hi", context: null, at: new Date(0) }).subject, "Lingo Dojo feedback from a: hi");
+});
+
+test("past the install's day of FEEDBACK_MAIL_DAILY notes, notes are stored but not emailed", async () => {
+  const { configureFeedbackMail } = await import("../../web/server/feedbackMail.ts");
+  const { FEEDBACK_MAIL_DAILY, feedbackLastDay } = await import("../db/feedback.ts");
+  const { feedback } = await import("../db/schema.ts");
+  const sent = [];
+  configureFeedbackMail({ to: "owner@example.test", send: async (m) => void sent.push(m) });
+  try {
+    const have = await feedbackLastDay(testDb.db);
+    const fill = Array.from({ length: Math.max(0, FEEDBACK_MAIL_DAILY - have) }, (_, i) => ({ userId: null, username: "filler", text: `f${i}` }));
+    if (fill.length) await testDb.db.insert(feedback).values(fill);
+    const oli = await who("oli");
+    const r = await oli.call("POST", "/api/feedback", { text: "one too many", page: "home" });
+    assert.equal(r.status, 201, r.text);
+    await new Promise((ok) => setTimeout(ok, 200));
+    assert.equal(sent.length, 0);
+    assert.ok((await feedbackLastDay(testDb.db)) > FEEDBACK_MAIL_DAILY);
+  } finally {
+    configureFeedbackMail(undefined);
+  }
+});

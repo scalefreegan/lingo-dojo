@@ -19,12 +19,14 @@ import os from "node:os";
 import path from "node:path";
 
 export const PROVIDER_KEYS = ["ELEVENLABS_API_KEY", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION", "BFL_API_KEY", "OPENAI_API_KEY"];
+/** Feedback's email (web/server/feedbackMail.ts): never set in a test, so none sends. */
+export const MAIL_KEYS = ["LINGO_SMTP_PASS", "LINGO_SMTP_USER", "LINGO_FEEDBACK_EMAIL_TO", "LINGO_MAIL_FROM", "LINGO_SMTP_HOST", "LINGO_SMTP_PORT"];
 const LOCAL = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const DONE = Symbol.for("lingo-dojo.tests.no-network");
 
 if (!globalThis[DONE]) {
   globalThis[DONE] = true;
-  for (const k of [...PROVIDER_KEYS, "LINGO_IMAGE_PROVIDER"]) delete process.env[k];
+  for (const k of [...PROVIDER_KEYS, ...MAIL_KEYS, "LINGO_IMAGE_PROVIDER"]) delete process.env[k];
   process.env.LINGO_ENV_FILE = path.join(os.tmpdir(), "lingo-dojo-tests-no-such.env");
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {

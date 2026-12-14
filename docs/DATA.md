@@ -979,8 +979,8 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   ld-f85.3 (invites). The roles have equal powers for now (decided
   2026-12-13); owner-only family management comes with invites.
 - **Feedback (ld-4zj, migration 0035):** any grown-up sends a note from
-  the account menu's **Send feedback** (and, for an account under 14 days
-  old, `user.newAccount`, from Home's "New here? Tell us how it's going");
+  the top bar's bug icon (`FeedbackButton.tsx`; `user.newAccount`, an
+  account under 14 days old, rides along in the snapshot);
   never while a kids learner is on (403). `POST /api/feedback` `{text ≤
   2000, page, context?}`, at most 10 a user a day (`FEEDBACK_DAILY`, under
   the user's row lock). `context` is the app's state the form shows in full
@@ -989,7 +989,12 @@ session), `wrap()` in `web/server/api.ts`, `scripts/user.mjs` (CLI).
   the address's path only, the last 10 page errors and failed server calls
   as method, path without query, status); the server adds its commit and
   time, and drops a snapshot over 12 KB. No scene text, phrases or
-  recordings. Stored in `feedback` (the sender's name kept as it was);
+  recordings. Stored in `feedback` (the sender's name kept as it was),
+  then emailed to `LINGO_FEEDBACK_EMAIL_TO` through SMTP
+  (`LINGO_SMTP_HOST`, `LINGO_SMTP_USER`, `LINGO_SMTP_PASS`, `LINGO_MAIL_FROM`
+  in `.env.local`, else no email; Resend: `smtp.resend.com`, user `resend`,
+  a sending-only API key; `web/server/feedbackMail.ts`): the note
+  and its state, after the reply, a failure only a log line;
   read on the admin menu's **Feedback** page (`GET /api/feedback/admin`,
   `POST …/<id>/done`, `auth: "admin"`). Nothing leaves the machine.
 - **Invites (ld-f85.3, migration 0034):** a family's owner invites

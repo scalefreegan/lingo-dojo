@@ -35,6 +35,18 @@ export async function addFeedback(
   });
 }
 
+/** Notes emailed in any 24 hours, the whole install's: open sign-up means
+ *  per-user caps alone don't bound the owner's inbox or the SMTP quota.
+ *  Notes past it are still stored, read on the Feedback page. */
+export const FEEDBACK_MAIL_DAILY = 30;
+
+/** Notes stored in the 24 hours before `now`, every user's. */
+export async function feedbackLastDay(db: Db, now = new Date()): Promise<number> {
+  const since = new Date(now.getTime() - 24 * 3600_000);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(feedback).where(gt(feedback.createdAt, since));
+  return n;
+}
+
 /** Every note, newest first; open ones only unless `all`. */
 export async function listFeedback(db: Db, { all = false, limit = 200 } = {}) {
   return db

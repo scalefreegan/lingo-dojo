@@ -59,7 +59,7 @@ export default function AccountMenu({
   tools,
   tab,
 }: {
-  /** The page the app is on (Go, Practice, Library too): a feedback note's. */
+  /** The page the app is on: a feedback note's, sent from the phone sheet. */
   tab: string;
   mode: Mode;
   user: AuthUser;
@@ -227,7 +227,6 @@ export default function AccountMenu({
               </div>
             </section>
 
-            {mode !== "kids" && <FeedbackSection mode={mode} language={language} newAccount={!!user.newAccount} page={tab} />}
 
             {/* Not while a kids learner is on: inviting and taking grown-ups
                 out are a grown-up's (ld-f85.3). */}
@@ -237,6 +236,9 @@ export default function AccountMenu({
                 <FamilyPanel />
               </section>
             )}
+
+            {/* A phone's way to send feedback: the top bar's bug shows from sm up. */}
+            {mode !== "kids" && <PhoneFeedback page={tab} mode={mode} language={language} newAccount={!!user.newAccount} />}
 
             <ThemeChoices />
 
@@ -322,6 +324,23 @@ function ThemeChoices() {
   );
 }
 
+/** Send feedback on a phone (below sm), where the top bar has no room for the bug. */
+function PhoneFeedback({ page, mode, language, newAccount }: { page: string; mode: Mode; language: LanguageInfo; newAccount: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="flex flex-col gap-1.5 border-t border-line pt-3 sm:hidden">
+      <SectionTitle>Feedback</SectionTitle>
+      {open ? (
+        <FeedbackForm page={page} mode={mode} language={language} newAccount={newAccount} onDone={() => setOpen(false)} />
+      ) : (
+        <Button className="self-start" onClick={() => setOpen(true)} data-testid="send-feedback">
+          Send feedback
+        </Button>
+      )}
+    </section>
+  );
+}
+
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h2 className="px-0.5 text-sm font-medium text-fg-3 sm:text-xs">{children}</h2>;
 }
@@ -393,19 +412,3 @@ function FirstPassword() {
   );
 }
 
-/** Send feedback (ld-4zj): a button that opens the note form in place. */
-function FeedbackSection({ mode, language, newAccount, page }: { mode: Mode; language: LanguageInfo; newAccount: boolean; page: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="flex flex-col gap-1.5 border-t border-line pt-3">
-      <SectionTitle>Feedback</SectionTitle>
-      {open ? (
-        <FeedbackForm page={page} mode={mode} language={language} newAccount={newAccount} onDone={() => setOpen(false)} />
-      ) : (
-        <Button className="self-start sm:text-xs" onClick={() => setOpen(true)} data-testid="send-feedback">
-          Send feedback
-        </Button>
-      )}
-    </section>
-  );
-}
