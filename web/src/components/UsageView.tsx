@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ApiError, getUsage } from "../api";
 import type { UsageReply, UsageReportRow } from "../types";
 import {
-  axisFmtFor, big, breakdown, chartData, daysIn, defaultEvery, everyChoices, EVERY_LABEL, fmtFor, isDay, localDay, localHour, MEASURES, mins, NONE, nameOf, PRESETS, presetWindow, seriesColor, SPLITS, sumOf, usd,
+  axisFmtFor, big, breakdown, chartData, daysIn, defaultEvery, everyChoices, EVERY_LABEL, fmtFor, hoursKept, isDay, localDay, localHour, MEASURES, mins, NONE, nameOf, PRESETS, presetWindow, seriesColor, SPLITS, sumOf, usd,
   type Every, type Measure, type Point, type Preset, type Series, type Split, type Sum,
 } from "../usageData";
 import { Card } from "./ui";
@@ -30,8 +30,8 @@ const VIEWS: { id: View; label: string }[] = [
 ];
 
 export default function UsageView() {
-  // Today and this hour, as the page's clock had them when the report was
-  // last asked for: the presets end on it and the hours stop at it.
+  // Today and this hour, as the page's clock had them when the report last
+  // arrived: the presets end on it and the hours stop at it.
   const [clock, setClock] = useState(() => new Date());
   const today = localDay(clock);
   const [preset, setPreset] = useState<Preset | "custom">("month");
@@ -44,6 +44,10 @@ export default function UsageView() {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [data, setData] = useState<UsageReply | null>(null);
   const [loading, setLoading] = useState(true);
+  // Bumped by every ask: a press that changes neither the days nor the
+  // step (This month again, Hour while on Hour) still reads again, so
+  // what marked the page as loading always has a reply to clear it.
+  const [asked, setAsked] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const win = preset === "custom" ? custom : presetWindow(preset, today);
@@ -51,7 +55,7 @@ export default function UsageView() {
   const first = useMemo(() => (data?.rows.length ? data.rows.reduce((a, r) => (r.t < a ? r.t : a), data.rows[0].t).slice(0, 10) : null), [data]);
   const from = win.from ?? (data && data.from === null ? first : null);
   const span = from ? daysIn(from, win.to) : null;
-  const choices = everyChoices(win.from ? span : null);
+  const choices = everyChoices(win.from ? span : null, !!win.from && hoursKept(win.from, today));
   const every = everyPick && choices.includes(everyPick) ? everyPick : choices.includes(defaultEvery(span)) ? defaultEvery(span) : "day";
   const by = every === "hour" ? "hour" : "day";
 
@@ -61,6 +65,9 @@ export default function UsageView() {
       (r) => {
         if (!live) return;
         setData(r);
+        // The page's clock, as of this reply: past midnight the presets move
+        // to the new day (and that asks once more).
+        setClock(new Date());
         setError(null);
         setLoading(false);
       },
@@ -73,12 +80,12 @@ export default function UsageView() {
     return () => {
       live = false;
     };
-  }, [win.from, win.to, by]);
+  }, [win.from, win.to, by, asked]);
 
   /** Another read is on its way: the frame stays while it loads. */
   const ask = (fn: () => void) => {
     setLoading(true);
-    setClock(new Date());
+    setAsked((n) => n + 1);
     fn();
   };
   /** Other days: the step goes back to the one that fits them (a month

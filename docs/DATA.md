@@ -2818,7 +2818,9 @@ keys and subscription the install runs on can see what each family uses.
   hours are the owner's own; `by=hour` is for a window of at most 7 days.
   A bad value is a 400. Per-call rows are bucketed in that local time; the
   folded totals were summed by UTC day and are read as those days (they
-  are 90 days old by then), and have no hours.
+  are 90 days old by then), and have no hours: an hourly read has each at
+  its day's midnight, and the page offers hours only for days recent
+  enough to have them.
 - **The page.** `user.usageOwner` shows the menu's **Usage**
   (`UsageView.tsx`). One row of filters scopes everything under it: the
   days (Today, Yesterday, 7 / 30 / 90 days, this month, last month, all

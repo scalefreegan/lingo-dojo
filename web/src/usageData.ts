@@ -128,10 +128,17 @@ export const EVERY_LABEL: Record<Every, string> = { hour: "Hour", day: "Day", we
 /** The server reads hours for at most this many days (usageReport.ts). */
 export const HOURLY_MAX_DAYS = 7;
 
+/** Hours exist only for per-call rows, kept 90 days (USAGE_RAW_DAYS)
+ *  before they are folded into daily totals. Two days short of that, so
+ *  no time zone or fold in between leaves a window half in hours. */
+export const HOURS_KEPT_DAYS = 88;
+/** A window starting on `from` still has its hours. */
+export const hoursKept = (from: string, today: string) => daysIn(from, today) <= HOURS_KEPT_DAYS;
+
 /** The steps a window of `span` days can be plotted in (null: all time,
- *  its length not known yet). */
-export function everyChoices(span: number | null): Every[] {
-  return span !== null && span <= HOURLY_MAX_DAYS ? ["hour", "day", "week", "month"] : ["day", "week", "month"];
+ *  its length not known yet); hours only while they are kept. */
+export function everyChoices(span: number | null, hours = true): Every[] {
+  return hours && span !== null && span <= HOURLY_MAX_DAYS ? ["hour", "day", "week", "month"] : ["day", "week", "month"];
 }
 /** The step a window opens on: hours for a day or two, days up to a
  *  quarter, weeks up to about a year, then months. */

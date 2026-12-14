@@ -107,17 +107,17 @@ const dayStart = (day: string, tz: number) => new Date(Date.parse(`${day}T00:00:
 /** The window's usage, summed per bucket, who and what. Per-call rows are
  *  bucketed in local time. The folded daily totals (older than
  *  USAGE_RAW_DAYS) were summed by UTC day and are read as those days; they
- *  have no hours, so an hourly read leaves them out. */
+ *  have no hours, so an hourly read has each at its day's midnight: a
+ *  window's sum is the same whichever way it is asked (the page asks by
+ *  the hour only for days recent enough to have hours). */
 export async function usageIn(db: Db, w: UsageWindow): Promise<UsageRow[]> {
   const start = w.from ? dayStart(w.from, w.tz) : null;
   const end = new Date(dayStart(w.to, w.tz).getTime() + DAY_MS);
   const local = sql`(at at time zone 'UTC') + make_interval(mins => ${w.tz}::int)`;
   const bucket = w.by === "hour" ? sql`to_char(${local}, 'YYYY-MM-DD"T"HH24')` : sql`to_char(${local}, 'YYYY-MM-DD')`;
-  const daily =
-    w.by === "hour"
-      ? sql``
-      : sql`union all
-        select to_char(day, 'YYYY-MM-DD') as t, family_id, user_id, learner_id, provider, kind, calls, input_tokens, output_tokens, cache_tokens, characters, seconds, images, cost_usd
+  const dayBucket = w.by === "hour" ? sql`to_char(day, 'YYYY-MM-DD"T00"')` : sql`to_char(day, 'YYYY-MM-DD')`;
+  const daily = sql`union all
+        select ${dayBucket} as t, family_id, user_id, learner_id, provider, kind, calls, input_tokens, output_tokens, cache_tokens, characters, seconds, images, cost_usd
           from usage_daily where day <= ${w.to}::date and ${w.from ? sql`day >= ${w.from}::date` : sql`true`}`;
   const res = await db.execute(sql`
     select t, family_id, user_id, learner_id, provider, kind,

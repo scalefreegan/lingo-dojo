@@ -121,9 +121,10 @@ test(`rows older than ${USAGE_RAW_DAYS} days fold into daily totals; the report 
   assert.deepEqual([...new Set(all.map((r) => r.t))], [utcDay(old), utcDay()], "a folded day and today, as days");
   const recent = await usageIn(testDb.db, { from: utcDay(new Date(Date.now() - 6 * DAY)), to: utcDay(), tz: 0, by: "day" });
   assert.equal(recent.reduce((s, r) => s + r.characters, 0), 40);
-  // The folded totals have no hours: an hourly read is the per-call rows alone.
+  // The folded totals have no hours: an hourly read has the day at its
+  // midnight, so a window that old never reads as nothing.
   const hours = await usageIn(testDb.db, { from: utcDay(old), to: utcDay(old), tz: 0, by: "hour" });
-  assert.deepEqual(hours, []);
+  assert.deepEqual(hours.map((r) => [r.t, r.characters]).sort((a, b) => a[1] - b[1]), [[`${utcDay(old)}T00`, 5], [`${utcDay(old)}T00`, 300]]);
 });
 
 test("a second fold over the same rows adds nothing: the rows summed are the rows deleted", async () => {
