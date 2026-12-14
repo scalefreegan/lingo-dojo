@@ -9,6 +9,7 @@ Lingo Dojo is a language-practice app that runs on your own computer, for a hous
 ## Where it goes
 
 - Your account, learners, practice history and recordings are kept in a database and folders on the computer that runs Lingo Dojo.
+- The app counts how much each account uses the paid services it calls (for example AI tokens, characters spoken and seconds transcribed), per family, grown-up and learner, so the person running Lingo Dojo can see the cost of sharing it. Only counts are kept, never what was said or written, and only that person can see them.
 - Nothing is sent to the authors of Lingo Dojo, and nothing is sold or shared with third parties.
 - To run a practice session, the text you say or type, and your recordings, are sent to the speech and AI providers the person running Lingo Dojo has set up (for example Anthropic's Claude, ElevenLabs or Microsoft Azure), under the terms of their own accounts. Your Google information is never sent to them.
 
