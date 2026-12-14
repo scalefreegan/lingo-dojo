@@ -265,6 +265,14 @@ export function PictureSection({ phraseId, onChanged, reload = 0 }: { phraseId: 
       }
       onChanged?.();
     } catch (e) {
+      // Replaced since this card read it (a restyle, another tab): show the
+      // new picture, so what's on screen is what the next press sends.
+      if (e instanceof ApiError && e.status === 409) {
+        void phrasePicture(phraseId).then(
+          (r) => setPicture(r.picture),
+          () => undefined,
+        );
+      }
       setError(errText(e));
     } finally {
       setBusy(false);
@@ -485,6 +493,13 @@ export function FlagPicture({ phraseId, seenFile, onFlagged }: { phraseId: strin
       setOpen(false);
       onFlagged?.();
     } catch (e) {
+      // Replaced since the game loaded it: the game can't show the new one,
+      // and a retry would send the same picture, so the form closes.
+      if (e instanceof ApiError && e.status === 409) {
+        setSent(/already replaced/.test(e.message) ? "This picture was already replaced; the new one plays from your next game." : e.message);
+        setOpen(false);
+        return;
+      }
       setError(errText(e));
     } finally {
       setBusy(false);
