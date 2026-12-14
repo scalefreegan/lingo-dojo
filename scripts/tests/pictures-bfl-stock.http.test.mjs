@@ -42,6 +42,7 @@ const { resetPictureMemory, settlePictureFills } = await import("../../web/serve
 const { resetPoolMemory, settlePoolWords } = await import("../../web/server/picturePool.ts");
 const { settleExtractions } = await import("../../web/server/extraction.ts");
 const { placeholderPng, imageProvider, bflFetch, BFL_IMAGE, BFL_TIMING, OPENAI_IMAGE } = await import("../../web/server/imageProvider.ts");
+const { watchUsage } = await import("../../web/server/usage.ts");
 const { PICTURE_THEME, stockKey } = await import("../pictures.mjs");
 const { writeStockPicture } = await import("../picture-store.mjs");
 
@@ -250,9 +251,17 @@ test("BFL: no picture within the time budget is a failure (the word waits); a mo
   const pip = await someone();
   await add(pip, WORDS.slice(0, 1));
   const t0 = Date.now();
-  await drawAll(pip);
+  const billed = [];
+  watchUsage((r) => r.provider === "bfl" && billed.push(r));
+  try {
+    await drawAll(pip);
+  } finally {
+    watchUsage(null);
+  }
   assert.ok(Date.now() - t0 < 1500, "it gave up at the budget, not later");
   assert.ok(bfl.polls.length >= 2, "it polled");
+  // The submit was billed, so the owner's usage has it though no picture came (ld-yep).
+  assert.deepEqual(billed.map((r) => [r.kind, r.images, r.costUsd]), [["image", 1, 0.008]]);
   assert.deepEqual((await rowsOf(pip)).map((r) => r.status), ["pending"]);
   assert.deepEqual((await ledger(pip, "image")).map((r) => r.outcome), ["failed"]);
 

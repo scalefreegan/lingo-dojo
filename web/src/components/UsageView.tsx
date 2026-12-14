@@ -107,9 +107,12 @@ export default function UsageView() {
     });
   };
 
-  // What the report holds is for the window and step it was asked with;
-  // while another is on its way, the old one stays up (dimmed) as it was.
-  const shown = data && data.by === by ? data : null;
+  // What the report holds is for the days and step it was asked with.
+  // While another is on its way, or after one failed, the old one stays
+  // up as what it is: dimmed, and drawn over its own days, never as the
+  // numbers of the days now picked.
+  const current = !!data && data.by === by && data.from === win.from && data.to === win.to;
+  const stale = loading || !current;
   const families = useMemo(() => {
     const m = new Map<string, UsageReportRow[]>();
     for (const r of data?.rows ?? []) m.set(r.familyId ?? NONE, [...(m.get(r.familyId ?? NONE) ?? []), r]);
@@ -126,11 +129,12 @@ export default function UsageView() {
     for (const r of rows) if (r.provider === "claude") m.set(r.kind, [...(m.get(r.kind) ?? []), r]);
     return [...m.entries()].map(([k, rs]) => [k, sumOf(rs)] as const).sort((a, b) => b[1].claudeUsd - a[1].claudeUsd);
   }, [rows]);
-  const to = win.to;
   const nowHour = localHour(clock);
-  const names = shown?.names;
+  const names = data?.names;
+  // The chart's days and step: the report's own while it isn't the one asked for.
+  const drawn = current || !data ? { from, to: win.to, every } : { from: data.from ?? first, to: data.to, every: (data.by === "hour" ? "hour" : every === "hour" ? "day" : every) as Every };
   // A few thousand rows at most: summed again on each render, no memo to keep in step.
-  const chart = names && from ? chartData(rows, { measure, split, every, from, to, names, nowHour }) : null;
+  const chart = names && drawn.from ? chartData(rows, { measure, split, every: drawn.every, from: drawn.from, to: drawn.to, names, nowHour }) : null;
   const m = MEASURES.find((x) => x.id === measure)!;
   const fmt = fmtFor(m.unit);
 
@@ -175,10 +179,15 @@ export default function UsageView() {
         Counted by the app since this page was added. Claude's dollars are <strong className="font-medium text-fg-2">estimates</strong> at API prices: the app runs on your Claude subscription, whose own meter can't be split per account. Lines
         replayed from the audio cache cost nothing and aren't counted. Days and hours are this computer's own.
       </p>
-      {error && <p className="text-sm text-err">{error}</p>}
+      {error && (
+        <p className="text-sm text-err" role="alert">
+          {error}
+          {data && !current ? " What is below is the last report read, not the days picked." : ""}
+        </p>
+      )}
       {!data && !error && <p className="text-sm text-fg-3">Loading…</p>}
       {data && (
-        <div className={`flex flex-col gap-4 transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+        <div className={`flex flex-col gap-4 transition-opacity ${stale ? "opacity-60" : ""}`} aria-busy={loading}>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Tile label="Claude (estimate)" value={usd(total.claudeUsd)} sub={`${big(total.claudeTokens)} tokens`} />
             <Tile label="ElevenLabs" value={`${big(total.elevenChars)} chars`} sub={`${mins(total.elevenSec)} transcribed`} />
@@ -208,14 +217,14 @@ export default function UsageView() {
               <Segments label="Shown as" value={view} options={VIEWS} onPick={setView} />
             </div>
             {!chart || chart.points.every((p) => p.total === 0) ? (
-              <p className="py-10 text-center text-sm text-fg-3">{shown ? "Nothing counted for this in the days picked." : "Loading…"}</p>
+              <p className="py-10 text-center text-sm text-fg-3">{current ? "Nothing counted for this in the days picked." : loading ? "Loading…" : "These days couldn't be read."}</p>
             ) : (
               <>
                 <p className="text-sm text-fg-2">
-                  <span className="font-semibold tabular-nums text-fg">{fmt(chart.points.reduce((s, p) => s + p.total, 0))}</span> <span className="text-fg-3">in these days, per {every}</span>
+                  <span className="font-semibold tabular-nums text-fg">{fmt(chart.points.reduce((s, p) => s + p.total, 0))}</span> <span className="text-fg-3">in these days, per {drawn.every}</span>
                 </p>
                 {view === "table" ? (
-                  <ChartTable points={chart.points} series={chart.series} fmt={fmt} every={every} />
+                  <ChartTable points={chart.points} series={chart.series} fmt={fmt} every={drawn.every} />
                 ) : (
                   <Suspense fallback={<div className="h-72" />}>
                     <UsageChart points={chart.points} series={chart.series} view={view} fmt={fmt} axis={axisFmtFor(m.unit)} label={m.label} />

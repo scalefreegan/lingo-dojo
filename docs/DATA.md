@@ -2798,7 +2798,11 @@ keys and subscription the install runs on can see what each family uses.
   scope and is shared too. What follows a scene's end (the recap, the
   stickers, the pictures) is charged to the scene's own learner
   (`onConversationEnded`), not to the learner whose request ended an idle
-  one. A failure to write a row is a log line, never the paid call's
+  one. A call is counted where it is billed: when the provider answered
+  OK, and when it was given up on after it was sent (Stop, a timeout, a
+  dropped live score), never when the provider refused or couldn't be
+  reached; a picture at its submit, whether or not a picture the app keeps
+  comes back. A failure to write a row is a log line, never the paid call's
   (`noteUsage` neither throws nor waits; `npm run pictures:stock` waits
   for its rows with `usageSettled` before it exits).
 - **Retention.** Per-call rows for `USAGE_RAW_DAYS` (90); older ones are
