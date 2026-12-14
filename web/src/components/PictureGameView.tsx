@@ -5,6 +5,7 @@ import { keepPref, readPref } from "../prefs";
 import { answerRound, fillPictures, gameStatus, pictureBlob, startGame, wordAudio } from "../gameApi";
 import type { GameAnswerReply, GameRound, PictureStatus, PoolLevel } from "../types";
 import { RubyText } from "./Ruby";
+import { FlagPicture } from "./WordPictures";
 import { Badge, Button, Card, inputClass } from "./ui";
 
 /* The picture game for an adult learner (bead ld-318; docs/DATA.md §Kids
@@ -365,6 +366,9 @@ export default function PictureGameView({
                 {reply.word?.meaning && <p className="text-sm text-fg-2">· {reply.word.meaning}</p>}
               </div>
               {!reply.right && <p className={`${fine} text-fg-3`}>The right picture is marked; it comes back soon.</p>}
+              {/* A picture that didn't help is sent back from here (ld-71p),
+                  where it was seen: keyed by round, so each starts closed. */}
+              <FlagPicture key={item.round.phraseId} phraseId={item.round.phraseId} />
               <div>
                 <Button variant="primary" onClick={() => enter(phase.i + 1)} data-testid="picture-game-next">
                   {last ? "Finish" : "Next"}
