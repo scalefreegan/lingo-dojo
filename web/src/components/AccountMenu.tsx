@@ -9,7 +9,6 @@ import { Button, inputClass } from "./ui";
 import { ApiError, getMe, setFirstPassword } from "../api";
 import GoogleButton from "./GoogleButton";
 import FamilyPanel from "./FamilyPanel";
-import FeedbackForm from "./FeedbackForm";
 import { useTheme, type ThemeChoice } from "../theme";
 
 /** One entry of the menu's Go to or Library tools section. */
@@ -57,10 +56,7 @@ export default function AccountMenu({
   packLevel,
   pages,
   tools,
-  tab,
 }: {
-  /** The page the app is on (Go, Practice, Library too): a feedback note's. */
-  tab: string;
   mode: Mode;
   user: AuthUser;
   learner: LearnerInfo;
@@ -227,7 +223,6 @@ export default function AccountMenu({
               </div>
             </section>
 
-            {mode !== "kids" && <FeedbackSection mode={mode} language={language} newAccount={!!user.newAccount} page={tab} />}
 
             {/* Not while a kids learner is on: inviting and taking grown-ups
                 out are a grown-up's (ld-f85.3). */}
@@ -393,19 +388,3 @@ function FirstPassword() {
   );
 }
 
-/** Send feedback (ld-4zj): a button that opens the note form in place. */
-function FeedbackSection({ mode, language, newAccount, page }: { mode: Mode; language: LanguageInfo; newAccount: boolean; page: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="flex flex-col gap-1.5 border-t border-line pt-3">
-      <SectionTitle>Feedback</SectionTitle>
-      {open ? (
-        <FeedbackForm page={page} mode={mode} language={language} newAccount={newAccount} onDone={() => setOpen(false)} />
-      ) : (
-        <Button className="self-start sm:text-xs" onClick={() => setOpen(true)} data-testid="send-feedback">
-          Send feedback
-        </Button>
-      )}
-    </section>
-  );
-}

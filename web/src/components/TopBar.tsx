@@ -2,6 +2,7 @@ import { Mochi } from "./Mascots";
 import type { AuthUser, ContentReply, LanguageInfo, LearnerInfo, Mode, ProfileRequest } from "../types";
 import type { Draft } from "../draft";
 import AccountMenu, { type MenuLink } from "./AccountMenu";
+import FeedbackButton from "./FeedbackButton";
 import type { Tab } from "./shared";
 
 /* The top bar: the app's name, which leads Home (with a "Kids" tag when
@@ -173,7 +174,8 @@ export default function TopBar({
         {!sceneLive && <TabButton label="Scene" active={sceneSetupOpen} onClick={onSceneSetup} testId="bar-scene" />}
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} />
-        <AccountMenu tab={tab} mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
+        {mode !== "kids" && <FeedbackButton page={tab} mode={mode} language={language} newAccount={!!user.newAccount} />}
+        <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
           onSwitchLanguage={onSwitchLanguage} onLanguagesChanged={onLanguagesChanged} onManageLearners={onManageLearners} onLogout={onLogout} onChange={onChange}
           onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} pages={pages} tools={tools} />
       </div>

@@ -90,3 +90,28 @@ test("a lone half of an emoji or a NUL in the note or its state is cleaned, neve
   assert.equal(n.text, "bad char �");
   assert.equal(n.context.errors[0].message, "half �");
 });
+
+test("a stored note is emailed when mail is set up; a failed email still answers 201", async () => {
+  const { configureFeedbackMail, feedbackMessage } = await import("../../web/server/feedbackMail.ts");
+  const sent = [];
+  configureFeedbackMail({ to: "owner@example.test", send: async (m) => void sent.push(m) });
+  try {
+    const nia = await who("nia");
+    const r = await nia.call("POST", "/api/feedback", { text: "The mic button is hard to find\nsecond line", page: "go", context: { mode: "adult" } });
+    assert.equal(r.status, 201, r.text);
+    for (let i = 0; i < 50 && !sent.length; i++) await new Promise((ok) => setTimeout(ok, 10));
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "owner@example.test");
+    assert.match(sent[0].subject, /^Lingo Dojo feedback from nia \(go\): The mic button is hard to find…$/);
+    assert.match(sent[0].text, /second line/);
+    assert.match(sent[0].text, /"mode": "adult"/);
+    assert.match(sent[0].text, /"commit"/);
+
+    configureFeedbackMail({ to: "owner@example.test", send: async () => { throw Object.assign(new Error("nope"), { code: "EAUTH" }); } });
+    const r2 = await nia.call("POST", "/api/feedback", { text: "again", page: "" });
+    assert.equal(r2.status, 201, r2.text);
+  } finally {
+    configureFeedbackMail(undefined);
+  }
+  assert.equal(feedbackMessage({ username: "a", page: "", text: "hi", context: null, at: new Date(0) }).subject, "Lingo Dojo feedback from a: hi");
+});

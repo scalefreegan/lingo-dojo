@@ -13,6 +13,7 @@ import { isUuid } from "../../scripts/db/accounts.ts";
 import type { FeedbackListReply, FeedbackRequest } from "../shared/wire.ts";
 import type { Ctx } from "./auth.ts";
 import { rawDb } from "./db.ts";
+import { mailFeedback } from "./feedbackMail.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 
 /** Text Postgres stores: no NUL, no lone surrogate (both refused). */
@@ -73,6 +74,7 @@ export async function handleFeedback(req: IncomingMessage, res: ServerResponse, 
       ? { ...(storableJson(sent) as Record<string, unknown>), server: { commit: serverCommit(), node: process.version, at: new Date().toISOString() } }
       : null;
   const note = { userId: ctx.user.id, username: ctx.user.username, text, page, context };
+  let kept = context;
   try {
     try {
       await addFeedback(rawDb(), note);
@@ -82,12 +84,15 @@ export async function handleFeedback(req: IncomingMessage, res: ServerResponse, 
       if (!context || !UNSTORABLE.has(pgCode(e))) throw e;
       console.warn("[lingo-dojo] feedback: state not storable, kept the note without it:", pgCode(e));
       await addFeedback(rawDb(), { ...note, context: null });
+      kept = null;
     }
   } catch (e) {
     if (e instanceof FeedbackLimitError) throw new HttpError(429, e.message);
     throw e;
   }
   sendJson(res, 201, { sent: true });
+  // Stored: now the owner's email, if set up (never waited, never a failure).
+  void mailFeedback({ username: ctx.user.username, page, text, context: kept, at: new Date() });
 }
 
 /** /api/feedback/admin (auth "admin"). */
