@@ -138,19 +138,29 @@ export async function changePicture(
   /** A redraw's new description (Draw again with "what it should show",
    *  ld-ur3, already through grownUpDescription); absent keeps the old. */
   description?: string,
-): Promise<{ row: PictureRow; oldFile: string | null } | { problem: "none" | "stale" | "state" }> {
+  /** The file the grown-up was looking at (ld-71p): changed since (a
+   *  restyle, another redraw) is `changed`, so a flag never lands on a
+   *  picture they didn't see. Absent: whatever the row holds. */
+  seenFile?: string,
+): Promise<{ row: PictureRow; oldFile: string | null } | { problem: "none" | "stale" | "state" | "changed" }> {
   const mine = forLanguageProfile(db, profile);
   const before = await mine.get(phrasePictures, eq(phrasePictures.phraseId, phraseId));
   if (!before) return { problem: "none" };
   if (before.phraseKey !== phraseKey) return { problem: "stale" };
   const from: Status[] = action === "remove" ? ["ready", "pending", "failed"] : ["ready", "failed", "removed"];
   if (!from.includes(before.status) || (action === "redraw" && !before.description && !description)) return { problem: "state" };
+  if (seenFile !== undefined && before.file !== seenFile) return { problem: "changed" };
   const [row] = await mine.update(
     phrasePictures,
     { status: action === "remove" ? "removed" : "pending", ...NO_FILE, ...(action === "redraw" && description ? NEW_DESCRIPTION(description) : {}), updatedAt: sql`now()` },
-    and(eq(phrasePictures.id, before.id), eq(phrasePictures.phraseKey, phraseKey), inArray(phrasePictures.status, from)) as SQL,
+    and(
+      eq(phrasePictures.id, before.id),
+      eq(phrasePictures.phraseKey, phraseKey),
+      inArray(phrasePictures.status, from),
+      ...(seenFile !== undefined ? [eq(phrasePictures.file, seenFile)] : []),
+    ) as SQL,
   );
-  if (!row) return { problem: "state" };
+  if (!row) return { problem: seenFile !== undefined ? "changed" : "state" };
   // A stock picture's file is shared: only the pointer goes.
   return { row, oldFile: ownFile(before) };
 }

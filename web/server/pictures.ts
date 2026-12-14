@@ -58,7 +58,7 @@ import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./
 //   POST /api/pictures/fill                 draw pictures for the words waiting (the backlog)
 //   GET  /api/pictures/phrase/:id           a word's picture
 //   POST /api/pictures/phrase/:id/remove    out of the game, file deleted
-//   POST /api/pictures/phrase/:id/redraw    {reason?, show?}: drawn again, `show` its new description; a shared picture with a reason is reported (ld-ur3)
+//   POST /api/pictures/phrase/:id/redraw    {reason?, show?, seen?}: drawn again, `show` its new description; a shared picture with a reason is reported (ld-ur3); `seen` the file looked at, else 409 (ld-71p)
 //   POST /api/pictures/phrase/:id/draw      {description?}: a word judged "no clear picture" drawn anyway
 //   POST /api/pictures/recheck              Check again for a shared picture: `none` words judged before the newest stock picture (ld-30r)
 //   POST /api/pictures/restyle              Redraw all in the current style (every picture not in PICTURE_THEME)
@@ -1099,6 +1099,8 @@ const pictureView = (row: PictureRow, withheld: (row: PictureRow) => boolean = (
   stock: !!row.stockId, inTheme: row.status === "ready" && currentThemes(imageProvider().key).has(row.theme ?? ""), restyling: !!row.restyle,
 });
 
+const REPLACED = "This picture was already replaced since you saw it, so nothing was changed. Look at the new one first.";
+
 /** /api/pictures, mounted with wrap's `learner: true`: the managing side,
  *  from the Phrase bank (a kids learner's grown-up, or an adult learner
  *  for their own words) and the picture library page's "My word
@@ -1191,8 +1193,11 @@ export async function handlePictures(req: IncomingMessage, res: ServerResponse, 
     // instead (the word's new description, by the check's own rules).
     let description: string | undefined;
     let reason: ReportReason | undefined;
+    let seen: string | undefined;
     if (action === "redraw") {
-      const body = ((await readJsonBody(req)) ?? {}) as { reason?: unknown; show?: unknown };
+      const body = ((await readJsonBody(req)) ?? {}) as { reason?: unknown; show?: unknown; seen?: unknown };
+      if (body.seen != null && (typeof body.seen !== "string" || !body.seen || body.seen.length > 300)) throw new HttpError(400, "seen must be a picture file");
+      seen = (body.seen ?? undefined) as string | undefined;
       if (body.reason != null && !REPORT_REASONS.includes(body.reason as ReportReason)) throw new HttpError(400, `reason must be one of ${REPORT_REASONS.join(", ")}`);
       reason = (body.reason ?? undefined) as ReportReason | undefined;
       if (body.show != null && typeof body.show !== "string") throw new HttpError(400, "show must be text");
@@ -1213,10 +1218,17 @@ export async function handlePictures(req: IncomingMessage, res: ServerResponse, 
     // A word on a shared picture (a stock concept, someone's drawing) gets
     // its own drawing, and with a reason the shared one is reported to an
     // admin; past the day's cap that's a 429 before anything changes.
-    const sharedFrom = action === "redraw" && reason ? (await pictureOf(rawDb(), profile, phraseId))?.stockId ?? null : null;
+    // `seen` names the picture as the page got it (pictureRef: a shared
+    // one's file with its version); the row's own file is what the update
+    // then holds still, so a picture replaced meanwhile is never touched.
+    const now = action === "redraw" && (reason || seen) ? await pictureOf(rawDb(), profile, phraseId) : null;
+    if (seen !== undefined && (!now || pictureRef(now) !== seen)) throw new HttpError(409, REPLACED);
+    const seenFile = seen !== undefined ? (now!.file ?? undefined) : undefined;
+    const sharedFrom = action === "redraw" && reason ? now?.stockId ?? null : null;
     if (sharedFrom && !(await mayReport(rawDb(), ctx.user.id))) throw new HttpError(429, "That's enough picture reports for today. Draw it again without a reason, or try tomorrow.");
-    const changed = await changePicture(rawDb(), profile, phraseId, pictureKey(phrase), action, description);
+    const changed = await changePicture(rawDb(), profile, phraseId, pictureKey(phrase), action, description, seenFile);
     if ("problem" in changed) {
+      if (changed.problem === "changed") throw new HttpError(409, REPLACED);
       throw new HttpError(409, changed.problem === "state" ? `this picture can't be ${action === "remove" ? "removed" : "drawn again"} now` : "this word hasn't been judged for a picture yet");
     }
     // A picture taken away (or replaced) by its grown-up leaves the shared

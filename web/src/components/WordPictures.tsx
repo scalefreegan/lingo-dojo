@@ -250,7 +250,11 @@ export function PictureSection({ phraseId, onChanged, reload = 0 }: { phraseId: 
     setError(null);
     setNote(null);
     try {
-      const r = await changePhrasePicture(phraseId, action, action === "redraw" ? { ...(reason ? { reason } : {}), ...(show.trim() ? { show } : {}) } : {});
+      const r = await changePhrasePicture(
+        phraseId,
+        action,
+        action === "redraw" ? { ...(reason ? { reason } : {}), ...(show.trim() ? { show } : {}), ...(picture?.file ? { seen: picture.file } : {}) } : {},
+      );
       setPicture(r.picture);
       setWatch(action === "redraw" ? REDRAW_POLLS : 0);
       if (action === "redraw") {
@@ -444,7 +448,7 @@ function RedrawForm({
  * and whether it can be drawn again at all). The new drawing is made in
  * the background and plays from the next game.
  */
-export function FlagPicture({ phraseId, onFlagged }: { phraseId: string; onFlagged?: () => void }) {
+export function FlagPicture({ phraseId, seenFile, onFlagged }: { phraseId: string; seenFile: string | undefined; onFlagged?: () => void }) {
   const [open, setOpen] = useState(false);
   const [picture, setPicture] = useState<PhrasePicture | null | undefined>(undefined);
   const [reason, setReason] = useState<RedrawReason | null>(null);
@@ -469,7 +473,10 @@ export function FlagPicture({ phraseId, onFlagged }: { phraseId: string; onFlagg
     setBusy(true);
     setError(null);
     try {
-      const r = await changePhrasePicture(phraseId, "redraw", { ...(reason ? { reason } : {}), ...(show.trim() ? { show } : {}) });
+      // The file the round showed: if the word's picture changed since (a
+      // restyle mid-game), the server refuses rather than redraw, or
+      // report, a picture this learner never saw.
+      const r = await changePhrasePicture(phraseId, "redraw", { ...(reason ? { reason } : {}), ...(show.trim() ? { show } : {}), ...(seenFile ? { seen: seenFile } : {}) });
       setSent(
         r.reported
           ? "Thanks: it will be drawn again for this word, and the shared picture was reported so an admin can look at it. The new one plays from your next game."

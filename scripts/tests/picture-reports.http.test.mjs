@@ -249,3 +249,24 @@ test("a kids report whose author was deleted still holds the picture from kids",
   await q("update picture_reports set user_id = null");
   assert.equal(await kidSees(), false, "still held");
 });
+
+test("Draw again names the picture it saw (ld-71p): a picture replaced since is a 409, nothing redrawn or reported; the one shown goes through", async () => {
+  const kim = await someone();
+  const id = await word(kim, "el perro", "dog");
+  const shown = (await kim.call("GET", `/api/pictures/phrase/${id}`)).body.picture.file;
+  assert.ok(shown, "the bank names the shared picture's file");
+
+  const before = await q("select status, file, stock_id from phrase_pictures where phrase_id = $1", [id]);
+  const stale = await redraw(kim, id, { reason: "kids", seen: `${shown}.old` });
+  assert.equal(stale.status, 409, stale.text);
+  assert.match(stale.body.error, /already replaced/);
+  assert.deepEqual(await q("select status, file, stock_id from phrase_pictures where phrase_id = $1", [id]), before);
+  assert.deepEqual(await reports(), []);
+
+  assert.equal((await redraw(kim, id, { seen: 7 })).status, 400);
+
+  const ok = await redraw(kim, id, { reason: "wrong", seen: shown });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal(ok.body.reported, true);
+  assert.deepEqual((await reports()).map((r) => r.concept_id), ["dog"]);
+});

@@ -171,6 +171,9 @@ export type RedrawReason = "wrong" | "lookalike" | "kids" | "style";
 export interface RedrawRequest {
   reason?: RedrawReason;
   show?: string;
+  /** The picture file the grown-up saw (ld-71p): if the word's picture has
+   *  changed since, a 409 and nothing is redrawn or reported. */
+  seen?: string;
 }
 
 /** GET /api/pictures/phrase/:id and the remove/redraw/draw replies: the
