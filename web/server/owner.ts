@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { normalizeUsername } from "../../scripts/auth.mjs";
 import { envFile, parseEnv } from "../../scripts/voice.mjs";
 
 /* The install's owner (ld-yep): the one account that sees the usage
@@ -13,7 +14,7 @@ let forced: string | null | undefined;
 
 /** Tests: this owner (null: none); undefined goes back to the environment. */
 export function configureOwner(name: string | null | undefined): void {
-  forced = name;
+  forced = name == null ? name : normalizeUsername(name) || null;
   cached = null;
 }
 
@@ -28,7 +29,9 @@ export function usageOwnerName(): string | null {
       v = undefined;
     }
   }
-  const name = (v ?? "").trim() || null;
+  // As accounts store usernames (trimmed, lowercased), so LINGO_USAGE_OWNER=Aaron
+  // names the account aaron instead of silently naming nobody.
+  const name = normalizeUsername(v ?? "") || null;
   cached = { at: Date.now(), name };
   return name;
 }

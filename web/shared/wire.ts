@@ -432,11 +432,13 @@ export interface AuthUser {
 /** A provider the usage count knows (ld-yep). */
 export type UsageProvider = "claude" | "elevenlabs" | "azure" | "bfl" | "openai";
 
-/** One summed row of GET /api/usage: a UTC day, who, what. A null family
- *  is install-wide work (shared). `costUsd` is an estimate (Claude's at API
- *  prices; Black Forest Labs' credits). */
+/** One summed row of GET /api/usage: a time bucket, who, what. `t` is a
+ *  calendar day of the page's own time zone, YYYY-MM-DD, or with `by=hour`
+ *  an hour of one, YYYY-MM-DDTHH. A null family is install-wide work
+ *  (shared). `costUsd` is an estimate (Claude's at API prices; Black Forest
+ *  Labs' credits). */
 export interface UsageReportRow {
-  day: string;
+  t: string;
   familyId: string | null;
   userId: string | null;
   learnerId: string | null;
@@ -452,19 +454,19 @@ export interface UsageReportRow {
   costUsd: number;
 }
 
-/** GET /api/usage?range=month|7|30|90|all (the owner only). */
+/** GET /api/usage?from=&to=&tz=&by=day|hour (the owner only): the calendar
+ *  days `from` to `to`, both counted. */
 export interface UsageReply {
-  range: UsageRange;
-  /** The first day counted (UTC), null for all time. */
-  since: string | null;
+  /** The first day counted, null for all time. */
+  from: string | null;
+  to: string;
+  by: "day" | "hour";
   rows: UsageReportRow[];
   names: { families: Record<string, string>; users: Record<string, string>; learners: Record<string, string> };
   /** ElevenLabs' own figures for the whole account, when its key is set
    *  and it answered (null: no key; `error`: it didn't). */
   elevenlabs: { used: number; limit: number; resetsAt: string | null; tier: string } | { error: string } | null;
 }
-
-export type UsageRange = "month" | "7" | "30" | "90" | "all";
 
 /** A learner: who is practising, under a login. The profile keys are
  *  profile.yaml's (snake_case, as the assembler and the pickers know them);

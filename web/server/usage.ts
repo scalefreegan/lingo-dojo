@@ -44,14 +44,33 @@ export function watchUsage(fn: ((row: UsageCall & UsageScope) => void) | null): 
   watch = fn;
 }
 
+const unrecorded = (e: unknown) => console.warn("[lingo-dojo] usage: not recorded:", String((e as Error)?.message ?? e).slice(0, 200));
+/** Rows on their way to the database. */
+const writing = new Set<Promise<void>>();
+
 /** One paid call, charged to `who` (by default the scope in force now).
- *  Never throws, never waits the caller. */
+ *  Never throws, never waits the caller: it is called after the provider
+ *  answered, so a database that can't be reached (no DATABASE_URL in a
+ *  worktree, say) must not fail a call that was already paid for. */
 export function noteUsage(call: UsageCall, who: UsageScope = currentScope()): void {
   const row = { ...who, ...call };
   watch?.(row);
-  recordUsage(rawDb(), row).catch((e: unknown) => {
-    console.warn("[lingo-dojo] usage: not recorded:", String((e as Error)?.message ?? e).slice(0, 200));
-  });
+  let write: Promise<void>;
+  try {
+    write = recordUsage(rawDb(), row);
+  } catch (e) {
+    unrecorded(e);
+    return;
+  }
+  const done: Promise<void> = write.catch(unrecorded).finally(() => writing.delete(done));
+  writing.add(done);
+}
+
+/** Every row noted so far is written (or logged as not). For a command that
+ *  exits when its work is done (npm run pictures:stock); the server never
+ *  waits on this. */
+export async function usageSettled(): Promise<void> {
+  await Promise.all([...writing]);
 }
 
 // Claude runs (scripts/claude.mjs startClaude): the scope is taken when the

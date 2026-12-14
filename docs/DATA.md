@@ -2795,22 +2795,47 @@ keys and subscription the install runs on can see what each family uses.
   each call site names what it is for, `usageKind`). Install-wide work (the
   shared picture library's drawings, the pool's word naming) runs
   `asShared`: no family, shown as Shared. A timer started at boot has no
-  scope and is shared too. A failure to write a row is a log line.
+  scope and is shared too. What follows a scene's end (the recap, the
+  stickers, the pictures) is charged to the scene's own learner
+  (`onConversationEnded`), not to the learner whose request ended an idle
+  one. A failure to write a row is a log line, never the paid call's
+  (`noteUsage` neither throws nor waits; `npm run pictures:stock` waits
+  for its rows with `usageSettled` before it exits).
 - **Retention.** Per-call rows for `USAGE_RAW_DAYS` (90); older ones are
   folded into `usage_daily` (summed per UTC day, family, grown-up, learner,
   provider, kind and model; `NULLS NOT DISTINCT`) when the report is read
-  (`foldUsage`), and kept. `family_id` has no foreign key (a family is
+  (`foldUsage`: one statement, the rows it deletes are the rows it sums,
+  so two reads at once fold each row once), and kept. `family_id` has no
+  foreign key (a family is
   deleted when its grown-up joins another; its usage stays), nor do
   `usage_daily`'s ids.
-- **The report.** `GET /api/usage?range=month|7|30|90|all` (`auth:
+- **The report.** `GET /api/usage?from=&to=&tz=&by=day|hour` (`auth:
   "admin"`, then the owner alone: `LINGO_USAGE_OWNER` in `.env.local` names
-  the one admin account that sees it; any other admin gets a 404, and with
-  it unset nobody does). `user.usageOwner` shows the menu's **Usage**
-  (`UsageView.tsx`): totals, ElevenLabs' own account figures
-  (`/v1/user/subscription`, every use of the key, read at most every 10
-  minutes), a daily chart of one measure for everyone or one family, a
-  table by family opened to its grown-ups and learners, and Claude by what
-  each run was for. Just watching: no caps.
+  the one admin account that sees it, in any capitals; any other admin
+  gets a 404, and with it unset nobody does). `from` and `to` are calendar
+  days, both counted (no `from`: all time; no `to`: today); `tz` is the
+  page's UTC offset in minutes, as Progress sends it, so the days and
+  hours are the owner's own; `by=hour` is for a window of at most 7 days.
+  A bad value is a 400. Per-call rows are bucketed in that local time; the
+  folded totals were summed by UTC day and are read as those days (they
+  are 90 days old by then), and have no hours.
+- **The page.** `user.usageOwner` shows the menu's **Usage**
+  (`UsageView.tsx`). One row of filters scopes everything under it: the
+  days (Today, Yesterday, 7 / 30 / 90 days, this month, last month, all
+  time, or any two dates) and one family if wanted. Then the totals,
+  ElevenLabs' own account figures (`/v1/user/subscription`, every use of
+  the key, read at most every 10 minutes), and the chart: one measure
+  over time, as lines, stacked bars or a table, per hour, day, week or
+  month (weeks and months are days summed in the page), everything
+  together or split by family, grown-up or learner. Then the table by
+  family, opened to its grown-ups and learners, and Claude by what each
+  run was for. Just watching: no caps.
+  The arithmetic is pure and tested (`web/src/usageData.ts`); the plot is
+  Recharts (`UsageChart.tsx`, loaded only when the page is opened). A
+  series' colour is its family's, grown-up's or learner's own (a slot of
+  the eight `--series-N` hues in `index.css`, by its place among everyone
+  the install knows), not its rank in the window; past eight the smallest
+  are summed as Other.
 
 ## Backups
 

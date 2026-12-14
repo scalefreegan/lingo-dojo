@@ -54,6 +54,19 @@
   --warn-soft: #fbf1de;
   --err: #c0262d;
   --err-soft: #fde8ea;
+  /* A chart's series (the Usage page, ld-yep): eight hues in a fixed order,
+     checked for colour-blind separation between neighbours and against the
+     card they are drawn on, in each theme. The order is what makes them
+     safe: don't reorder or add a ninth (fold the rest into Other). */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+  --series-other: var(--fg-3);
 }
 
 /* Kids mode (App sets data-mode on <html>): same dojo, a tangerine belt,
@@ -92,6 +105,14 @@
   --warn-soft: #332818;
   --err: #ff8a8f;
   --err-soft: #3c1f2a;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
 }
 :root[data-theme="dark"][data-mode="kids"] {
   --accent: #ff9a52;
