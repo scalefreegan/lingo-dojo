@@ -94,7 +94,12 @@ export default function TopBar({
           { label: "Progress", active: tab === "progress", onSelect: go("progress"), testId: "menu-progress" },
           { label: "Picture library", active: tab === "pictures", onSelect: go("pictures"), testId: "menu-pictures" },
         ]),
-    ...(user.isAdmin ? [{ label: "Shared readings", active: tab === "readings", onSelect: go("readings"), testId: "menu-readings" }] : []),
+    ...(user.isAdmin
+      ? [
+          { label: "Shared readings", active: tab === "readings", onSelect: go("readings"), testId: "menu-readings" },
+          { label: "Feedback", active: tab === "feedback", onSelect: go("feedback"), testId: "menu-feedback" },
+        ]
+      : []),
   ];
   const tools: MenuLink[] = [
     { label: "Voice settings", onSelect: onVoiceSettings, testId: "menu-voice" },
@@ -168,7 +173,7 @@ export default function TopBar({
         {!sceneLive && <TabButton label="Scene" active={sceneSetupOpen} onClick={onSceneSetup} testId="bar-scene" />}
         <TabButton label="Practice" active={tab === "practice"} onClick={() => onTab("practice")} />
         <TabButton label="Library" active={tab === "library"} onClick={() => onTab("library")} />
-        <AccountMenu mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
+        <AccountMenu tab={tab} mode={mode} user={user} learner={learner} language={language} learners={learners} content={content} draft={draft}
           onSwitchLanguage={onSwitchLanguage} onLanguagesChanged={onLanguagesChanged} onManageLearners={onManageLearners} onLogout={onLogout} onChange={onChange}
           onSaveDefaults={onSaveDefaults} onSaveLanguageNotes={onSaveLanguageNotes} onSaveLevel={onSaveLevel} packLevel={packLevel} pages={pages} tools={tools} />
       </div>

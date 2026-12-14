@@ -9,7 +9,7 @@ export type Tab =
   // The live session (and the pack's notes, save and export) on a page of
   // its own. The scene picker and Customize are Home's panels, not tabs
   // (ld-8fh): HomePanel.
-  | "go" | "library" | "practice" | "pictures" | "readings" | "progress"
+  | "go" | "library" | "practice" | "pictures" | "readings" | "feedback" | "progress"
   // A kids learner's sticker book (ld-j09.2).
   | "stickers";
 

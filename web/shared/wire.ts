@@ -423,6 +423,8 @@ export interface AuthUser {
   /** Only on an account with no password (made by Google sign-in): the
    *  menu offers to set one, which choosing the grown-up PIN needs. */
   passwordless?: true;
+  /** Made in the last 14 days (ld-4zj): Home asks how it's going. */
+  newAccount?: true;
 }
 
 /** A learner: who is practising, under a login. The profile keys are
@@ -575,6 +577,27 @@ export interface GoogleSignInRequest {
   credential: string;
   /** An invite held through the popup: a new account joins its family. */
   invite?: string;
+}
+
+/** Send feedback (ld-4zj, web/server/feedback.ts). `page`: which page. */
+export interface FeedbackRequest {
+  text: string;
+  page: string;
+  /** The app's state (web/src/diagnostics.ts), shown to the sender first;
+   *  left out when they untick it. */
+  context?: Record<string, unknown>;
+}
+export interface FeedbackNote {
+  id: string;
+  username: string;
+  text: string;
+  page: string;
+  context: Record<string, unknown> | null;
+  createdAt: string;
+  doneAt: string | null;
+}
+export interface FeedbackListReply {
+  notes: FeedbackNote[];
 }
 
 /** Families (ld-f85.3, web/server/family.ts). */

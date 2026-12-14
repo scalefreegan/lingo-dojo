@@ -116,6 +116,29 @@ export const families = pgTable("families", {
 });
 
 /**
+ * A note a grown-up sent from the app's Send feedback form (ld-4zj), read by
+ * an admin on the menu's Feedback page. Kept with the sender's name as it
+ * was (the account may be removed); `page` is which page they were on.
+ */
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: id(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    username: text("username").notNull(),
+    text: text("text").notNull(),
+    page: text("page").notNull().default(""),
+    /** The app's state when it was sent, if the sender kept it attached:
+     *  what the form showed them (web/src/diagnostics.ts) plus the server's
+     *  code version. Never scene text, phrases or recordings. */
+    context: jsonb("context").$type<Record<string, unknown>>(),
+    createdAt: createdAt(),
+    doneAt: tz("done_at"),
+  },
+  (t) => [index("feedback_user_idx").on(t.userId, t.createdAt)],
+);
+
+/**
  * An invite to join a family as a grown-up (ld-f85.3): a link an owner makes
  * from the account menu (or `npm run user -- invite`). Only the token's
  * SHA-256 is kept; the link is shown once. Open while unused, not cancelled

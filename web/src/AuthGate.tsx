@@ -9,6 +9,7 @@ import AccountScreen from "./components/AccountScreen";
 import LearnerPicker from "./components/LearnerPicker";
 import JoinFamily from "./components/JoinFamily";
 import { dropInvite, heldInvite, takeInviteFromAddress } from "./invite";
+import { forgetDiagnostics, keepDiagnosticsFor } from "./diagnostics";
 import { peekInvite } from "./api";
 
 // Before anything reads the address: an invite link's token leaves it.
@@ -78,7 +79,12 @@ export default function AuthGate() {
    *  draft, tab and filters a learner had before language profiles become
    *  its oldest language's: the profile migration 0002 made from the
    *  learner's own columns, whose draft they were (draft.ts). */
+  // Whose session this tab last showed (kept across reloads with the draft
+  // itself): when it ends or changes however it happens (Sign out, a 401,
+  // another tab, a reload onto someone else), the next grown-up starts
+  // clean (ld-4zj: no unsent feedback note or errors of the last one's).
   const setMe = useCallback((m: MeReply) => {
+    keepDiagnosticsFor(m.user?.id ?? null);
     const page = m.user && m.learner && m.language ? { learnerId: m.learner.id, languageId: m.language.id } : null;
     if (m.learner?.languages[0]) adoptLearnerKeys(m.learner.id, m.learner.languages[0].id);
     // Before the app draws: what it starts from is read from these.
@@ -132,6 +138,9 @@ export default function AuthGate() {
     // The open session's End needs the login it belongs to.
     await leave();
     dropLiveSessions();
+    // The next grown-up on this tab starts clean: no unsent note, no errors
+    // of this one's in a feedback snapshot (ld-4zj).
+    forgetDiagnostics();
     try {
       await logout();
     } catch {
