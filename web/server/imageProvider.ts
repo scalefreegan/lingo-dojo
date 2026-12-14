@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { noteUsage } from "./usage.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { deflateSync } from "node:zlib";
 import { sniffPicture, MAX_PICTURE_BYTES } from "../../scripts/picture-store.mjs";
@@ -238,6 +239,7 @@ const openai: ImageProvider = {
     const bytes = Buffer.from(b64, "base64");
     const type = sniffPicture(bytes);
     if (!type || bytes.length > MAX_PICTURE_BYTES) throw new ImageRefused("OpenAI's image wasn't a picture the app keeps");
+    noteUsage({ provider: "openai", kind: "image", model: IMAGE_MODEL, images: 1 });
     return { bytes, type };
   },
 };
@@ -401,6 +403,8 @@ const bfl: ImageProvider = {
     }
     const type = bytes ? sniffPicture(bytes) : null;
     if (!bytes || !type) throw new ImageFailed("Black Forest Labs' picture wasn't a picture the app keeps (too big, or not JPEG or PNG)", null, true);
+    // Its own figure, in credits (1 credit = $0.01), else the measured one.
+    noteUsage({ provider: "bfl", kind: "image", model: BFL_IMAGE.model, images: 1, costUsd: (credits ?? BFL_CREDITS_PER_IMAGE) * 0.01 });
     return { bytes, type, credits };
   },
 };

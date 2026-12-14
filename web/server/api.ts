@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { inUsageScope } from "./usage.ts";
 import type { Plugin, ViteDevServer } from "vite";
 import type { ErrorCode, ErrorReply } from "../shared/wire.ts";
 import {
@@ -11,6 +12,7 @@ import { handleContentFiles } from "./editor.ts";
 import { handleHiddenScenes } from "./hidden.ts";
 import { handleFamily, handleInvitePeek } from "./family.ts";
 import { handleFeedback, handleFeedbackAdmin } from "./feedback.ts";
+import { handleUsage } from "./usageReport.ts";
 import { handleProgress } from "./progress.ts";
 import { handlePrefs } from "./prefs.ts";
 import { handleReadings, handleReadingsAdmin, handleSharedReadings } from "./readings.ts";
@@ -99,7 +101,10 @@ export function wrap(fn: PublicHandler | UserHandler | LearnerHandler, opts: { a
         }
         // The overloads tie each option set to its handler type; at this
         // point a non-public route has a user, and a learner route a learner.
-        return (fn as PublicHandler)(req, res, ctx);
+        // Paid work the request starts, now or in the background, is
+        // charged to its family, grown-up and learner (ld-yep).
+        if (!ctx.user) return (fn as PublicHandler)(req, res, ctx);
+        return inUsageScope({ familyId: ctx.family?.id ?? null, userId: ctx.user.id, learnerId: ctx.learner?.id ?? null }, () => (fn as PublicHandler)(req, res, ctx));
       })
       .catch((e) => {
         // A bad or oversized body is the client's fault, not a crash.
@@ -204,6 +209,8 @@ function mountRoutes(middlewares: ViteDevServer["middlewares"]): void {
   // path is mounted first, on its own.
   middlewares.use("/api/feedback/admin", wrap(handleFeedbackAdmin, { auth: "admin" }));
   middlewares.use("/api/feedback", wrap(handleFeedback));
+  // The owner's usage report (ld-yep): admin, then the owner alone.
+  middlewares.use("/api/usage", wrap(handleUsage, { auth: "admin" }));
   // The family's grown-ups and invites (ld-f85.3): owner-only writes inside.
   middlewares.use("/api/family", wrap(handleFamily));
   // No cache: every library route re-reads content/ from disk, so an

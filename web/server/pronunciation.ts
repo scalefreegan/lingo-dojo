@@ -1,4 +1,5 @@
 import path from "node:path";
+import { noteUsage, wavSeconds } from "./usage.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Worker } from "node:worker_threads";
 import { REPO_ROOT } from "../../scripts/content.mjs";
@@ -312,6 +313,8 @@ async function assessWithAzure(
       }
       const r = await fetch(request.url, { ...request.init, signal: AbortSignal.any(signals) });
       status = r.status;
+      // Billed by the audio sent, answered or not (ld-yep).
+      noteUsage({ provider: "azure", kind: "pronunciation", seconds: wavSeconds(wav) ?? 0 });
       if (!r.ok) return null;
       return (await r.json().catch(() => undefined)) as unknown;
     };

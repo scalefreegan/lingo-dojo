@@ -240,6 +240,7 @@ async function handleChatPost(req: IncomingMessage, res: ServerResponse, ctx: Ct
     send("start", { model, bank: bank?.scope ?? null } satisfies ChatStart);
 
     const { result } = startClaude({
+      usageKind: "content-agent",
       prompt: historyPrompt(prior, message),
       systemPrompt: system,
       model,

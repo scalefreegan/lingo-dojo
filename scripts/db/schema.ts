@@ -139,6 +139,70 @@ export const feedback = pgTable(
 );
 
 /**
+ * Paid work, counted (ld-yep, docs/DATA.md §Usage): one row per call to a
+ * paid service: a Claude run (tokens, and the CLI's estimated cost at API
+ * prices: an estimate, the app runs on a subscription), ElevenLabs or Azure
+ * speech (characters) and transcription (seconds), Azure's pronunciation
+ * scoring (seconds), an image (count). Charged to the family, grown-up and
+ * learner of the request that started it; install-wide work has no family
+ * (shared). Counts only: never the text, audio or prompt. `family_id` has
+ * no foreign key on purpose: a family is deleted when its grown-up joins
+ * another, and its usage stays. Rows older than USAGE_RAW_DAYS are folded
+ * into `usage_daily`.
+ */
+export const usageEvents = pgTable(
+  "usage_events",
+  {
+    id: id(),
+    at: tz("at").notNull().defaultNow(),
+    familyId: uuid("family_id"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    learnerId: uuid("learner_id").references(() => learners.id, { onDelete: "set null" }),
+    /** claude | elevenlabs | azure | bfl | openai */
+    provider: text("provider").notNull(),
+    /** What the call was for: voice-turn, recap, tts, stt, pronunciation, image, … */
+    kind: text("kind").notNull(),
+    model: text("model").notNull().default(""),
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull().default(0),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
+    cacheTokens: bigint("cache_tokens", { mode: "number" }).notNull().default(0),
+    characters: bigint("characters", { mode: "number" }).notNull().default(0),
+    seconds: doublePrecision("seconds").notNull().default(0),
+    images: integer("images").notNull().default(0),
+    /** An estimate in US dollars, where one is known (Claude's at API prices). */
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+  },
+  (t) => [index("usage_events_at_idx").on(t.at), index("usage_events_family_idx").on(t.familyId, t.at)],
+);
+
+/** usage_events older than USAGE_RAW_DAYS, summed per day and who and what
+ *  (ld-yep); kept for good. Null family, grown-up or learner is a group of
+ *  its own (NULLS NOT DISTINCT), so shared work folds into one row a day.
+ *  No foreign keys: a deleted user's or learner's history stays as it was
+ *  (a set-null could make two rows one key and refuse the delete). */
+export const usageDaily = pgTable(
+  "usage_daily",
+  {
+    day: date("day", { mode: "string" }).notNull(),
+    familyId: uuid("family_id"),
+    userId: uuid("user_id"),
+    learnerId: uuid("learner_id"),
+    provider: text("provider").notNull(),
+    kind: text("kind").notNull(),
+    model: text("model").notNull().default(""),
+    calls: bigint("calls", { mode: "number" }).notNull().default(0),
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull().default(0),
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull().default(0),
+    cacheTokens: bigint("cache_tokens", { mode: "number" }).notNull().default(0),
+    characters: bigint("characters", { mode: "number" }).notNull().default(0),
+    seconds: doublePrecision("seconds").notNull().default(0),
+    images: integer("images").notNull().default(0),
+    costUsd: doublePrecision("cost_usd").notNull().default(0),
+  },
+  (t) => [unique("usage_daily_key").on(t.day, t.familyId, t.userId, t.learnerId, t.provider, t.kind, t.model).nullsNotDistinct()],
+);
+
+/**
  * An invite to join a family as a grown-up (ld-f85.3): a link an owner makes
  * from the account menu (or `npm run user -- invite`). Only the token's
  * SHA-256 is kept; the link is shown once. Open while unused, not cancelled

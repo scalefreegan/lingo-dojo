@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { noteUsage, wavSeconds } from "./usage.ts";
 import { nativeOf } from "../../scripts/db/accounts.ts";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -334,6 +335,7 @@ export async function transcribeAudio(
   res.on("close", onClose);
   try {
     const json = await (await call(provider, request, ctrl.signal)).json();
+    noteUsage({ provider, kind: "transcription", seconds: wavSeconds(audio) ?? 0 });
     return transcriptText(provider, json);
   } finally {
     res.off("close", onClose);
@@ -517,6 +519,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
           }
         : undefined;
       const { result } = startClaude({
+        usageKind: "voice-turn",
         prompt: voiceTurnPrompt(history, message, clock, notes),
         systemPrompt,
         model: settings.model,
@@ -881,6 +884,7 @@ export async function synthesize(
     // A slow piece goes with the voice's stored settings or not at all.
     const stored = speed !== 1 ? await storedElevenSettings(String(keys.elevenlabs), voice) : null;
     const r = await call(provider, elevenSpeechRequest({ key: keys.elevenlabs, voice, text, model, locale, speed, settings: stored }), signal);
+    noteUsage({ provider: "elevenlabs", kind: "speech", model, characters: text.length });
     return { audio: Buffer.from(await r.arrayBuffer()), type: "audio/mpeg", playbackRate: speed !== 1 && !stored ? speed : playbackRate };
   }
   if (provider === "azure") {
@@ -890,7 +894,9 @@ export async function synthesize(
     } catch (e) {
       throw new HttpError(400, String((e as Error).message));
     }
-    return { audio: Buffer.from(await (await call(provider, request, signal)).arrayBuffer()), type: "audio/mpeg", playbackRate };
+    const audio = Buffer.from(await (await call(provider, request, signal)).arrayBuffer());
+    noteUsage({ provider: "azure", kind: "speech", model: voice, characters: text.length });
+    return { audio, type: "audio/mpeg", playbackRate };
   }
   return { audio: await sayToWav(text, voice, signal, speed), type: "audio/wav", playbackRate };
 }

@@ -138,6 +138,7 @@ async function runGrader(res: ServerResponse, input: GraderInput): Promise<{ gra
   res.on("close", onClose);
   try {
     const { result } = startClaude({
+      usageKind: "answer-grader",
       prompt: graderPrompt(input),
       model: GRADER_MODEL,
       // No tools and an empty cwd, as a voice turn: the repo's CLAUDE.md

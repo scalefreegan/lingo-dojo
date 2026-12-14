@@ -425,7 +425,46 @@ export interface AuthUser {
   passwordless?: true;
   /** Made in the last 14 days (ld-4zj): Home asks how it's going. */
   newAccount?: true;
+  /** The install's owner (LINGO_USAGE_OWNER, ld-yep): the Usage page. */
+  usageOwner?: true;
 }
+
+/** A provider the usage count knows (ld-yep). */
+export type UsageProvider = "claude" | "elevenlabs" | "azure" | "bfl" | "openai";
+
+/** One summed row of GET /api/usage: a UTC day, who, what. A null family
+ *  is install-wide work (shared). `costUsd` is an estimate (Claude's at API
+ *  prices; Black Forest Labs' credits). */
+export interface UsageReportRow {
+  day: string;
+  familyId: string | null;
+  userId: string | null;
+  learnerId: string | null;
+  provider: UsageProvider;
+  kind: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheTokens: number;
+  characters: number;
+  seconds: number;
+  images: number;
+  costUsd: number;
+}
+
+/** GET /api/usage?range=month|7|30|90|all (the owner only). */
+export interface UsageReply {
+  range: UsageRange;
+  /** The first day counted (UTC), null for all time. */
+  since: string | null;
+  rows: UsageReportRow[];
+  names: { families: Record<string, string>; users: Record<string, string>; learners: Record<string, string> };
+  /** ElevenLabs' own figures for the whole account, when its key is set
+   *  and it answered (null: no key; `error`: it didn't). */
+  elevenlabs: { used: number; limit: number; resetsAt: string | null; tier: string } | { error: string } | null;
+}
+
+export type UsageRange = "month" | "7" | "30" | "90" | "all";
 
 /** A learner: who is practising, under a login. The profile keys are
  *  profile.yaml's (snake_case, as the assembler and the pickers know them);

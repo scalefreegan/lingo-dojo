@@ -126,6 +126,7 @@ async function runDigest(ctx: LearnerCtx, row: Digest, sessions: WeekRow[], clai
       targetVariant: String(profile.target_variant || profile.target_language || "the target language"),
     });
     const { result } = startClaude({
+      usageKind: "digest",
       prompt: user, systemPrompt: system, model: await getModel(ctx.user.id),
       // No tools and an empty temp cwd, like a recap: the recaps are the
       // learner's data and the model needs nothing else.

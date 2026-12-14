@@ -2773,6 +2773,45 @@ kids (content/kids/packs/): skipped, robin has no kids learner (add one in the a
 The first run (`createFirstAdmin`) runs the same `importPacks` for each
 learner it makes, into that learner's one language, in its transaction.
 
+## Usage
+
+The owner's count of paid work (ld-yep, migration 0036), so the person whose
+keys and subscription the install runs on can see what each family uses.
+
+- **One row per paid call** in `usage_events`: a Claude run (input, output
+  and cache tokens, and the CLI's `total_cost_usd`: an **estimate** at API
+  prices, since the app runs on a Claude subscription whose own meter can't
+  be split per account; successful runs only), ElevenLabs or Azure speech
+  (characters sent), transcription and Azure pronunciation scoring (seconds
+  of audio, from the WAV header), and a drawn picture (one image; Black
+  Forest Labs' own credits as dollars, OpenAI's count only). Audio replayed
+  from the cache is no call and isn't counted. Never the text, audio or
+  prompt.
+- **Who pays.** `wrap()` runs every signed-in request in a usage scope (an
+  `AsyncLocalStorage` store, `web/server/usage.ts`) naming its family,
+  grown-up and active learner; work it starts, background work included (a
+  recap, a picture run, fill-the-gap sentences), is charged to it. A Claude
+  run takes its scope when it starts (`onClaudeRun` in `scripts/claude.mjs`;
+  each call site names what it is for, `usageKind`). Install-wide work (the
+  shared picture library's drawings, the pool's word naming) runs
+  `asShared`: no family, shown as Shared. A timer started at boot has no
+  scope and is shared too. A failure to write a row is a log line.
+- **Retention.** Per-call rows for `USAGE_RAW_DAYS` (90); older ones are
+  folded into `usage_daily` (summed per UTC day, family, grown-up, learner,
+  provider, kind and model; `NULLS NOT DISTINCT`) when the report is read
+  (`foldUsage`), and kept. `family_id` has no foreign key (a family is
+  deleted when its grown-up joins another; its usage stays), nor do
+  `usage_daily`'s ids.
+- **The report.** `GET /api/usage?range=month|7|30|90|all` (`auth:
+  "admin"`, then the owner alone: `LINGO_USAGE_OWNER` in `.env.local` names
+  the one admin account that sees it; any other admin gets a 404, and with
+  it unset nobody does). `user.usageOwner` shows the menu's **Usage**
+  (`UsageView.tsx`): totals, ElevenLabs' own account figures
+  (`/v1/user/subscription`, every use of the key, read at most every 10
+  minutes), a daily chart of one measure for everyone or one family, a
+  table by family opened to its grown-ups and learners, and Claude by what
+  each run was for. Just watching: no caps.
+
 ## Backups
 
 Personal data leaves git, so it needs its own safety net. `npm run db:backup`

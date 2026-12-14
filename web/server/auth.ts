@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isUsageOwner } from "./owner.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   SESSION_COOKIE, SESSION_MS, SLIDE_EVERY_MS, clearSessionCookie, clientAddress, createLoginThrottle, hashPassword, isDirectLocalRequest, isSecureRequest,
@@ -327,6 +328,7 @@ export function authUserOf(user: User): AuthUser {
     isAdmin: user.isAdmin,
     ...(user.passwordHash === NO_PASSWORD ? { passwordless: true as const } : {}),
     ...(Date.now() - new Date(user.createdAt).getTime() < NEW_ACCOUNT_MS ? { newAccount: true as const } : {}),
+    ...(isUsageOwner(user) ? { usageOwner: true as const } : {}),
   };
 }
 

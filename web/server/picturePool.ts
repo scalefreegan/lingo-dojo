@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { asShared } from "./usage.ts";
 import os from "node:os";
 import path from "node:path";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
@@ -181,7 +182,9 @@ const CAPPED = Symbol("capped");
  */
 export function fillPoolWords(userId: string): boolean {
   if (naming || namingRetryAt > Date.now()) return false;
-  const run = (async () => {
+  // Naming the shared pool's pictures is the install's, not the asker's
+  // (ld-yep): counted as shared.
+  const run = asShared(async () => {
     let names: string[] | null = null;
     for (;;) {
       const todo = await unnamed();
@@ -201,7 +204,7 @@ export function fillPoolWords(userId: string): boolean {
           if ((await poolCallsSince(rawDb(), since())) >= POOL_DAILY_CALLS) return CAPPED;
           // In the ledger before the model is asked: a call that then fails counts.
           callId = await poolCallStarted(rawDb(), userId, batch.length, since());
-          const { result } = startClaude({ prompt: user, systemPrompt: system, model: NAMING_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: NAMING_TIMEOUT_SEC });
+          const { result } = startClaude({ usageKind: "pool-words", prompt: user, systemPrompt: system, model: NAMING_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: NAMING_TIMEOUT_SEC });
           return (await result).text;
         }, POOL_SLOT_WAIT);
       } catch (e) {
@@ -220,7 +223,7 @@ export function fillPoolWords(userId: string): boolean {
       await poolCallDone(rawDb(), callId, "ok").catch(() => {});
       console.log(`[lingo-dojo] picture pool: named ${parsed.items.length} of ${batch.length} picture(s)`);
     }
-  })()
+  })
     .catch((e) => {
       namingRetryAt = Date.now() + POOL_RETRY_AFTER_MS;
       console.error("[lingo-dojo] picture pool: naming stopped:", String((e as Error)?.message || e));
@@ -303,7 +306,7 @@ async function kidsCheck(t: ShareFrom, rows: Map<string, PictureRow>, slot: Slot
     text = await backgroundSlotWhenFree(t.userId, async () => {
       if ((await pictureCallsSince(rawDb(), t.profile, "judge", since())) >= PICTURE_DAILY_JUDGES) return CAPPED;
       callId = await pictureCallStarted(rawDb(), t.profile, "judge", waiting.length, since());
-      const { result } = startClaude({ prompt: user, systemPrompt: system, model: NAMING_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: NAMING_TIMEOUT_SEC });
+      const { result } = startClaude({ usageKind: "pool-kids-check", prompt: user, systemPrompt: system, model: NAMING_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: NAMING_TIMEOUT_SEC });
       return (await result).text;
     }, slot);
   } catch (e) {

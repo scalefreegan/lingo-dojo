@@ -153,7 +153,12 @@ declare module "*/scripts/claude.mjs" {
     mcpTools?: string[];
     /** Streams the reply (stream-json): each piece of its text, in order. */
     onText?: (delta: string) => void;
+    /** What the run is for, in the owner's usage count (ld-yep). */
+    usageKind?: string;
   }): { result: Promise<ClaudeResult>; kill: () => void };
+  /** The server's usage count: called as each run starts; the function it
+   *  returns gets the finished run's tokens and estimated cost. */
+  export function onClaudeRun(fn: (kind: string, model: string) => ((r: { usage: Record<string, unknown> | null; costUsd: number | null }) => void) | null | void): void;
 }
 
 declare module "*/scripts/voice.mjs" {

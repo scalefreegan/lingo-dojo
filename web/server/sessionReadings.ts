@@ -136,7 +136,7 @@ async function checkBatch(t: CheckTarget, batch: RecapWord[]): Promise<"done" | 
       const id = await readingCheckStarted(db, t.profile, batch.length, new Date(now - 2 * DAY_MS));
       let text = "";
       try {
-        const { result } = startClaude({ prompt: checkPrompt(batch), systemPrompt: CHECK_SYSTEM, model: READING_CHECK_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: CALL_TIMEOUT_SEC });
+        const { result } = startClaude({ usageKind: "reading-check", prompt: checkPrompt(batch), systemPrompt: CHECK_SYSTEM, model: READING_CHECK_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: CALL_TIMEOUT_SEC });
         text = (await result).text;
       } catch (e) {
         console.warn(`[lingo-dojo] reading check: the call failed: ${String((e as Error)?.message || e).slice(0, 200)}`);

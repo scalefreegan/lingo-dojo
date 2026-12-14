@@ -165,7 +165,7 @@ async function write(
       // In the ledger before the model is asked: a call that then fails
       // was (or may have been) paid all the same. No entry, no call.
       callId = await clozeCallStarted(rawDb(), profile, sent.length, new Date(Date.now() - DAY_MS));
-      const { result } = startClaude({ prompt: user, systemPrompt: system, model: CLOZE_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: CALL_TIMEOUT_SEC });
+      const { result } = startClaude({ usageKind: "fill-the-gap", prompt: user, systemPrompt: system, model: CLOZE_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: CALL_TIMEOUT_SEC });
       return (await result).text;
     });
   } catch (e) {
