@@ -33,6 +33,30 @@ export function forgetDiagnostics(): void {
   }
 }
 
+const OWNER_KEY = "ld-feedback-owner";
+
+/**
+ * The page shows `userId`'s session (null: none). A draft or errors kept for
+ * anyone else, this tab's last grown-up even across a reload, are forgotten;
+ * the owner is remembered with the draft.
+ */
+export function keepDiagnosticsFor(userId: string | null): void {
+  let owner: string | null = null;
+  try {
+    owner = sessionStorage.getItem(OWNER_KEY);
+  } catch {
+    /* storage blocked: no draft is kept either */
+  }
+  if (owner !== (userId ?? "")) {
+    if (owner !== null) forgetDiagnostics();
+    try {
+      sessionStorage.setItem(OWNER_KEY, userId ?? "");
+    } catch {
+      /* storage blocked */
+    }
+  }
+}
+
 let installed = false;
 /** Listen for the page's uncaught errors, once. */
 export function installDiagnostics(): void {
