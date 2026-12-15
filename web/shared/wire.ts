@@ -437,6 +437,10 @@ export type UsageProvider = "claude" | "elevenlabs" | "azure" | "bfl" | "openai"
  *  an hour of one, YYYY-MM-DDTHH. A null family is install-wide work
  *  (shared). `costUsd` is an estimate (Claude's at API prices; Black Forest
  *  Labs' credits). */
+/** No usage is older than the counting itself: a day before this is a
+ *  half-typed year (0002-12-14), never a window to read or plot. */
+export const USAGE_FIRST_DAY = "2020-01-01";
+
 export interface UsageReportRow {
   t: string;
   familyId: string | null;

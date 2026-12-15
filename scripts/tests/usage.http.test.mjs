@@ -172,6 +172,8 @@ test("the window a request may ask for", () => {
   refused("from=2026-12-09&to=2026-12-08", /after/);
   refused("from=2026-02-30", /calendar days/);
   refused("to=tomorrow", /calendar days/);
+  refused("from=0002-12-14&to=2026-12-14", /days start at 2020-01-01/);
+  refused("to=1999-12-31", /days start at/);
   refused("by=week", /day or hour/);
   refused("tz=abc", /tz/);
 });

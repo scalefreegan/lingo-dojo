@@ -6,7 +6,7 @@
 //
 // Erasable TypeScript only: the tests import it as is.
 
-import type { UsageReply, UsageReportRow } from "../shared/wire";
+import { USAGE_FIRST_DAY, type UsageReply, type UsageReportRow } from "../shared/wire.ts";
 
 /* ── what is counted ───────────────────────────────────────────────── */
 
@@ -84,6 +84,11 @@ export const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)
 export const localHour = (d: Date) => `${localDay(d)}T${pad(d.getHours())}`;
 /** A typed day that is a real one. */
 export const isDay = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(ms(s)) && iso(ms(s)) === s;
+
+/** A day the page may ask for: real, not before the first day there could
+ *  be usage, not after today. A date field reports a half-typed year as a
+ *  whole date (0002-12-14), which this refuses. */
+export const pickable = (s: string, today: string) => isDay(s) && s >= USAGE_FIRST_DAY && s <= today;
 
 export const PRESETS = [
   { id: "today", label: "Today" },

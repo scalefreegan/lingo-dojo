@@ -2820,7 +2820,8 @@ keys and subscription the install runs on can see what each family uses.
   days, both counted (no `from`: all time; no `to`: today); `tz` is the
   page's UTC offset in minutes, as Progress sends it, so the days and
   hours are the owner's own; `by=hour` is for a window of at most 7 days.
-  A bad value is a 400. Per-call rows are bucketed in that local time; the
+  A bad value is a 400, a day before 2020 too (`USAGE_FIRST_DAY`: a year
+  half typed into a date field, never a window). Per-call rows are bucketed in that local time; the
   folded totals were summed by UTC day and are read as those days (they
   are 90 days old by then), and have no hours: an hourly read has each at
   its day's midnight, and the page offers hours only for days recent

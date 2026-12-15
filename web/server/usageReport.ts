@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { voiceKeys } from "../../scripts/voice.mjs";
 import { readProgressTz } from "../../scripts/progress.mjs";
 import { foldUsage, usageIn, usageNames, type UsageWindow } from "../../scripts/db/usage.ts";
-import type { UsageReply, UsageReportRow } from "../shared/wire.ts";
+import { USAGE_FIRST_DAY, type UsageReply, type UsageReportRow } from "../shared/wire.ts";
 import type { Ctx } from "./auth.ts";
 import { rawDb } from "./db.ts";
 import { isUsageOwner } from "./owner.ts";
@@ -44,6 +44,8 @@ export function readWindow(q: URLSearchParams, now = new Date()): UsageWindow {
   const fromMs = from === null ? null : dayMs(from);
   if (toMs === null || (from !== null && fromMs === null)) throw new HttpError(400, "from and to are calendar days, YYYY-MM-DD");
   if (fromMs !== null && fromMs > toMs) throw new HttpError(400, "from is after to");
+  // Bounds the buckets a reply can make the page draw.
+  if ((from !== null && from < USAGE_FIRST_DAY) || to < USAGE_FIRST_DAY) throw new HttpError(400, `days start at ${USAGE_FIRST_DAY}`);
   const by = q.get("by") ?? "day";
   if (by !== "day" && by !== "hour") throw new HttpError(400, "by is day or hour");
   if (by === "hour" && (fromMs === null || toMs - fromMs >= HOURLY_MAX_DAYS * DAY_MS)) throw new HttpError(400, `hours are for a window of at most ${HOURLY_MAX_DAYS} days`);

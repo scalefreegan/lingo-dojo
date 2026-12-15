@@ -1,8 +1,9 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { ApiError, getUsage } from "../api";
 import type { UsageReply, UsageReportRow } from "../types";
+import { USAGE_FIRST_DAY } from "../../shared/wire.ts";
 import {
-  axisFmtFor, big, breakdown, chartData, daysIn, defaultEvery, everyChoices, EVERY_LABEL, fmtFor, hoursKept, isDay, localDay, localHour, MEASURES, mins, NONE, nameOf, PRESETS, presetWindow, seriesColor, SPLITS, sumOf, usd,
+  axisFmtFor, big, breakdown, chartData, daysIn, defaultEvery, everyChoices, EVERY_LABEL, fmtFor, hoursKept, pickable, localDay, localHour, MEASURES, mins, NONE, nameOf, PRESETS, presetWindow, seriesColor, SPLITS, sumOf, usd,
   type Every, type Measure, type Point, type Preset, type Series, type Split, type Sum,
 } from "../usageData";
 import { Card } from "./ui";
@@ -96,7 +97,7 @@ export default function UsageView() {
       fn();
     });
   const pickDay = (k: "from" | "to", v: string) => {
-    if (!isDay(v)) return;
+    if (!pickable(v, today)) return;
     const base = { from: win.from ?? first ?? today, to: win.to };
     const next = { ...base, [k]: v };
     // The two ends never cross: the other one follows.
@@ -160,9 +161,9 @@ export default function UsageView() {
           ))}
         </div>
         <div className="flex items-center gap-1.5 text-sm text-fg-2">
-          <input type="date" aria-label="From" value={from ?? ""} max={today} onChange={(e) => pickDay("from", e.target.value)} className={FIELD} data-testid="usage-from" />
+          <DayField label="From" value={from ?? ""} today={today} onPick={(v) => pickDay("from", v)} testid="usage-from" />
           <span className="text-fg-3">to</span>
-          <input type="date" aria-label="To" value={win.to} max={today} onChange={(e) => pickDay("to", e.target.value)} className={FIELD} data-testid="usage-to" />
+          <DayField label="To" value={win.to} today={today} onPick={(v) => pickDay("to", v)} testid="usage-to" />
         </div>
         {families.length > 1 && (
           <select aria-label="Family" value={fam} onChange={(e) => setFamily(e.target.value)} className={FIELD} data-testid="usage-family">
@@ -328,6 +329,34 @@ const KIND_NAMES: Record<string, string> = {
   "pool-kids-check": "Shared pictures: kids check",
   "reading-check": "Mandarin reading checks",
 };
+
+/** A date field that asks for nothing until it holds a whole day the page
+ *  can have. While a year is being typed the field reports each digit as a
+ *  date of its own (0002-12-14, 0020-…): those stay in the field, as typed,
+ *  and never become the window (nor drag the other end with them). Leaving
+ *  the field half-typed puts the window's day back. */
+function DayField({ label, value, today, onPick, testid }: { label: string; value: string; today: string; onPick: (day: string) => void; testid: string }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      type="date"
+      aria-label={label}
+      value={draft ?? value}
+      min={USAGE_FIRST_DAY}
+      max={today}
+      onChange={(e) => {
+        const v = e.target.value;
+        if (pickable(v, today)) {
+          setDraft(null);
+          onPick(v);
+        } else setDraft(v);
+      }}
+      onBlur={() => setDraft(null)}
+      className={FIELD}
+      data-testid={testid}
+    />
+  );
+}
 
 function Pill({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (

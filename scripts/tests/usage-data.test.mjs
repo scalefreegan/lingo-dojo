@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "./no-network.mjs";
-import { MAX_SERIES, NONE, OTHER, addDays, axisFmtFor, bucketLabel, bucketOf, bucketsIn, chartData, daysIn, defaultEvery, everyChoices, hoursKept, isDay, measureOf, presetWindow, sumOf } from "../../web/src/usageData.ts";
+import { MAX_SERIES, NONE, OTHER, addDays, axisFmtFor, bucketLabel, bucketOf, bucketsIn, chartData, daysIn, defaultEvery, everyChoices, hoursKept, isDay, pickable, measureOf, presetWindow, sumOf } from "../../web/src/usageData.ts";
 
 const row = (o) => ({ t: "2026-12-14", familyId: null, userId: null, learnerId: null, provider: "claude", kind: "recap", calls: 1, inputTokens: 0, outputTokens: 0, cacheTokens: 0, characters: 0, seconds: 0, images: 0, costUsd: 0, ...o });
 const NAMES = { families: { f1: "Ash", f2: "Birch", f3: "Cedar" }, users: { u1: "ann" }, learners: { l1: "Lee" } };
@@ -34,6 +34,11 @@ test("the step a window opens on, and the steps it offers", () => {
   assert.deepEqual(everyChoices(7), ["hour", "day", "week", "month"]);
   assert.deepEqual(everyChoices(8), ["day", "week", "month"]);
   assert.deepEqual(everyChoices(null), ["day", "week", "month"]);
+  // A year half typed into a date field is a date too; it is never a window.
+  assert.equal(pickable("0002-12-14", "2026-12-14"), false);
+  assert.equal(pickable("2025-12-14", "2026-12-14"), true);
+  assert.equal(pickable("2026-12-15", "2026-12-14"), false, "not after today");
+  assert.equal(pickable("", "2026-12-14"), false);
   // Hours are kept about 90 days: an old day is plotted by the day.
   assert.equal(hoursKept("2026-12-13", "2026-12-14"), true);
   assert.equal(hoursKept("2026-09-18", "2026-12-14"), true);
