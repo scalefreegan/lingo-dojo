@@ -425,6 +425,51 @@ export interface AuthUser {
   passwordless?: true;
   /** Made in the last 14 days (ld-4zj): Home asks how it's going. */
   newAccount?: true;
+  /** The install's owner (LINGO_USAGE_OWNER, ld-yep): the Usage page. */
+  usageOwner?: true;
+}
+
+/** A provider the usage count knows (ld-yep). */
+export type UsageProvider = "claude" | "elevenlabs" | "azure" | "bfl" | "openai";
+
+/** One summed row of GET /api/usage: a time bucket, who, what. `t` is a
+ *  calendar day of the page's own time zone, YYYY-MM-DD, or with `by=hour`
+ *  an hour of one, YYYY-MM-DDTHH. A null family is install-wide work
+ *  (shared). `costUsd` is an estimate (Claude's at API prices; Black Forest
+ *  Labs' credits). */
+/** No usage is older than the counting itself: a day before this is a
+ *  half-typed year (0002-12-14), never a window to read or plot. */
+export const USAGE_FIRST_DAY = "2020-01-01";
+
+export interface UsageReportRow {
+  t: string;
+  familyId: string | null;
+  userId: string | null;
+  learnerId: string | null;
+  provider: UsageProvider;
+  kind: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheTokens: number;
+  characters: number;
+  seconds: number;
+  images: number;
+  costUsd: number;
+}
+
+/** GET /api/usage?from=&to=&tz=&by=day|hour (the owner only): the calendar
+ *  days `from` to `to`, both counted. */
+export interface UsageReply {
+  /** The first day counted, null for all time. */
+  from: string | null;
+  to: string;
+  by: "day" | "hour";
+  rows: UsageReportRow[];
+  names: { families: Record<string, string>; users: Record<string, string>; learners: Record<string, string> };
+  /** ElevenLabs' own figures for the whole account, when its key is set
+   *  and it answered (null: no key; `error`: it didn't). */
+  elevenlabs: { used: number; limit: number; resetsAt: string | null; tier: string } | { error: string } | null;
 }
 
 /** A learner: who is practising, under a login. The profile keys are

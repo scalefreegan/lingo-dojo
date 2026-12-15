@@ -207,7 +207,7 @@ async function run(profile: LanguageProfileRef, conv: Conversation, claim: strin
       try {
         // No tools and an empty temp cwd, like a voice turn: the transcript
         // is the learner's words, and the model needs nothing else.
-        const { result } = startClaude({ prompt: user, systemPrompt: system, model, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: CALL_TIMEOUT_SEC });
+        const { result } = startClaude({ usageKind: "recap", prompt: user, systemPrompt: system, model, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: CALL_TIMEOUT_SEC });
         text = (await result).text;
       } catch (e) {
         const msg = String((e as Error)?.message || e);

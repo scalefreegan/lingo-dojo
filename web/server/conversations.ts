@@ -31,6 +31,7 @@ import { extractAfterEnd, handleRecap, handleRecapTones, recapStatus } from "./e
 import { handleOverview, lostPrevious, previousAttempt } from "./revisit.ts";
 import { sessionReview } from "./recall.ts";
 import { stickersAfterEnd } from "./stickers.ts";
+import { currentScope, inUsageScope } from "./usage.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson, subPath } from "./sse.ts";
 import { readVoiceSettings } from "./store.ts";
 
@@ -104,11 +105,16 @@ export function observeConversationEnds(fn: ((c: Conversation) => void) | null):
  * once even if this were ever called twice.
  */
 export function onConversationEnded(conversation: Conversation): void {
-  endObserver?.(conversation);
   // A kids session's stickers (stickers.ts), counted in the background
   // like the recap and once per conversation by its own unique key.
-  stickersAfterEnd(conversation);
-  extractAfterEnd(conversation);
+  // The recap, stickers and pictures that follow are the scene's own
+  // learner's usage (ld-yep), not the learner whose request ended it:
+  // endIdle ends a sibling's idle scene inside whoever's request came next.
+  inUsageScope({ ...currentScope(), learnerId: conversation.learnerId }, () => {
+    endObserver?.(conversation);
+    stickersAfterEnd(conversation);
+    extractAfterEnd(conversation);
+  });
 }
 
 function ended(rows: Conversation[]): void {

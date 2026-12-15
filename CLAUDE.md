@@ -290,6 +290,18 @@ a new account made with one joins, an existing one joins only out of a
 family that is theirs alone with no learner. Handlers read learners, prizes and
 the PIN through `ctx.family.id`, never `ctx.user.id`; sessions, settings,
 agent chat and the admin flag stay per grown-up.
+Usage (ld-yep, migration 0036, docs/DATA.md §Usage): every paid call (a
+Claude run's tokens and estimated cost, ElevenLabs and Azure characters and
+seconds, pictures) is a `usage_events` row charged to the request's family,
+grown-up and learner through an AsyncLocalStorage scope set in `wrap()`
+(`web/server/usage.ts`; install-wide work `asShared`); a new paid call site
+records itself with `noteUsage`, a new `startClaude` call names its
+`usageKind`. Only the owner (`LINGO_USAGE_OWNER`, an admin) sees the menu's
+**Usage** (`GET /api/usage?from=&to=&tz=&by=day|hour`, the page's own days
+and hours): a date range, then one measure over time as lines, stacked
+bars or a table, per hour to month, split by family, grown-up or learner
+(pure rules `web/src/usageData.ts`, the Recharts plot `UsageChart.tsx`,
+the `--series-N` colours in `index.css`).
 A learner's name and picture (ld-9sp, migration 0027, docs/DATA.md §A
 learner's name and picture): Who's practicing edits a learner in place
 (`EditLearner` in `LearnerPicker.tsx`): the name, and `learners.avatar`, null

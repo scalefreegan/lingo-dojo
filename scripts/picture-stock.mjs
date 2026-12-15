@@ -249,6 +249,9 @@ async function main() {
   } finally {
     await close();
   }
+  // Each drawing noted its cost for the owner's Usage page (shared work,
+  // web/server/usage.ts): let those rows land before the exit cuts them off.
+  if (!args.dryRun) await (await import("../web/server/usage.ts")).usageSettled();
   process.exit(out.stopped ? 1 : 0);
 }
 

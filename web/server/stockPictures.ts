@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { asShared } from "./usage.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { listLearners } from "../../scripts/db/accounts.ts";
 import { kidsReportedConcepts, openPictureReports, resolvePictureReports } from "../../scripts/db/pictureReports.ts";
@@ -205,7 +206,8 @@ function enqueue(ids: string[], userId: string, redraw: boolean): number {
   }
   if (n) stopped = null;
   if (n && !running) {
-    running = drain()
+    // The shared library is the install's (ld-yep): counted as shared.
+    running = asShared(drain)
       .catch((e) => {
         stopRun(`Drawing stopped: ${String((e as Error)?.message || e)}`);
         console.error("[lingo-dojo] stock pictures: drawing stopped:", String((e as Error)?.message || e));

@@ -167,7 +167,7 @@ const answer = () => {
     process.stderr.write("something broke");
     process.exit(1);
   }
-  process.stdout.write(JSON.stringify({ type: "result", result: text, duration_ms: 1234, total_cost_usd: 0.0125 }));
+  process.stdout.write(JSON.stringify({ type: "result", result: text, duration_ms: 1234, total_cost_usd: 0.0125, usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 7 } }));
 };
 // Held until released (holdPicture), however slow the machine.
 const go = () => (side && files[side + "Hold"] && fs.existsSync(files[side + "Hold"]) ? setTimeout(go, 20) : answer());

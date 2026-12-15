@@ -24,6 +24,7 @@ for (const k of ["ELEVENLABS_API_KEY", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION"
 
 const { apiPlugins } = await import("../../web/server/api.ts");
 const { observeConversationEnds } = await import("../../web/server/conversations.ts");
+const { currentScope } = await import("../../web/server/usage.ts");
 
 // The stand-in `claude` (fake-claude.mjs).
 const fake = fakeClaude();
@@ -41,7 +42,7 @@ const REPLY = [
 
 const testDb = await freshDb();
 const q = testDb.query;
-let base, close, sam, ends;
+let base, close, sam, ends, charged;
 before(async () => {
   fake.install();
   ({ base, close } = await serveApi(apiPlugins, { db: testDb.db }));
@@ -49,7 +50,11 @@ before(async () => {
   sam = client(base);
   await sam.login("robin");
   await sam.pick("Sam");
-  observeConversationEnds((c) => ends.push(c.id));
+  observeConversationEnds((c) => {
+    ends.push(c.id);
+    // Whose usage the work after the end is (the recap, pictures): ld-yep.
+    charged[c.id] = { scene: c.learnerId, usage: currentScope().learnerId };
+  });
 });
 after(async () => {
   observeConversationEnds(null);
@@ -59,6 +64,7 @@ after(async () => {
 });
 beforeEach(() => {
   ends = [];
+  charged = {};
   answer(REPLY);
 });
 
@@ -648,7 +654,8 @@ test("a tab showing the learner's other language gets 409 stale_learner on every
 });
 
 test("the idle end covers every language and learner of the account: a German session left open ends (hook and all) on a request in Chinese, or as another learner", async () => {
-  await addUser(testDb.db, "ira", undefined, { learners: [{ ...ADULT, name: "Ines" }, { ...ADULT, name: "Ivo" }] });
+  const ira = await addUser(testDb.db, "ira", undefined, { learners: [{ ...ADULT, name: "Ines" }, { ...ADULT, name: "Ivo" }] });
+  const ivo = ira.learners.find((l) => l.name === "Ivo");
   const ines = client(base);
   await ines.login("ira");
   await ines.pick("Ines");
@@ -669,6 +676,10 @@ test("the idle end covers every language and learner of the account: a German se
   await ines.pick("Ivo");
   await ines.call("GET", "/api/conversations");
   assert.deepEqual(ends, [spanish.id, other.id]);
+  // What follows the end (the recap, the pictures) is charged to the scene's
+  // own learner, not to Ivo, whose request happened to end it.
+  assert.equal(charged[other.id].usage, charged[other.id].scene);
+  assert.notEqual(charged[other.id].usage, ivo.id);
   // Another account's requests never end this account's (or reveal them).
   const mine = await start(ines);
   await q("update conversations set started_at = now() - interval '3 hours' where id = $1", [mine.id]);

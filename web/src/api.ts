@@ -17,7 +17,7 @@
 import type {
   ContentFileKind, ContentFileReply, ContentFileSave, ContentFileSaved, Problem,
   AssembleResult, ChatCommit, ChatDone, ChatError, ChatHeartbeat, ChatHistoryReply, ChatReply, ChatRequest, ChatStart,
-  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, SignupRequest, FamilyReply, FeedbackListReply, FeedbackRequest, InvitePeek, MadeInvite, GoogleNonceReply, GoogleSignInRequest, MeReply, Mode,
+  ContentReply, ConversationCreateRequest, ConversationReply, ConversationTurnsReply, ConversationsReply, ErrorCode, ErrorReply, OverviewReply, ScenesReply, ExportRequest, ExportResult, FolderDeleteReply, LanguageHeader, LanguageReply, LanguageRequest, LanguagesReply, LearnerHeader, FolderReply, FolderRequest, LearnerReply, LearnerRequest, LoginRequest, SignupRequest, FamilyReply, FeedbackListReply, FeedbackRequest, UsageReply, InvitePeek, MadeInvite, GoogleNonceReply, GoogleSignInRequest, MeReply, Mode,
   DeletedPacksReply, PackDeleteReply, PackInput, PackRestoreReply, PackRevisionsReply, PickLanguageRequest, PickLearnerRequest,
   PackMoveRequest, PackRenameRequest, PackWriteReply, PacksReply, ProfileReply, ProfileRequest, RecapReply, SettingsReply, SettingsRequest,
   VoiceCastReply, VoiceCastRequest, PhraseInput, PhraseLookupReply, PhraseReply, PhraseShow, PhraseSort, PhrasesReply, MasteryBand,
@@ -308,6 +308,14 @@ export function getFamily(): Promise<FamilyReply> {
 export function renameFamily(name: string): Promise<{ name: string }> {
   return req<{ name: string }>("/api/family", json({ name }, "PUT"));
 }
+/** GET /api/usage — the owner's usage report (ld-yep). */
+export function getUsage(w: { from: string | null; to: string; by: "day" | "hour" }): Promise<UsageReply> {
+  // The page's own days and hours: its UTC offset, as Progress sends it.
+  const q = new URLSearchParams({ to: w.to, by: w.by, tz: String(-new Date().getTimezoneOffset()) });
+  if (w.from) q.set("from", w.from);
+  return req<UsageReply>(`/api/usage?${q}`);
+}
+
 /** POST /api/feedback — a grown-up's note, with the app's state if kept. */
 export function sendFeedback(body: FeedbackRequest): Promise<{ sent: true }> {
   return req<{ sent: true }>("/api/feedback", json(body));

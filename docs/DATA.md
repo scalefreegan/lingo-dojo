@@ -2773,6 +2773,77 @@ kids (content/kids/packs/): skipped, robin has no kids learner (add one in the a
 The first run (`createFirstAdmin`) runs the same `importPacks` for each
 learner it makes, into that learner's one language, in its transaction.
 
+## Usage
+
+The owner's count of paid work (ld-yep, migration 0036), so the person whose
+keys and subscription the install runs on can see what each family uses.
+
+- **One row per paid call** in `usage_events`: a Claude run (input, output
+  and cache tokens, and the CLI's `total_cost_usd`: an **estimate** at API
+  prices, since the app runs on a Claude subscription whose own meter can't
+  be split per account; successful runs only), ElevenLabs or Azure speech
+  (characters sent), transcription and Azure pronunciation scoring (seconds
+  of audio, from the WAV header), and a drawn picture (one image; Black
+  Forest Labs' own credits as dollars, OpenAI's count only). Audio replayed
+  from the cache is no call and isn't counted. Never the text, audio or
+  prompt.
+- **Who pays.** `wrap()` runs every signed-in request in a usage scope (an
+  `AsyncLocalStorage` store, `web/server/usage.ts`) naming its family,
+  grown-up and active learner; work it starts, background work included (a
+  recap, a picture run, fill-the-gap sentences), is charged to it. A Claude
+  run takes its scope when it starts (`onClaudeRun` in `scripts/claude.mjs`;
+  each call site names what it is for, `usageKind`). Install-wide work (the
+  shared picture library's drawings, the pool's word naming) runs
+  `asShared`: no family, shown as Shared. A timer started at boot has no
+  scope and is shared too. What follows a scene's end (the recap, the
+  stickers, the pictures) is charged to the scene's own learner
+  (`onConversationEnded`), not to the learner whose request ended an idle
+  one. A call is counted where it is billed: when the provider answered
+  OK, and when it was given up on after it was sent (Stop, a timeout, a
+  dropped live score), never when the provider refused or couldn't be
+  reached; a picture at its submit, whether or not a picture the app keeps
+  comes back. A failure to write a row is a log line, never the paid call's
+  (`noteUsage` neither throws nor waits; `npm run pictures:stock` waits
+  for its rows with `usageSettled` before it exits).
+- **Retention.** Per-call rows for `USAGE_RAW_DAYS` (90); older ones are
+  folded into `usage_daily` (summed per UTC day, family, grown-up, learner,
+  provider, kind and model; `NULLS NOT DISTINCT`) when the report is read
+  (`foldUsage`: one statement, the rows it deletes are the rows it sums,
+  so two reads at once fold each row once), and kept. `family_id` has no
+  foreign key (a family is
+  deleted when its grown-up joins another; its usage stays), nor do
+  `usage_daily`'s ids.
+- **The report.** `GET /api/usage?from=&to=&tz=&by=day|hour` (`auth:
+  "admin"`, then the owner alone: `LINGO_USAGE_OWNER` in `.env.local` names
+  the one admin account that sees it, in any capitals; any other admin
+  gets a 404, and with it unset nobody does). `from` and `to` are calendar
+  days, both counted (no `from`: all time; no `to`: today); `tz` is the
+  page's UTC offset in minutes, as Progress sends it, so the days and
+  hours are the owner's own; `by=hour` is for a window of at most 7 days.
+  A bad value is a 400, a day before 2020 too (`USAGE_FIRST_DAY`: a year
+  half typed into a date field, never a window). Per-call rows are bucketed in that local time; the
+  folded totals were summed by UTC day and are read as those days (they
+  are 90 days old by then), and have no hours: an hourly read has each at
+  its day's midnight, and the page offers hours only for days recent
+  enough to have them.
+- **The page.** `user.usageOwner` shows the menu's **Usage**
+  (`UsageView.tsx`). One row of filters scopes everything under it: the
+  days (Today, Yesterday, 7 / 30 / 90 days, this month, last month, all
+  time, or any two dates) and one family if wanted. Then the totals,
+  ElevenLabs' own account figures (`/v1/user/subscription`, every use of
+  the key, read at most every 10 minutes), and the chart: one measure
+  over time, as lines, stacked bars or a table, per hour, day, week or
+  month (weeks and months are days summed in the page), everything
+  together or split by family, grown-up or learner. Then the table by
+  family, opened to its grown-ups and learners, and Claude by what each
+  run was for. Just watching: no caps.
+  The arithmetic is pure and tested (`web/src/usageData.ts`); the plot is
+  Recharts (`UsageChart.tsx`, loaded only when the page is opened). A
+  series' colour is its family's, grown-up's or learner's own (a slot of
+  the eight `--series-N` hues in `index.css`, by its place among everyone
+  the install knows), not its rank in the window; past eight the smallest
+  are summed as Other.
+
 ## Backups
 
 Personal data leaves git, so it needs its own safety net. `npm run db:backup`

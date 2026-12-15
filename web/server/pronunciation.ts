@@ -1,4 +1,5 @@
 import path from "node:path";
+import { noteUsage, wavSeconds } from "./usage.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Worker } from "node:worker_threads";
 import { REPO_ROOT } from "../../scripts/content.mjs";
@@ -310,9 +311,22 @@ async function assessWithAzure(
         status = -1;
         return null;
       }
-      const r = await fetch(request.url, { ...request.init, signal: AbortSignal.any(signals) });
+      // Billed by the audio sent (ld-yep): counted when Azure answered OK,
+      // and when the call was given up on after it was sent (the timeout,
+      // a dropped live score, the browser gone), since Azure may have
+      // heard it all by then. Not when it refused or couldn't be reached.
+      const paid = () => noteUsage({ provider: "azure", kind: "pronunciation", seconds: wavSeconds(wav) ?? 0 });
+      const signal = AbortSignal.any(signals);
+      let r: Response;
+      try {
+        r = await fetch(request.url, { ...request.init, signal });
+      } catch (e) {
+        if (signal.aborted) paid();
+        throw e;
+      }
       status = r.status;
       if (!r.ok) return null;
+      paid();
       return (await r.json().catch(() => undefined)) as unknown;
     };
     const json = await (live ? live.slot(call) : paidSlot(ctx.user.id, call, "pronunciation checks"));

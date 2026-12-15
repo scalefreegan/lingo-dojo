@@ -473,7 +473,7 @@ async function askCheck(t: FillTarget, sent: (Word & { key: string })[], names: 
       // In the ledger before the model is asked: a call that then fails
       // was (or may have been) paid all the same.
       callId = await pictureCallStarted(rawDb(), t.profile, "judge", sent.length, since());
-      const { result } = startClaude({ prompt: user, systemPrompt: system, model: JUDGE_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: JUDGE_TIMEOUT_SEC });
+      const { result } = startClaude({ usageKind: "picture-check", prompt: user, systemPrompt: system, model: JUDGE_MODEL, cwd: os.tmpdir(), tools: "none", maxTurns: 1, timeoutSec: JUDGE_TIMEOUT_SEC });
       return (await result).text;
     }, SLOT_WAIT);
   } catch (e) {

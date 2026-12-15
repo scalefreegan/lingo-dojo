@@ -34,6 +34,7 @@ for (const k of ["ELEVENLABS_API_KEY", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION"
  * ElevenLabs also answers the free read of a voice's stored settings
  * (counted; `settingsStatus` other than 200 makes it fail). */
 const eleven = [];
+let elevenMode = "ok";
 const azure = [];
 const settingsReads = [];
 let settingsStatus = 200;
@@ -44,6 +45,9 @@ globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input.url);
   if (url.hostname === "api.elevenlabs.io" && url.pathname.startsWith("/v1/text-to-speech/")) {
     eleven.push({ raw: init.body, body: JSON.parse(init.body) });
+    if (elevenMode === "refuse") return new Response(JSON.stringify({ detail: { message: "no" } }), { status: 500 });
+    // Sent, and no answer until the caller gives up.
+    if (elevenMode === "hang") return new Promise((_, no) => init.signal.addEventListener("abort", () => no(init.signal.reason)));
     return new Response("MP3", { status: 200, headers: { "Content-Type": "audio/mpeg" } });
   }
   const read = url.hostname === "api.elevenlabs.io" && url.pathname.match(/^\/v1\/voices\/([^/]+)\/settings$/);
@@ -63,6 +67,7 @@ globalThis.fetch = async (input, init) => {
 const { apiPlugins } = await import("../../web/server/api.ts");
 const { sayArgs, clearVoiceLists } = await import("../../web/server/voice.ts");
 const { PLAYBACK_RATE_HEADER } = await import("../../web/shared/wire.ts");
+const { watchUsage } = await import("../../web/server/usage.ts");
 const { SAY_SLOW_WPM, SLOW_RATE } = await import("../voice.mjs");
 
 const fake = fakeClaude();
@@ -112,6 +117,33 @@ test("speak, ElevenLabs on a model with speed control: a slow piece is sent the 
   assert.deepEqual({ ...eleven[2].body, voice_settings: undefined }, { ...eleven[0].body, voice_settings: undefined }, "nothing else changes");
   // The provider slowed it: the browser is told nothing.
   for (const r of [normal, absent, slow]) assert.equal(r.headers.get(PLAYBACK_RATE_HEADER), null);
+});
+
+test("usage: speech is counted when the provider answered, and when the call was given up on after it was sent; never when it refused (ld-yep)", async () => {
+  const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_flash_v2_5", voices: ELEVEN_VOICES });
+  const seen = [];
+  watchUsage((r) => r.kind === "speech" && seen.push([r.provider, r.characters]));
+  try {
+    assert.equal((await say(sam, { text: "uno dos" })).status, 200);
+    assert.deepEqual(seen, [["elevenlabs", 7]]);
+    elevenMode = "refuse";
+    assert.equal((await say(sam, { text: "tres" })).status, 502);
+    assert.deepEqual(seen, [["elevenlabs", 7]], "a refusal isn't billed");
+    // Stop pressed while ElevenLabs is making the clip: it was sent, so it counts.
+    elevenMode = "hang";
+    const sent = eleven.length;
+    const ctrl = new AbortController();
+    const gone = sam.call("POST", "/api/voice/speak", { speaker: "narrator", gender: "female", text: "cuatro", locale: "es-MX" }, {}, { signal: ctrl.signal }).catch(() => null);
+    for (let i = 0; i < 200 && eleven.length === sent; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(eleven.length, sent + 1, "the call reached the provider");
+    ctrl.abort();
+    await gone;
+    for (let i = 0; i < 200 && seen.length < 2; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(seen, [["elevenlabs", 7], ["elevenlabs", 6]]);
+  } finally {
+    elevenMode = "ok";
+    watchUsage(null);
+  }
 });
 
 test("speak, ElevenLabs: a voice's stored settings are read once and kept; another voice is its own read", async () => {

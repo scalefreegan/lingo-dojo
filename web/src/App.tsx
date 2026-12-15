@@ -24,6 +24,7 @@ import PictureLibraryView from "./components/PictureLibraryView";
 import ProgressView from "./components/ProgressView";
 import SharedReadingsView from "./components/SharedReadingsView";
 import FeedbackView from "./components/FeedbackView";
+import UsageView from "./components/UsageView";
 import StickerBookView from "./components/StickerBookView";
 import AgentDrawer from "./components/AgentDrawer";
 import ScriptProvider from "./components/ScriptProvider";
@@ -725,6 +726,14 @@ export default function App({
             ) : (
               <p className="text-sm text-fg-3">
                 Feedback is read by an admin. <button type="button" className="underline" onClick={() => setTab("library")}>Open the Library</button>
+              </p>
+            ))}
+            {/* The owner's usage count (ld-yep): one account only. */}
+            {tab === "usage" && (user.usageOwner ? (
+              <UsageView />
+            ) : (
+              <p className="text-sm text-fg-3">
+                This page is the install owner's. <button type="button" className="underline" onClick={() => setTab("library")}>Open the Library</button>
               </p>
             ))}
             {tab === "readings" && (user.isAdmin ? (

@@ -99,6 +99,8 @@ export default function TopBar({
       ? [
           { label: "Shared readings", active: tab === "readings", onSelect: go("readings"), testId: "menu-readings" },
           { label: "Feedback", active: tab === "feedback", onSelect: go("feedback"), testId: "menu-feedback" },
+          // The owner's alone (LINGO_USAGE_OWNER, ld-yep).
+          ...(user.usageOwner ? [{ label: "Usage", active: tab === "usage", onSelect: go("usage"), testId: "menu-usage" }] : []),
         ]
       : []),
   ];

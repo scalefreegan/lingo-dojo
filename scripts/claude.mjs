@@ -285,6 +285,16 @@ function armReaper() {
 }
 
 /**
+ * Usage counting (ld-yep): `fn(kind, model)` is called as each run starts,
+ * and the function it returns, if any, with the finished run's `usage` and
+ * `costUsd` (the CLI's estimate at API prices). One hook, set by the server.
+ */
+let runHook = null;
+export function onClaudeRun(fn) {
+  runHook = fn;
+}
+
+/**
  * Start a headless agent run. Returns { result, kill } — `result` resolves to
  *   { text, costUsd, numTurns, durationMs, usage, permissionDenials, raw }
  * where `text` is the agent's final reply (unwrapped from the --output-format
@@ -296,8 +306,12 @@ function armReaper() {
  * written (stream-json; the voice turn): called with each piece of text in
  * order, while `text` in the result is still the envelope's whole reply.
  */
-export function startClaude({ prompt, systemPrompt, model, cwd = REPO_ROOT, signal, maxTurns = 25, timeoutSec = 600, tools = "content", mcpServers = {}, mcpTools = [], onText }) {
+export function startClaude({ prompt, systemPrompt, model, cwd = REPO_ROOT, signal, maxTurns = 25, timeoutSec = 600, tools = "content", mcpServers = {}, mcpTools = [], onText, usageKind = "other" }) {
   const chosen = model ?? DEFAULT_MODEL;
+  // The server's usage count (web/server/usage.ts) is told who asked now,
+  // and what it cost when a run finishes; a CLI caller has none.
+  let counted = null;
+  try { counted = runHook ? runHook(usageKind, chosen) : null; } catch { /* counting never stops a run */ }
   // Say which model actually went out: a setting that silently failed to
   // apply is otherwise invisible until the bill.
   console.log(`[lingo-dojo] claude: spawning ${chosen} (${tools === "none" ? "no tools" : "content tools"}, max ${maxTurns} turns, ${timeoutSec}s timeout)`);
@@ -384,6 +398,7 @@ export function startClaude({ prompt, systemPrompt, model, cwd = REPO_ROOT, sign
       const verdict = classifyExit({ code, stdout, stderr });
       if (!verdict.ok) return reject(new Error(verdict.message));
       const raw = verdict.raw ?? {};
+      try { counted?.({ usage: raw.usage ?? null, costUsd: typeof raw.total_cost_usd === "number" ? raw.total_cost_usd : null }); } catch { /* never the run's failure */ }
       resolve({
         text: verdict.text,
         costUsd: typeof raw.total_cost_usd === "number" ? raw.total_cost_usd : null,

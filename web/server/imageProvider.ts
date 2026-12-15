@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { noteUsage } from "./usage.ts";
 import { setTimeout as sleep } from "node:timers/promises";
 import { deflateSync } from "node:zlib";
 import { sniffPicture, MAX_PICTURE_BYTES } from "../../scripts/picture-store.mjs";
@@ -233,6 +234,9 @@ const openai: ImageProvider = {
     // The tokens billed, for the cost (no prompt, no key in the line).
     const tokens = body.usage?.output_tokens;
     if (typeof tokens === "number") console.log(`[lingo-dojo] pictures: ${IMAGE_MODEL} image, ${tokens} output tokens`);
+    // Counted here (ld-yep): it answered OK, so it is billed whether or not
+    // the picture below turns out to be one the app keeps.
+    noteUsage({ provider: "openai", kind: "image", model: IMAGE_MODEL, images: 1 });
     const b64 = body.data?.[0]?.b64_json;
     if (typeof b64 !== "string" || !b64) throw new ImageRefused("OpenAI sent no image");
     const bytes = Buffer.from(b64, "base64");
@@ -360,6 +364,11 @@ const bfl: ImageProvider = {
     const credits = typeof task.cost === "number" && Number.isFinite(task.cost) ? task.cost : null;
     // The model and the credits billed, for the cost (no prompt, no key).
     console.log(`[lingo-dojo] pictures: ${BFL_IMAGE.model} image, ${credits ?? "?"} credits`);
+    // Counted here (ld-yep), where it is billed: a draw that then runs out
+    // of time, or whose picture can't be fetched or kept, was still paid
+    // for. Its own figure, in credits (1 credit = $0.01), else the
+    // measured one.
+    noteUsage({ provider: "bfl", kind: "image", model: BFL_IMAGE.model, images: 1, costUsd: (credits ?? BFL_CREDITS_PER_IMAGE) * 0.01 });
     const poll = bflUrl(task.polling_url);
     if (!poll) throw new ImageFailed("Black Forest Labs' polling address isn't https on bfl.ai; the key wasn't sent there");
 
