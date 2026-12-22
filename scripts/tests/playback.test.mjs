@@ -4,7 +4,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { SLOW_SECS, floor, nextAfterReplay, restOf, sessionStatus, until, within } from "../../web/src/playback.ts";
+import { SLOW_SECS, clipKey, floor, nextAfterReplay, restOf, sessionStatus, tellWhile, until, within } from "../../web/src/playback.ts";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -161,6 +161,50 @@ test("the seconds are shown, never announced; a slow voice says you can go on", 
   assert.doesNotMatch(at(SLOW_SECS - 1).text, /slow/);
   assert.match(at(SLOW_SECS).text, /slow/);
   assert.equal(at(0, { voice: "audible" }).say, "", "a voice speaks for itself");
+});
+
+test("a replay over a turn on its way never promises Talk, which waits then", () => {
+  const text = (phase, voice) => sessionStatus({ ...base, phase, voice, replaying: true, secs: SLOW_SECS }).text;
+  for (const phase of ["thinking", "transcribing"]) {
+    assert.equal(text(phase, "paused"), "Paused.");
+    assert.match(text(phase, "making"), /it's slow$/);
+  }
+  for (const phase of ["idle", "speaking"]) {
+    assert.match(text(phase, "paused"), /say the next thing/);
+    assert.match(text(phase, "making"), /you can go on/);
+  }
+});
+
+test("a clip is named by its words and voice, not only its place", () => {
+  const ask = { speaker: "narrator", gender: "female", text: "hola", locale: "es-MX", lang: "target", voice: "a", fallback: "x", provider: "elevenlabs" };
+  const key = clipKey("2:0:0", ask);
+  assert.equal(clipKey("2:0:0", { ...ask }), key, "asked again, the same clip");
+  assert.equal(clipKey("2:0:0", { ...ask, fallback: "y" }), key);
+  for (const other of [{ text: "adiós" }, { voice: "b" }, { pace: "slow" }, { lang: "native" }, { speaker: "character" }, { gender: "male" }, { locale: "es-ES" }, { provider: "azure" }]) assert.notEqual(clipKey("2:0:0", { ...ask, ...other }), key, JSON.stringify(other));
+  assert.notEqual(clipKey("2:1:0", ask), key);
+});
+
+test("a silent wait is told even when it began under the last clip's tail, and not after", async () => {
+  let tail = true;
+  let told = 0;
+  const tell = () => {
+    if (!tail) told++;
+  };
+  let done = () => {};
+  const p = tellWhile(new Promise((r) => (done = r)), tell, 5);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(told, 0);
+  tail = false;
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(told > 0);
+  done("clip");
+  assert.equal(await p, "clip");
+  const after = told;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(told, after);
+  await assert.rejects(tellWhile(Promise.reject(new Error("no voice")), tell, 5), /no voice/);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(told, after, "cleaned up after a failure too");
 });
 
 test("a replay says where it goes back to", () => {

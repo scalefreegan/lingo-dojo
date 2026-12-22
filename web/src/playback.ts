@@ -51,6 +51,27 @@ export async function within<T>(run: (signal: AbortSignal) => Promise<T>, ms: nu
   }
 }
 
+/** `p`, with `tell` called every `everyMs` until it settles. For saying that
+ *  a wait is silent: asked again and again, not once, as the last clip's
+ *  tail (an overlap) may still be playing when the wait begins. */
+export async function tellWhile<T>(p: Promise<T>, tell: () => void, everyMs: number): Promise<T> {
+  const t = setInterval(tell, everyMs);
+  try {
+    return await p;
+  } finally {
+    clearInterval(t);
+  }
+}
+
+/** What names a clip in the session's cache: its place in the transcript and
+ *  everything asked of the voice. The place alone isn't enough: a reply
+ *  stopped or failed part-way leaves the transcript, and the next one's lines
+ *  take the same places with other words. `fallback` is left out: it is only
+ *  for a voice that is refused, and a change of it isn't worth a new clip. */
+export function clipKey(at: string, ask: { text: string } & Record<string, unknown>): string {
+  return `${at}@${JSON.stringify({ ...ask, fallback: undefined })}`;
+}
+
 /** The one speaker, shared by the reply being delivered and a replay. */
 export interface Floor {
   /** The reply being delivered, or null. */
@@ -196,13 +217,16 @@ export const SLOW_SECS = 8;
 
 /** The status line, or null when nothing is going on. */
 export function sessionStatus({ phase, voice, replaying, kids, secs, ends = "", direct = null }: StatusInput): Status | null {
+  // Talk and Send wait for a turn or a transcription on its way (Stop ends
+  // that): a replay over one mustn't promise them.
+  const canTalk = phase === "idle" || phase === "speaking";
   const who = kids ? "Sensei Mochi" : "The dojo master";
   const wait = (icon: string, text: string): Status => ({ icon, text: secs > 0 ? `${text}… ${secs}s` : `${text}…`, say: `${text}…`, mood: "thinking", waiting: true });
   if (replaying || phase === "speaking") {
     const back = !replaying || phase === "idle" ? "" : phase === "transcribing" ? " Your words are on their way." : " Then back to the scene.";
     switch (voice) {
       case "paused":
-        return { icon: "⏸", text: kids ? "Paused." : "Paused. Resume, or just say the next thing.", say: "Paused.", mood: "idle", waiting: false, resume: "▶ Resume" };
+        return { icon: "⏸", text: kids || !canTalk ? "Paused." : "Paused. Resume, or just say the next thing.", say: "Paused.", mood: "idle", waiting: false, resume: "▶ Resume" };
       case "blocked":
         return { icon: "🔇", text: kids ? "The sound is waiting for you." : "Your browser is holding the sound.", say: "The sound is held. Press Play to hear it.", mood: "idle", waiting: false, resume: "▶ Play" };
       case "audible":
@@ -215,7 +239,7 @@ export function sessionStatus({ phase, voice, replaying, kids, secs, ends = "", 
         return wait("⏳", "Finding a voice");
       case "making": {
         const s = wait("⏳", kids ? "Getting the voice ready" : "Getting the voice ready, no sound yet");
-        return secs >= SLOW_SECS ? { ...s, text: `${s.text} · it's slow${kids ? " today" : "; you can go on without it"}` } : s;
+        return secs >= SLOW_SECS ? { ...s, text: `${s.text} · it's slow${kids ? " today" : canTalk ? "; you can go on without it" : ""}` } : s;
       }
     }
   }

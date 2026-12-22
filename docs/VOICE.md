@@ -227,7 +227,9 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   (`scripts/voice.mjs` `linePauseMs`), and the player waits, or starts the
   next clip early with both playing. Segments within a line run back to back.
 - **Speak**: one call per segment; the browser plays one while the next is
-  being made. Segments are cached for ▶ replay. What a replay, a pause or a
+  being made. Segments are cached for ▶ replay, by their place in the
+  transcript and all that was asked of the voice (`clipKey`): a dropped
+  reply's places are used again by the next one. What a replay, a pause or a
   slow voice does to the reply: §Playback, below.
 - **Your turn ends** when you tap Done (the default, best for thinking out loud
   and for kids) or after a pause you choose (0.5–5 s). The pause only counts
@@ -704,7 +706,8 @@ One voice at a time, and the learner always wins. The rules are pure, in
 - **The status line** says who is doing what, with an icon as well as words:
   your turn, opening the mic, recording you, writing down what you said, the
   dojo master thinking, a voice being found, a voice being made (*no sound
-  yet*, with the seconds, and after 8 s that you can go on without it), the
+  yet*, with the seconds, and after 8 s that it is slow and, where Talk is
+  open, that you can go on without it), the
   dojo master talking (only while a clip is really playing), a line being
   replayed, paused, held. Kids read "Sensei Mochi" for the dojo master, and
   shorter lines. Mochi talks only while there is sound. ✋ Stop has a hand

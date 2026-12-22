@@ -26,7 +26,7 @@ import type {
 } from "../types";
 import { useCopyStatus } from "../useCopyStatus";
 import { MAX_MINUTES, validMinutes } from "../draft";
-import { floor, nextAfterReplay, restOf, sessionStatus, until, within, type Delivery, type Phase, type Rest, type Status, type Voice } from "../playback";
+import { clipKey, floor, nextAfterReplay, restOf, sessionStatus, tellWhile, until, within, type Delivery, type Phase, type Rest, type Status, type Voice } from "../playback";
 import { conversationFate, redrawAdopted, turnsSettled } from "../conversationLife";
 import { keepPage } from "../keepPage";
 import { liveKeeper, withStored, type LiveConversation, type LiveKeeper } from "../liveSession";
@@ -1263,25 +1263,23 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   /** One segment's audio, fetched once and kept for replay. Each segment is
    *  said in its own language (target or native) by `who`'s voice (the
    *  line's slot in this session's cast when not given). The cache key
-   *  carries the voice, so a clip made before a voice was redrawn is never
-   *  replayed in place of the new one. */
+   *  carries all that is asked for (clipKey), so neither a clip made before a
+   *  voice was redrawn nor one of a dropped reply's line is ever played in
+   *  place of the new one. */
   function audioFor(base: string, line: VoiceLine, seg: VoiceSegment, signal: AbortSignal, who?: SpeakAs, retry = false): Promise<string> {
     const as = who ?? { voice: castVoiceFor(castRef.current, line), fallback: castFallbackFor(castRef.current, line) };
-    // The pace is part of the key: a slow piece is its own clip.
-    const key = `${base}@${as.voice ?? ""}${seg.slow ? "@slow" : ""}`;
+    if (!locale) return Promise.reject(new Error("no locale for the target language"));
+    const ask = { speaker: line.speaker, gender: line.gender ?? null, text: seg.text, locale, lang: seg.lang, ...(seg.slow ? { pace: "slow" as const } : {}), nativeLocale: nativeLocale ?? undefined, voice: as.voice, fallback: as.fallback, provider: castRef.current?.provider };
+    const key = clipKey(base, ask);
     let p = urls.current.get(key);
     if (!p) {
-      if (!locale) return Promise.reject(new Error("no locale for the target language"));
       // A refetch (after someone else's abort, or a replay after a failed
       // fetch left the cache) is the same line, not more of it.
       if (!counted.current.has(key)) {
         counted.current.add(key);
         setChars((c) => c + seg.text.length);
       }
-      p = within((s) => speakLine(
-        { speaker: line.speaker, gender: line.gender ?? null, text: seg.text, locale, lang: seg.lang, ...(seg.slow ? { pace: "slow" as const } : {}), nativeLocale: nativeLocale ?? undefined, voice: as.voice, fallback: as.fallback, provider: castRef.current?.provider },
-        s,
-      ), SPEAK_TIMEOUT_MS, "The voice took too long to answer.", signal).then((clip) => {
+      p = within((s) => speakLine(ask, s), SPEAK_TIMEOUT_MS, "The voice took too long to answer.", signal).then((clip) => {
         const url = URL.createObjectURL(clip.blob);
         if (clip.playbackRate !== 1) rates.current.set(url, clip.playbackRate);
         return url;
@@ -1478,7 +1476,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       fill();
       while (q >= queue.length && open()) {
         quiet("more");
-        await untilChanged(feed, cut);
+        await tellWhile(untilChanged(feed, cut), () => quiet("more"), QUIET_WAIT_MS);
         if (cut.aborted) return;
         fill();
       }
@@ -1492,8 +1490,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         if (cut.aborted) return;
       }
       // Between lines it is usually there already: only a real wait shows.
-      const slow = window.setTimeout(() => quiet("making"), QUIET_WAIT_MS);
-      const url = await until(audioFor(cur.key, cur.line, cur.seg, signal, speakAs(personFor(notes(), cur.line), cur.line)), cut).finally(() => window.clearTimeout(slow));
+      const clip = audioFor(cur.key, cur.line, cur.seg, signal, speakAs(personFor(notes(), cur.line), cur.line));
+      const url = await tellWhile(until(clip, cut), () => quiet("making"), QUIET_WAIT_MS);
       if (url == null) return;
       // Lines that came in meanwhile, so the next one is fetched ahead too.
       fill();
@@ -1553,6 +1551,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       if (ctrl.signal.aborted || gen !== genRef.current) return;
       setPhase("idle");
       setError(isAbort(e) ? CUT_OFF : errText(e));
+      if (!talk.replaying) setPlaying(null);
       setRest(restOf(d, said.lines.length, "failed"));
     }
   }
@@ -1797,12 +1796,18 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       // Only if it is still the last entry: Restart may have cleared it.
       const shown = entriesRef.current;
       if (partial.current === provisional) partial.current = null;
-      if (provisional && shown[shown.length - 1] === provisional) setSession(shown.slice(0, -1));
+      if (provisional && shown[shown.length - 1] === provisional) {
+        setSession(shown.slice(0, -1));
+        // The next reply's lines take these places: a definition open under
+        // one of them goes too, or it would open under the new words.
+        setPicked((was) => (was?.at.startsWith(`${d.idx}:`) ? null : was));
+      }
       if (ctrl.signal.aborted || gen !== genRef.current) return;
       // An abort that is none of ours would otherwise leave the phase as it
       // was, with nothing going on behind it.
       setPhase("idle");
       setError(isAbort(e) ? CUT_OFF : errText(e));
+      if (!talk.replaying) setPlaying(null);
       if (whole) setRest(restOf(d, whole.length, "failed"));
     }
   }
