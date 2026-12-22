@@ -3231,7 +3231,10 @@ scene never played.
 - A conversation that goes on with a session under way (Go was left, two
   idle hours) names the one before (`continues`) and is given that one's
   `taught`, even none (`taughtFor`): read afresh, the session's own start
-  would pass for last time's.
+  would pass for last time's. The snapshot keeps the link (`continues`, the
+  server's key), so later reads take the two as one session
+  (`sceneSessions`): one visit in `times`, and a batch heard just before
+  leaving counts once it is answered after.
 - A failed read is logged and the session goes on without it.
 
 **History by scene.** `GET /api/conversations/scenes?offset=&limit=` →
