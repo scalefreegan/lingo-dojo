@@ -1125,6 +1125,10 @@ export interface ConversationCreateRequest {
   pack: PackInput;
   /** The scene title the Go tab shows. */
   title?: string;
+  /** The conversation this same live session was saving into before it
+   *  ended (as for `drawn`): the new one goes on with what that one was
+   *  told the scene had taught (docs/DATA.md §Revisit, "Going further"). */
+  continues?: string;
   /** A random scene's pack only: the scenario an earlier conversation of
    *  the same live voice session drew, sent when that conversation ended
    *  while the session stayed open (leaving the Go tab, two idle hours,

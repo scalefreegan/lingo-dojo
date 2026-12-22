@@ -69,7 +69,11 @@ last attempt with a done recap (`previous_conversation_id`, SET NULL; Play
 again's `previous` preferred) and freezes what it carries in
 `pack_snapshot.revisit` (kept phrases first in the review; for adults a
 briefing in every turn's system prompt and a `vsLast` comparison in the
-recap); `/api/conversations/scenes` and `/overview` (the 7-day card and a
+recap); a repeat also freezes `pack_snapshot.taught` (ld-6lw, adults, no drills:
+what the scene's earlier warm-ups taught, from the turns, recap or not) and
+its prompt has the warm-up teach new phrases and a server-picked who, when
+and why (`goFurtherBlock`, `sceneVariation`);
+`/api/conversations/scenes` and `/overview` (the 7-day card and a
 digest written by one tool-less call per language per day, capped by
 `recent_digests`' unique day row).
 Hidden scenes (migration 0009, docs/DATA.md §Hidden scenes): a language

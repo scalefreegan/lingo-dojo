@@ -32,7 +32,7 @@ import { conversationHints, conversationIdOf, openConversation, playedPack, save
 import { LIVE, dropClip, offerClip, requestCoaching, startLive, takeLive, transcribeCoaching } from "./livePronunciation.ts";
 import { bankLocaleOf, runLookup, turnRecall } from "./recall.ts";
 import { logHints, readsHints, settleHints, wantsReadings } from "./hints.ts";
-import { revisitBlock, storedRevisit } from "../../scripts/revisit.mjs";
+import { goFurtherBlock, revisitBlock, storedRevisit, storedTaught } from "../../scripts/revisit.mjs";
 import { audioKey, cachedAudio } from "../../scripts/audio-cache.mjs";
 import { paidSlot } from "./paid.ts";
 import { spokenFor } from "./readings.ts";
@@ -509,6 +509,8 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
       (pinnedNarratorGender(pack.units) ? "" : narratorDirective(body.narratorGender)) +
       planDirective(plan, { drill }) +
       (conversation ? revisitBlock(storedRevisit(conversation.packSnapshot)) : "") +
+      // New phrases and another take on a scene played before.
+      (conversation ? goFurtherBlock(storedTaught(conversation.packSnapshot), conversation.sceneKey) : "") +
       (closing ? `\n\n${closing}\n` : "");
     const ask = async (notes: string[], timeoutSec = TURN_TIMEOUT_SEC) => {
       // Each run reads its own reply; only one run's lines are ever streamed

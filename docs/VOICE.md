@@ -1550,7 +1550,9 @@ A scene played before builds on its last attempt (docs/DATA.md §Revisit):
 for adults, every turn's system prompt ends with a **Building on last time**
 section (the earlier recap's summary, corrections and kept phrases, between
 `[LAST TIME IN THIS SCENE]` and `[END OF LAST TIME]`), and the Go tab says
-which session it builds on. History's **Play again** loads a session's
+which session it builds on. Its warm-up teaches phrases the earlier ones
+didn't, and the person, the moment and the reason change (**Going further
+this time**, same section of DATA.md). History's **Play again** loads a session's
 pack, as played, into the Go tab.
 
 - **Start.** The session's first turn makes a conversation

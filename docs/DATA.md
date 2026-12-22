@@ -3201,6 +3201,39 @@ earlier session never change a session's briefing or comparison. Three uses:
   `SessionRecap.vsLast` gives `from` as the link column, null once the
   earlier session is gone. The card's "Since last time" shows it.
 
+**Going further** (`ld-6lw`, no migration; adults, never a drill: a child,
+or a drill's fixed words, gains from the same words again). A warm-up has no
+memory, so on its own it teaches a scene's first phrases every time. Making
+a conversation therefore also freezes `pack_snapshot.taught` (the server's
+key, a client's dropped): `{times, phrases: [{text, meaning}]}`, null for a
+scene never played.
+
+- `times` counts the scene's earlier sessions in the same target language
+  with a learner turn, whatever became of their recap (`revisit.ts`
+  `taughtInScene`): this is read from the turns, not from a recap.
+- `phrases` (`taughtBefore`) are the glosses of the last 8 such sessions'
+  warm-up turns (`stage` `warmup:…`) that the learner answered; one
+  unanswered, skipped or jumped away from taught nothing. Left out: a turn
+  from the browser's copy (`from_client`), the narrator's own talk (a gloss
+  of more than 8 words, or of two sentences and more than 5), and a word
+  glossed out of a phrase of the same turn. Newest session first, at most 30.
+- Every turn's system prompt then has `goFurtherBlock` after the briefing
+  and before a unit's closing: the warm-up's phrases are new ones, first the
+  scene's own not yet taught, then ones that extend the known; a known one
+  may only come back in the practice rounds; the list between `[ALREADY
+  TAUGHT IN THIS SCENE]` and `[END OF ALREADY TAUGHT]`, through `bankText`.
+  And who, when and why this time (`sceneVariation`): picked by the server
+  from the scene key and `times`, since a model told only to vary settles
+  on one variation; all three change each session, no mix twice in 210. The
+  person outranks the temperament the scenario's role describes (nearly
+  every role has one); a Character unit's way of speaking and a twist's
+  event still hold.
+- A conversation that goes on with a session under way (Go was left, two
+  idle hours) names the one before (`continues`) and is given that one's
+  `taught`, even none (`taughtFor`): read afresh, the session's own start
+  would pass for last time's.
+- A failed read is logged and the session goes on without it.
+
 **History by scene.** `GET /api/conversations/scenes?offset=&limit=` →
 `{scenes: [{sceneKey, attempts, latest}], nextOffset}`, the scene played
 most recently first; `GET /api/conversations?scene=<key>` lists one

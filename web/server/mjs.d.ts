@@ -455,6 +455,16 @@ declare module "*/scripts/revisit.mjs" {
     mode: import("../shared/wire.ts").Mode,
   ): Revisit;
   export function storedRevisit(snapshot: unknown): Revisit | null;
+  /** What the scene's earlier warm-ups taught (pack_snapshot.taught), and
+   *  how many earlier sessions there were. */
+  export type Taught = { times: number; phrases: { text: string; meaning: string }[] };
+  export const TAUGHT: { sessions: number; phrases: number; words: number };
+  export function taughtBefore(
+    sessions: { role: string; text?: string | null; stage?: string | null; fromClient?: boolean; glosses?: { term: string; meaning: string }[] | null }[][],
+  ): Taught["phrases"];
+  export function storedTaught(snapshot: unknown): Taught | null;
+  export function sceneVariation(key: string | null, times: number): { person: string; moment: string; reason: string };
+  export function goFurtherBlock(taught: Taught | null, key: string | null): string;
   export function mergeReview(keptIds: string[], chosen: string[], max: number): string[];
   export function revisitBlock(revisit: Revisit | null): string;
   export function lastTimeSection(revisit: Revisit | null): string;

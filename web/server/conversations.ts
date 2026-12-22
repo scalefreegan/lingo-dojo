@@ -28,7 +28,7 @@ import { withDrawnScene } from "../shared/scenes.ts";
 import { profileRows, rawDb, schema } from "./db.ts";
 import { drawOrRefuse, randomSceneOf } from "./randomScene.ts";
 import { extractAfterEnd, handleRecap, handleRecapTones, recapStatus } from "./extraction.ts";
-import { handleOverview, lostPrevious, previousAttempt } from "./revisit.ts";
+import { handleOverview, lostPrevious, previousAttempt, taughtFor } from "./revisit.ts";
 import { sessionReview } from "./recall.ts";
 import { stickersAfterEnd } from "./stickers.ts";
 import { currentScope, inUsageScope } from "./usage.ts";
@@ -486,9 +486,9 @@ export function playedPack(pack: PackInput, conv: Pick<Conversation, "packSnapsh
  *  the learner was just shown and didn't want: never drawn again. */
 async function makeConversation(body: Partial<ConversationCreateRequest>, mode: Mode, ctx: LearnerCtx, opts: { avoid?: string } = {}): Promise<Conversation> {
   if (!isPack(body?.pack)) throw new HttpError(400, "body must carry the pack");
-  // `review`, `random_draw` and `revisit` in a snapshot are the server's
-  // (below), never the client's: Play again sends a snapshot back.
-  const { review: _ignored, random_draw: _alsoIgnored, revisit: _andThis, ...sent } = body.pack as PackInput & { review?: unknown; random_draw?: unknown; revisit?: unknown };
+  // `review`, `random_draw`, `revisit` and `taught` in a snapshot are the
+  // server's (below), never the client's: Play again sends a snapshot back.
+  const { review: _ignored, random_draw: _alsoIgnored, revisit: _andThis, taught: _andThat, ...sent } = body.pack as PackInput & { review?: unknown; random_draw?: unknown; revisit?: unknown; taught?: unknown };
   const random = randomSceneOf(sent);
   await endIdle(ctx.family.id);
   const library = loadContent(modeRoot(mode));
@@ -532,6 +532,15 @@ async function makeConversation(body: Partial<ConversationCreateRequest>, mode: 
     return null;
   }) : null;
   const revisit = prev ? carryFrom(prev, mode) : null;
+  // What the scene's earlier warm-ups taught, so this one teaches something
+  // new (goFurtherBlock). Adults, and never a drill: there the same words
+  // coming back is the point.
+  const taught = linkable(key) && mode !== "kids" && !isDrill(scenario)
+    ? await taughtFor(ctx.language, key, str(langs.target_language), body.continues).catch((e) => {
+        console.error("[lingo-dojo] revisit: reading what the scene taught before failed; going on without it:", e);
+        return null;
+      })
+    : null;
   const keptIds = (revisit?.kept ?? []).map((k: { phraseId: string | null }) => k.phraseId).filter((x: string | null): x is string => !!x);
   // The review block's phrases, chosen once for the whole session
   // (docs/DATA.md §Recall): every turn, the Go tab and the recap read these
@@ -547,12 +556,14 @@ async function makeConversation(body: Partial<ConversationCreateRequest>, mode: 
     // is as much a part of what was played as the units, for a random
     // scene the draw (`random_draw`: the pool's collections and scenario ids,
     // and the one drawn), the pack itself naming the drawn scenario, and
-    // what it carried from its last attempt (`revisit`).
+    // what it carried from its last attempt (`revisit`) and what the
+    // scene's earlier warm-ups taught (`taught`).
     packSnapshot: {
       ...(pack as unknown as Record<string, unknown>),
       ...(randomDraw ? { random_draw: randomDraw } : {}),
       ...(review ? { review } : {}),
       ...(revisit ? { revisit } : {}),
+      ...(taught ? { taught } : {}),
     },
     scenarioId,
     sceneKey: key,
@@ -700,7 +711,7 @@ async function scenes(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx
 
 /** A snapshot as a pack to play again: the server's own keys left out. */
 function playablePack(snapshot: Record<string, unknown>): PackInput {
-  const { review: _r, random_draw: _d, revisit: _v, ...pack } = snapshot ?? {};
+  const { review: _r, random_draw: _d, revisit: _v, taught: _t, ...pack } = snapshot ?? {};
   return pack as unknown as PackInput;
 }
 

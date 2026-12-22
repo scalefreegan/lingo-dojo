@@ -1,10 +1,10 @@
 import type { ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
-import { and, desc, eq, gte, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
 import type { LanguageProfileRef } from "../../scripts/db/owned.ts";
-import { DIGEST_SESSIONS, WEEK_MS, digestPrompt, parseDigest, weekStats } from "../../scripts/revisit.mjs";
+import { DIGEST_SESSIONS, TAUGHT, WEEK_MS, digestPrompt, parseDigest, storedTaught, taughtBefore, weekStats, type Taught } from "../../scripts/revisit.mjs";
 import type { OverviewReply } from "../shared/wire.ts";
 import { learnerProfile, type LearnerCtx } from "./auth.ts";
 import { profileRows, rawDb, schema } from "./db.ts";
@@ -22,7 +22,8 @@ import { getModel } from "./store.ts";
 // Every read and write goes through the active language's scope
 // (profileRows): another language's or learner's sessions never count.
 
-const { conversations, recentDigests } = schema;
+const { conversations, recentDigests, turns } = schema;
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Conversation = typeof conversations.$inferSelect;
 type Digest = typeof recentDigests.$inferSelect;
 
@@ -50,6 +51,43 @@ export async function previousAttempt(profile: LanguageProfileRef, key: string, 
   }
   const [row] = await mine.list(conversations, usable, { orderBy: [desc(conversations.startedAt), desc(conversations.id)], limit: 1 });
   return row ?? null;
+}
+
+/**
+ * What this scene's earlier sessions taught in their warm-ups (`taught` in
+ * the new one's snapshot), and how many there were; null for a scene never
+ * played. Every session the learner said something in counts, recap or not:
+ * unlike the carry-over it is read from the turns themselves.
+ */
+async function taughtInScene(profile: LanguageProfileRef, key: string, targetLanguage: string): Promise<Taught | null> {
+  const mine = profileRows(profile);
+  const spoken = sql.raw(`exists (select 1 from turns t where t.conversation_id = "conversations"."id" and t.role = 'learner')`);
+  const played = await rawDb()
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(mine.where(conversations, and(eq(conversations.sceneKey, key), eq(conversations.targetLanguage, targetLanguage), spoken) as SQL))
+    .orderBy(desc(conversations.startedAt), desc(conversations.id));
+  if (!played.length) return null;
+  const ids = played.slice(0, TAUGHT.sessions).map((c) => c.id);
+  const rows = await mine.list(turns, inArray(turns.conversationId, ids), { orderBy: asc(turns.idx) });
+  return { times: played.length, phrases: taughtBefore(ids.map((id) => rows.filter((t) => t.conversationId === id))) };
+}
+
+/**
+ * What a new conversation of scene `key` is told was taught. One that goes
+ * on with a session already under way (`continues`: the page's conversation
+ * that ended when Go was left, or idle) keeps what that one was told, even
+ * nothing: read afresh, the session's own start would pass for last time's
+ * and the person would change mid-scene. Nothing either when that
+ * conversation is gone (deleted), since what it was told isn't known.
+ */
+export async function taughtFor(profile: LanguageProfileRef, key: string, targetLanguage: string, continues: unknown): Promise<Taught | null> {
+  if (typeof continues === "string" && UUID_RE.test(continues)) {
+    const before = await profileRows(profile).get(conversations, eq(conversations.id, continues));
+    if (!before) return null;
+    if (before.sceneKey === key && before.targetLanguage === targetLanguage) return storedTaught(before.packSnapshot);
+  }
+  return taughtInScene(profile, key, targetLanguage);
 }
 
 /** Whether `e` is the insert refused because the earlier attempt it links
