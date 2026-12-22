@@ -219,6 +219,7 @@ test("taughtBefore: a short exchange or a phrase with a gap is a phrase; only wh
   const phrases = ["¡Hola! ¿Qué tal?", "¡Buenos días! ¿Cómo está?", "你好！请问…", "مرحبا! كيف حالك؟", "Disculpe... ¿la cuenta?", "¿Tiene… en otra talla?", "el Sr. García"];
   assert.deepEqual(texts(taughtBefore([[teach(...phrases), say("ok")]])), phrases);
   assert.deepEqual(texts(taughtBefore([[teach("un panqueque", "pan", "buenas noches", "no", "la cuenta, por favor", "cuenta"), say("ok")]])), ["un panqueque", "pan", "buenas noches", "no", "la cuenta, por favor"]);
+  assert.deepEqual(texts(taughtBefore([[teach("sí, señor", "sí señor"), say("ok")]])), ["sí, señor", "sí señor"]);
   assert.deepEqual(texts(taughtBefore([[teach("這個一斤多少錢？", "一斤"), say("ok")]])), ["這個一斤多少錢？"]);
   assert.deepEqual(texts(taughtBefore([[teach("la cuenta"), say("a")], [teach("la cuenta, por favor"), say("b")]])), ["la cuenta", "la cuenta, por favor"]);
   assert.deepEqual(taughtBefore([[teach("uno"), say("[jump] scene"), { role: "master", stage: null, glosses: g("tijeras") }, say("ok")]]), []);

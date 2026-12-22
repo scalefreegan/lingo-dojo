@@ -199,8 +199,11 @@ const JUMPED = /^\[jump\]\s*(\S+)/;
  *  script written without spaces, anywhere in it. */
 const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 function within(part, whole) {
-  if (part === whole) return false;
-  return NO_SPACES.test(part) ? whole.includes(part) : ` ${whole.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")} `.includes(` ${part.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")} `);
+  const plain = (s) => s.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  const [p, w] = [plain(part), plain(whole)];
+  // Two spellings of one phrase would otherwise each leave the other out.
+  if (!p || p === w) return false;
+  return NO_SPACES.test(p) ? w.includes(p) : ` ${w} `.includes(` ${p} `);
 }
 
 /**
@@ -321,7 +324,7 @@ export function goFurtherBlock(taught, key) {
   out.push(
     "",
     "Play the scene itself differently too. This time:",
-    `- Who they meet: a different person from before, in the same job or place in the learner's life: ${v.person}. This decides their temperament and manner, and their age if it says one, even where the scene's role describes them otherwise and even if you are told to voice them exactly as the scenario describes. Give them another name than you would first think of.`,
+    `- Who they meet: a different person from before, in the same job or place in the learner's life: ${v.person}. This decides their temperament and manner, and their age if it says one, even where the scene's role describes them otherwise and even if you are told to voice them exactly as the scenario describes. Give them another name than you would first think of. They have never met the learner, so any mention of last time is the narrator's.`,
     `- When: ${v.moment}.`,
     `- What is different: ${v.reason}.`,
     "Fit these to the scene and let them show in what people say; never announce them. The place, what each person is there to do and the scene's beats stay. Keep the person the scene names only if it is about them in particular. A Character section that asks for a certain way of speaking (fast, slow, a strong accent) still holds, and a twist's event wins over these.",
