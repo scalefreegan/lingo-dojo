@@ -227,7 +227,8 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   (`scripts/voice.mjs` `linePauseMs`), and the player waits, or starts the
   next clip early with both playing. Segments within a line run back to back.
 - **Speak**: one call per segment; the browser plays one while the next is
-  being made. Segments are cached for ▶ replay.
+  being made. Segments are cached for ▶ replay. What a replay, a pause or a
+  slow voice does to the reply: §Playback, below.
 - **Your turn ends** when you tap Done (the default, best for thinking out loud
   and for kids) or after a pause you choose (0.5–5 s). The pause only counts
   once you've started talking, so a long think before the first word is fine.
@@ -671,6 +672,48 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   listed neighbours. The fix for one is a test in
   `scripts/tests/script.test.mjs` and an entry in the tables in
   `web/src/script/script.ts`.
+
+### Playback: replays, pauses and who is speaking (ld-2w2)
+
+One voice at a time, and the learner always wins. The rules are pure, in
+`web/src/playback.ts` (`floor`, `nextAfterReplay`, `restOf`,
+`sessionStatus`); `VoicePanel` plays and draws them.
+
+- **▶ on an old line borrows the floor.** It cuts the reply's line, plays,
+  and then the reply goes on from its first unheard line, from that line's
+  start. It never cancels the turn: a reply still being written or thought
+  arrives meanwhile and waits. Replaying the very line that was next counts
+  as hearing it; a line further on doesn't, so none between is lost. A second
+  ▶ takes over from the first. A transcription on its way goes on too. Only an
+  open mic can't be shared: ▶ drops the recording, and hands-free opens the
+  mic again after.
+- **Talk, Send and the quick requests stop both**, whatever state the voice
+  is in (paused, still being made, replaying). While only the dojo master is
+  thinking, Talk waits as before; Stop ends that.
+- **Stop** ends everything, now also while the mic is opening or a recording
+  is being transcribed. What was left of a whole reply is offered as
+  **▶ Play the rest** (so is one cut off by opening the mic by accident); one
+  still being written leaves the transcript and **Ask again** offers it.
+- **A clip stopped from outside the page** (a media key, a headset, a call)
+  is *paused*, and one the browser won't start by itself is *held*: the
+  status says so with **▶ Resume** or **▶ Play**, and the session waits there.
+  Neither counts as the line being over.
+- **A line whose audio fails**, or takes over 40 s (`SPEAK_TIMEOUT_MS`; the
+  server gives a provider 30 s), shows its error with **▶ Play the rest**, from
+  that line. Nothing is retried by itself.
+- **The status line** says who is doing what, with an icon as well as words:
+  your turn, opening the mic, recording you, writing down what you said, the
+  dojo master thinking, a voice being found, a voice being made (*no sound
+  yet*, with the seconds, and after 8 s that you can go on without it), the
+  dojo master talking (only while a clip is really playing), a line being
+  replayed, paused, held. Kids read "Sensei Mochi" for the dojo master, and
+  shorter lines. Mochi talks only while there is sound. ✋ Stop has a hand
+  because ■ is the learner's own recording.
+- **A screen reader** hears a separate hidden status (`voice-say`): a change
+  of who is doing what, never the seconds, and nothing while a voice can be
+  heard.
+
+Tests: `scripts/tests/playback.test.mjs`.
 
 ### Reading hints (ld-op2)
 
@@ -1446,7 +1489,8 @@ still the envelope's whole text.
   it replaces the streamed entry (glosses, choices, stage) and playback goes
   on to its last line. Leaving Go mid-stream silences the lines but not the
   turn: it lands and is offered as "▶ Play the reply", as a reply still
-  being thought is.
+  being thought is. A replay mid-stream doesn't touch the turn either
+  (§Playback).
 - **Not done**: ElevenLabs' streaming speech endpoint. A line's audio is
   still fetched whole; the gain here is not waiting for the rest of the
   reply.

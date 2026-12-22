@@ -26,6 +26,7 @@ import type {
 } from "../types";
 import { useCopyStatus } from "../useCopyStatus";
 import { MAX_MINUTES, validMinutes } from "../draft";
+import { floor, nextAfterReplay, restOf, sessionStatus, until, within, type Delivery, type Phase, type Rest, type Status, type Voice } from "../playback";
 import { conversationFate, redrawAdopted, turnsSettled } from "../conversationLife";
 import { keepPage } from "../keepPage";
 import { liveKeeper, withStored, type LiveConversation, type LiveKeeper } from "../liveSession";
@@ -47,14 +48,20 @@ import type { SceneStatus } from "./shared";
  * Library's History lists (docs/DATA.md §Conversations; the server keeps its
  * copy matching what this transcript shows). */
 
-type Phase = "idle" | "opening" | "recording" | "transcribing" | "thinking" | "speaking";
-
 const PROVIDER_LABEL: Record<TtsProvider, string> = { elevenlabs: "ElevenLabs", azure: "Azure Speech", system: "macOS voices (free)" };
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : String((e as Error)?.message || e));
 /** How long a mid-session voice draw may take before it counts as failed. */
 const CAST_TIMEOUT_MS = 10_000;
+/** How long a line's audio may take before it counts as failed. Longer than
+ *  the server's own limit for a provider (30 s), whose error says more. */
+const SPEAK_TIMEOUT_MS = 40_000;
+/** How long the "yes?" may take before the mic opens without it. */
+const ACK_TIMEOUT_MS = 4000;
+/** An audio wait shorter than this between two lines isn't worth saying. */
+const QUIET_WAIT_MS = 300;
 const HELD_NOTICE = "Your words to the dojo master are waiting above the box.";
+const CUT_OFF = "That was cut off before it finished.";
 const isAbort = (e: unknown) => (e as Error)?.name === "AbortError" || (e instanceof ApiError && e.status === 499);
 
 /** The lines of a turn as they arrive (a streamed reply: docs/VOICE.md
@@ -429,9 +436,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       return !o;
     });
   const [phase, setPhaseState] = useState<Phase>("idle");
+  // What the voice is doing while something is being spoken (playback.ts),
+  // and whether that is an old line replayed: laid over `phase`, never a
+  // phase of its own, so the turn under it goes on and shows again after.
+  const [voice, setVoice] = useState<Voice>("making");
+  const [replaying, setReplaying] = useState(false);
+  // The part of the last reply not heard yet, offered while nothing is going.
+  const [rest, setRest] = useState<Rest | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A status line, sometimes with one thing to do about it (hear a reply
-  // that arrived while Go was hidden, send a request that waited).
   // Words for the dojo master that came back while Go was hidden, with a
   // practice answer already drafted in the box: kept apart (a chip above the
   // box) until sent or dismissed, never folded into the draft.
@@ -448,8 +460,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // Which wait owns "Finding a voice…": only the owner clears it, so a late
   // wait finishing can't clear a newer one's, and Stop clears it outright.
   const findingOwner = useRef<object | null>(null);
-  const [notice, setNoticeState] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(restored && !restored.ended ? { text: "Picked up where you left off." } : null);
-  const setNotice = (text: string | null, action?: { label: string; run: () => void }) => setNoticeState(text ? { text, action } : null);
+  // A line about what just happened, under the status.
+  const [notice, setNotice] = useState<string | null>(restored && !restored.ended ? "Picked up where you left off." : null);
   const [composer, setComposer] = useState(restored?.composer ?? "");
   useEffect(() => {
     composerTextRef.current = composer;
@@ -482,7 +494,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // and kept until Restart, so every character keeps one voice throughout.
   const [cast, setCast] = useState<VoiceCastReply | null>(restored?.cast ?? null);
   const castRef = useRef<VoiceCastReply | null>(restored?.cast ?? null);
-  const [thinkingSecs, setThinkingSecs] = useState(0);
+  const [waitSecs, setWaitSecs] = useState(0);
   const [showSettings, setShowSettings] = useState(settingsFirst);
   const [copyStatus, copy] = useCopyStatus();
   // The time budget: the pack's minutes (the Go tab's picker, live) plus
@@ -601,12 +613,16 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   );
   const recRef = useRef<Recording | null>(null);
   const ctrlRef = useRef<AbortController | null>(null);
-  // While a streamed turn is speaking its first lines and the rest is still
-  // on its way: silences them without cancelling the turn (leaving Go keeps
-  // a reply on its way, as it does one still being thought).
-  const arrivingRef = useRef<(() => void) | null>(null);
+  // The turn whose reply isn't whole yet. `silence` stops the lines of it
+  // already playing without cancelling it (leaving Go keeps a reply on its
+  // way, as it does one still being thought).
+  const turnRef = useRef<{ silence: () => void } | null>(null);
+  // Who may speak: the reply being delivered, or a replay over it.
+  const [talk] = useState(floor);
   // Every clip playing right now: usually one, two while lines overlap.
   const audiosRef = useRef(new Set<HTMLAudioElement>());
+  // The ones stopped from outside the page, or held by the browser.
+  const heldAudio = useRef(new Set<HTMLAudioElement>());
   const urls = useRef(new Map<string, Promise<string>>());
   // The rate a clip plays at when it isn't 1, by its object URL: a slow
   // piece from a voice that can't slow down itself (api.ts SpokenClip).
@@ -836,16 +852,24 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     };
   }, [langs]);
 
-  // The elapsed counter while the dojo master thinks.
+  // Where the session is, in words (playback.ts), and the seconds of the wait
+  // it is in, from 0 again whenever the wait is for something else.
+  const statusFor = (secs: number): Status | null => sessionStatus({
+    phase, voice: findingVoice ? "finding" : voice, replaying, kids: mode === "kids", secs,
+    ends: settings?.turn === "pause" ? ` — ends after ${(settings.silenceMs / 1000).toFixed(1)} s of quiet` : settings?.review ? " — tap ■ when you've finished" : " — tap ■ to send",
+    direct: recDirect ? langs.native || "your language" : null,
+  });
+  const now = statusFor(waitSecs);
+  const waitKey = now?.waiting ? now.say : null;
   useEffect(() => {
-    if (phase !== "thinking") return;
+    if (!waitKey) return;
     const start = Date.now();
-    const t = window.setInterval(() => setThinkingSecs(Math.round((Date.now() - start) / 1000)), 500);
+    const t = window.setInterval(() => setWaitSecs(Math.round((Date.now() - start) / 1000)), 500);
     return () => {
       window.clearInterval(t);
-      setThinkingSecs(0);
+      setWaitSecs(0);
     };
-  }, [phase]);
+  }, [waitKey]);
 
   // Every async flow (open mic → record → transcribe → turn → speak) captures
   // this generation when it starts and gives up after any await that finds it
@@ -876,11 +900,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       epoch.current += 1;
       gen.current += 1;
       ctrlRef.current?.abort();
+      talk.clear();
       recRef.current?.cancel();
       for (const a of audios.current) a.pause();
       for (const p of cache.values()) void p.then(URL.revokeObjectURL, () => {});
     };
-  }, [keeper]);
+  }, [keeper, talk]);
 
   // What the Go tab shows of a restored session.
   useEffect(() => {
@@ -998,6 +1023,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const shown = entriesRef.current;
     const last = shown[shown.length - 1];
     if (last?.role !== "learner" || phaseRef.current !== "idle") return;
+    // A replay going: asking again is moving on.
+    stopAll();
     setError(null);
     setNotice(null);
     const gen = genRef.current;
@@ -1007,10 +1034,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       if (gen !== genRef.current) return;
       const reply = entriesRef.current[entriesRef.current.length - 1];
       if (landed && reply?.role === "master") {
-        setPhase("idle");
-        void replay(entriesRef.current.length - 1, 0, reply.lines, false).then((done) => {
-          if (done) listenAgain();
-        });
+        void playReply(entriesRef.current.length - 1, 0);
         return;
       }
     } catch (e) {
@@ -1044,9 +1068,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     if (p === "recording" || p === "opening") {
       stopAll();
       setNotice("The recording stopped when you left Go — tap the wave to try again.");
-    } else if (p === "speaking") {
-      if (arrivingRef.current) arrivingRef.current();
-      else stopAll();
+    } else if (turnRef.current || p === "transcribing") {
+      // On its way: kept, in silence.
+      talk.clear();
+      setReplaying(false);
+      setPlaying(null);
+      turnRef.current?.silence();
+    } else if (p === "speaking" || talk.replaying) {
+      stopAll();
     }
     // stopAll only touches refs and setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1068,9 +1097,18 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     [langs],
   );
 
-  /** Stop whatever is happening: the request in flight, the audio, the mic,
-   *  and anything still on its way to starting one of those. */
+  /** Stop whatever is happening: the request in flight, the audio (a replay
+   *  too), the mic, and anything still on its way to starting one of those.
+   *  What was left of a whole reply is offered again (`rest`); one still
+   *  being written is dropped with its turn, and "Ask again" offers that. */
   function stopAll() {
+    const cutOff = talk.delivery;
+    const said = cutOff && !turnRef.current ? entriesRef.current[cutOff.idx] : null;
+    if (said?.role === "master") setRest(restOf(cutOff, said.lines.length, "stopped"));
+    turnRef.current = null;
+    talk.clear();
+    setReplaying(false);
+    heldAudio.current.clear();
     genRef.current += 1;
     findingOwner.current = null;
     setFindingVoice(false);
@@ -1240,10 +1278,10 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         counted.current.add(key);
         setChars((c) => c + seg.text.length);
       }
-      p = speakLine(
+      p = within((s) => speakLine(
         { speaker: line.speaker, gender: line.gender ?? null, text: seg.text, locale, lang: seg.lang, ...(seg.slow ? { pace: "slow" as const } : {}), nativeLocale: nativeLocale ?? undefined, voice: as.voice, fallback: as.fallback, provider: castRef.current?.provider },
-        signal,
-      ).then((clip) => {
+        s,
+      ), SPEAK_TIMEOUT_MS, "The voice took too long to answer.", signal).then((clip) => {
         const url = URL.createObjectURL(clip.blob);
         if (clip.playbackRate !== 1) rates.current.set(url, clip.playbackRate);
         return url;
@@ -1268,9 +1306,13 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
 
   /** Play one clip. Resolves when it ends, or `leadMs` before it ends when
    *  the next line overlaps it; the clip then plays on to its end (or until
-   *  Stop) while the next one starts. */
+   *  Stop) while the next one starts. A clip stopped from outside the page (a
+   *  media key, a headset, a call) or that the browser won't start by itself
+   *  is neither over nor failed: it is held, the status says so, and it goes
+   *  on with `resumeAudio` or the same key. */
   function playUrl(url: string, signal: AbortSignal, leadMs = 0): Promise<void> {
     return new Promise((resolve, reject) => {
+      if (signal.aborted) return resolve();
       const a = new Audio(url);
       // A slow piece the voice couldn't slow: stretched here, pitch kept
       // (the browser's default; said outright because tones depend on it).
@@ -1282,47 +1324,67 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       a.playbackRate = clipRate(speedRef.current, own);
       audiosRef.current.add(a);
       let poll = 0;
-      let settled = false;
-      const release = () => {
-        settled = true;
+      const gone = () => {
+        audiosRef.current.delete(a);
+        heldAudio.current.delete(a);
+        signal.removeEventListener("abort", stop);
         window.clearInterval(poll);
       };
       const finish = () => {
-        audiosRef.current.delete(a);
-        signal.removeEventListener("abort", stop);
-        window.clearInterval(poll);
-        if (!settled) {
-          settled = true;
-          resolve();
-        }
+        gone();
+        resolve();
+      };
+      const fail = (e: unknown) => {
+        gone();
+        reject(e);
       };
       const stop = () => {
-        a.pause();
         finish();
+        a.pause();
+      };
+      const hold = (why: "paused" | "blocked") => {
+        // Ours (Stop, a replay) have left the set by now.
+        if (!audiosRef.current.has(a)) return;
+        heldAudio.current.add(a);
+        setVoice(why);
       };
       a.onended = finish;
-      a.onerror = () => {
-        finish();
-        reject(new Error("the browser could not play that audio"));
+      a.onerror = () => fail(new Error("the browser could not play that audio"));
+      // Every clip also "pauses" as it ends.
+      a.onpause = () => {
+        if (!a.ended) hold("paused");
+      };
+      a.onplaying = () => {
+        heldAudio.current.delete(a);
+        if (audiosRef.current.has(a) && !heldAudio.current.size) setVoice("audible");
       };
       signal.addEventListener("abort", stop, { once: true });
-      a.play().then(() => {
-        if (leadMs <= 0) return;
-        // Watch the time left: timeupdate fires only ~4 times a second, too
-        // coarse for a 0.3 s overlap.
+      // Watch the time left: timeupdate fires only ~4 times a second, too
+      // coarse for a 0.3 s overlap.
+      if (leadMs > 0) {
         poll = window.setInterval(() => {
           // The lead is wall time, the clip's clock is media time: at a
           // playback rate of 0.8 the last 0.4 s of the clip lasts 0.5 s.
           if (Number.isFinite(a.duration) && (a.duration - a.currentTime) / (a.playbackRate || 1) <= leadMs / 1000) {
-            release();
+            window.clearInterval(poll);
             resolve();
           }
         }, 25);
-      }, (e) => {
-        finish();
-        reject(e);
+      }
+      a.play().catch((e: unknown) => {
+        const name = (e as Error)?.name;
+        // Paused before it had begun is an AbortError here, not a failure.
+        if (name === "NotAllowedError") hold("blocked");
+        else if (name === "AbortError") hold("paused");
+        else fail(e);
       });
     });
+  }
+
+  /** Set the held clips going again (the status line's Resume). */
+  function resumeAudio() {
+    // Still refused: it stays held, and the button stays.
+    for (const a of heldAudio.current) a.play().catch(() => {});
   }
 
   /** Wait for a streamed turn's next lines; Stop cuts it short. */
@@ -1375,8 +1437,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  is having a voice drawn waits for it (whichever way it was started: a
    *  turn, ▶, or "Play the reply"), and isn't fetched ahead in the old one.
    *  `source` may be a LineFeed still filling (a streamed turn): the lines
-   *  play as they come, and it ends once the feed is done and all played. */
-  async function playLines(entryIdx: number, source: VoiceLine[] | LineFeed, signal: AbortSignal, from = 0, only = false) {
+   *  play as they come, and it ends once the feed is done and all played.
+   *  `cut` stops the playing (a replay taking the floor), `signal` the
+   *  fetching as well: a line cut off by a replay is still wanted, and
+   *  asking for it twice would be paid for twice. `heard` is told the first
+   *  line not yet heard, as each is. */
+  async function playLines(entryIdx: number, source: VoiceLine[] | LineFeed, { from = 0, only = false, signal, cut = signal, heard }: { from?: number; only?: boolean; signal: AbortSignal; cut?: AbortSignal; heard?: (next: number) => void }) {
     const feed = Array.isArray(source) ? lineFeed(source, true) : source;
     // Read again for each line: a streamed turn's CAST notes grow with its
     // lines (each arrives with the notes so far).
@@ -1385,10 +1451,15 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const person = personFor(notes(), line);
       return person ? drawing.current.get(person) : undefined;
     };
-    setPhase("speaking");
+    // Quiet (no clip still playing under an overlap): say what for.
+    const quiet = (v: Voice) => {
+      if (!cut.aborted && !audiosRef.current.size) setVoice(v);
+    };
+    // A replayed line is nearly always there already: it says so only if not.
+    if (!only) quiet("making");
     // `pauseMs` is the gap before a line's first segment (none before the
     // first line played); segments within a line run back to back.
-    const queue: { key: string; lineKey: string; line: VoiceLine; seg: VoiceSegment; pauseMs: number }[] = [];
+    const queue: { key: string; lineKey: string; line: VoiceLine; seg: VoiceSegment; pauseMs: number; ends: number | null }[] = [];
     let built = from;
     const fill = () => {
       const lines = feed.lines;
@@ -1397,7 +1468,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         const i = built;
         const segs = lines[i].segments?.length ? lines[i].segments : [{ lang: "target" as const, text: lines[i].text }];
         segs.forEach((seg, k) =>
-          queue.push({ key: `${entryIdx}:${i}:${k}`, lineKey: `${entryIdx}:${i}`, line: lines[i], seg, pauseMs: k === 0 && i > from ? (lines[i].pauseMs ?? 0) : 0 }),
+          queue.push({ key: `${entryIdx}:${i}:${k}`, lineKey: `${entryIdx}:${i}`, line: lines[i], seg, pauseMs: k === 0 && i > from ? (lines[i].pauseMs ?? 0) : 0, ends: k === segs.length - 1 ? i + 1 : null }),
         );
       }
     };
@@ -1406,38 +1477,84 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     for (let q = 0; ; q++) {
       fill();
       while (q >= queue.length && open()) {
-        await untilChanged(feed, signal);
-        if (signal.aborted) return;
+        quiet("more");
+        await untilChanged(feed, cut);
+        if (cut.aborted) return;
         fill();
       }
-      if (signal.aborted) return;
+      if (cut.aborted) return;
       if (q >= queue.length) break;
       const cur = queue[q];
       // A draw never rejects (recast catches), and a new one may start
       // while waiting (a second draw for the same person): wait them out.
       for (let w = pending(cur.line); w; w = pending(cur.line)) {
-        await waitForDraw(w, signal);
-        if (signal.aborted) return;
+        await waitForDraw(w, cut);
+        if (cut.aborted) return;
       }
-      const url = await audioFor(cur.key, cur.line, cur.seg, signal, speakAs(personFor(notes(), cur.line), cur.line));
+      // Between lines it is usually there already: only a real wait shows.
+      const slow = window.setTimeout(() => quiet("making"), QUIET_WAIT_MS);
+      const url = await until(audioFor(cur.key, cur.line, cur.seg, signal, speakAs(personFor(notes(), cur.line), cur.line)), cut).finally(() => window.clearTimeout(slow));
+      if (url == null) return;
       // Lines that came in meanwhile, so the next one is fetched ahead too.
       fill();
       const next = queue[q + 1];
       if (next && !pending(next.line)) void audioFor(next.key, next.line, next.seg, signal, speakAs(personFor(notes(), next.line), next.line)).catch(() => {});
-      if (signal.aborted) return;
       // A gap between lines stretches with the speed as the speech does
       // (0.75×: longer, 1.3×: shorter), so the scene keeps its rhythm.
-      if (cur.pauseMs > 0) await pause(Math.round(cur.pauseMs / speedRef.current), signal);
-      if (signal.aborted) return;
+      if (cur.pauseMs > 0) await pause(Math.round(cur.pauseMs / speedRef.current), cut);
+      if (cut.aborted) return;
       setPlaying(cur.lineKey);
       // An overlapping next line starts this far before this clip ends.
       const lead = next && next.pauseMs < 0 ? -next.pauseMs : 0;
-      await playUrl(url, signal, lead);
+      await playUrl(url, cut, lead);
+      if (cut.aborted) return;
+      if (cur.ends != null) heard?.(cur.ends);
     }
     // The turn is over when every clip has finished, not when an overlap
     // let the loop move on (a short line can overlap into a longer one).
-    while (audiosRef.current.size && !signal.aborted) await pause(50, signal);
-    setPlaying(null);
+    while (audiosRef.current.size && !cut.aborted) await pause(50, cut);
+    if (!cut.aborted) setPlaying(null);
+  }
+
+  /** Deliver a reply (all of it, or what is left from `d.next`), giving way
+   *  to a replay and going on after it. */
+  function speak(d: Delivery, source: VoiceLine[] | LineFeed, signal: AbortSignal): Promise<void> {
+    setPhase("speaking");
+    return talk.deliver(d, signal, (from, cut) =>
+      playLines(d.idx, source, {
+        from,
+        signal,
+        cut,
+        heard: (next) => {
+          d.next = next;
+        },
+      }),
+    );
+  }
+
+  /** The last reply, from line `from`: what was cut off, or one that came
+   *  while Go was hidden. Heard to the end it hands over as a turn does. */
+  async function playReply(idx: number, from: number) {
+    const said = entriesRef.current[idx];
+    if (said?.role !== "master") return;
+    stopAll();
+    setNotice(null);
+    setError(null);
+    setRest(null);
+    const gen = genRef.current;
+    const ctrl = freshCtrl();
+    const d: Delivery = { idx, next: from };
+    try {
+      await speak(d, said.lines, ctrl.signal);
+      if (ctrl.signal.aborted || gen !== genRef.current) return;
+      setPhase("idle");
+      listenAgain();
+    } catch (e) {
+      if (ctrl.signal.aborted || gen !== genRef.current) return;
+      setPhase("idle");
+      setError(isAbort(e) ? CUT_OFF : errText(e));
+      setRest(restOf(d, said.lines.length, "failed"));
+    }
   }
 
   async function runTurn(message: string, gen = genRef.current) {
@@ -1445,6 +1562,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     dropped.current = false;
     setError(null);
     setNotice(null);
+    setRest(null);
     const before = entriesRef.current;
     // The conversation's close count as this turn begins: every await below
     // (the cast, the create, the reply) may outlive a close (conversationFor).
@@ -1453,6 +1571,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     setSession(history);
     const ctrl = freshCtrl();
     setPhase("thinking");
+    const turn = { silence: () => {} };
+    turnRef.current = turn;
+    // The reply as it is spoken, and its lines once it is whole.
+    const d: Delivery = { idx: history.length, next: 0 };
+    let whole: VoiceLine[] | null = null;
     // A streamed turn's entry while its lines arrive (onLine below), taken
     // back off the transcript if the turn fails or is stopped: nothing of it
     // was stored.
@@ -1511,6 +1634,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const feed = lineFeed();
       ctrl.signal.addEventListener("abort", () => playCtrl.abort(), { once: true });
       let early: Promise<unknown> | null = null;
+      turn.silence = () => {
+        if (!early || playCtrl.signal.aborted) return;
+        playCtrl.abort();
+        setPlaying(null);
+        setPhase("thinking");
+      };
       let castSoFar = "";
       const onLine = (e: VoiceTurnLineEvent) => {
         if (ctrl.signal.aborted || gen !== genRef.current) return;
@@ -1528,16 +1657,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         }
         feed.set(lines, false);
         if (!early && activeRef.current && !playCtrl.signal.aborted) {
-          arrivingRef.current = () => {
-            arrivingRef.current = null;
-            // Stop or Restart got here first: their phase stands.
-            if (playCtrl.signal.aborted) return;
-            playCtrl.abort();
-            setPlaying(null);
-            setPhase("thinking");
-          };
-          // Settles with the playback's error (or null), awaited once the reply is in.
-          early = playLines(history.length, feed, playCtrl.signal).then(() => null, (err: unknown) => err ?? new Error("playback failed"));
+          // Settles with the playback's error (or null), awaited once the
+          // reply is in; until then the turn is what is still going.
+          early = speak(d, feed, playCtrl.signal).then(() => null, (err: unknown) => {
+            if (turnRef.current === turn && !playCtrl.signal.aborted) setPhase("thinking");
+            return err ?? new Error("playback failed");
+          });
         }
       };
       // Sent synchronously from here (no await before voiceTurn); sendTurn
@@ -1610,7 +1735,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const notes = r.castNotes ?? [];
       // The whole reply replaces the lines streamed so far (its lines begin
       // with them), and playback goes on into the rest.
-      arrivingRef.current = null;
+      if (turnRef.current === turn) turnRef.current = null;
+      whole = r.lines;
       provisional = null;
       partial.current = null;
       feed.set(r.lines, true);
@@ -1648,19 +1774,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       // start talking on a hidden tab.
       if (!activeRef.current) {
         setPhase("idle");
-        const lines = r.lines;
-        // Played to the end, it hands over as a turn does: hands-free opens
-        // the mic.
-        setNotice("A reply arrived while you were away.", {
-          label: "▶ Play the reply",
-          run: () => {
-            // Never heard yet: a retry that landed meanwhile applies to it.
-            applyDeferred();
-            void replay(idx, 0, lines, false).then((done) => {
-              if (done) listenAgain();
-            });
-          },
-        });
+        setRest({ idx, line: 0, why: "away" });
         return;
       }
       if (early && !playCtrl.signal.aborted) {
@@ -1670,22 +1784,26 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       } else {
         // Nothing streamed (a reply whole before any line was final), or
         // the early playback was silenced by leaving Go: from the top.
-        await playLines(idx, r.lines, ctrl.signal, 0, false);
+        d.next = 0;
+        await speak(d, r.lines, ctrl.signal);
       }
       if (ctrl.signal.aborted || gen !== genRef.current) return;
       setPhase("idle");
       listenAgain();
     } catch (e) {
       // A failed stream: its early lines stop with it.
-      arrivingRef.current = null;
+      if (turnRef.current === turn) turnRef.current = null;
       playCtrl.abort();
       // Only if it is still the last entry: Restart may have cleared it.
       const shown = entriesRef.current;
       if (partial.current === provisional) partial.current = null;
       if (provisional && shown[shown.length - 1] === provisional) setSession(shown.slice(0, -1));
-      if (ctrl.signal.aborted || isAbort(e) || gen !== genRef.current) return;
+      if (ctrl.signal.aborted || gen !== genRef.current) return;
+      // An abort that is none of ours would otherwise leave the phase as it
+      // was, with nothing going on behind it.
       setPhase("idle");
-      setError(errText(e));
+      setError(isAbort(e) ? CUT_OFF : errText(e));
+      if (whole) setRest(restOf(d, whole.length, "failed"));
     }
   }
 
@@ -1879,7 +1997,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         // Hands-free, the mic opens right after the turn and would clear it
         // at once, so it isn't shown at all there.
         const st = settingsRef.current;
-        if (!(st?.handsFree && st.turn === "pause")) setNoticeState((was) => was ?? { text: "Couldn't find a better-matched voice; keeping this one." });
+        if (!(st?.handsFree && st.turn === "pause")) setNotice((was) => was ?? "Couldn't find a better-matched voice; keeping this one.");
       }
     })();
     return run;
@@ -1896,7 +2014,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  so Space can't open the mic over the reply, else Talk. */
   function focusAfterAction() {
     const p = phaseRef.current;
-    const to = p === "speaking" || p === "thinking" ? toolbarRef.current?.querySelector<HTMLElement>('[data-testid="voice-stop"]') : talkRef.current;
+    const to = p === "speaking" || p === "thinking" || talk.replaying ? toolbarRef.current?.querySelector<HTMLElement>('[data-testid="voice-stop"]') : talkRef.current;
     to?.focus();
   }
 
@@ -2001,9 +2119,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       if (!draft || !toMaster) setDirect(false);
       await runTurn(toMaster ? `${DIRECT} ${text}` : text, gen);
     } catch (e) {
-      if (isAbort(e) || gen !== genRef.current) return;
+      if (gen !== genRef.current) return;
       setPhase("idle");
-      setError(errText(e));
+      setError(isAbort(e) ? CUT_OFF : errText(e));
     }
   }
 
@@ -2013,7 +2131,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  drops a recording in progress. */
   function control(message: string) {
     if (phase !== "idle" && phase !== "speaking" && phase !== "recording") return;
-    if (phase !== "idle") stopAll();
+    stopAll();
     void runTurn(message);
   }
 
@@ -2022,7 +2140,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   function sendComposer() {
     const text = composer.trim();
     if (!text || (phase !== "idle" && phase !== "speaking")) return;
-    if (phase === "speaking") stopAll();
+    stopAll();
     setComposer("");
     setDirect(false);
     void runTurn(direct ? `${DIRECT} ${text}` : text);
@@ -2033,7 +2151,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  in a practice question is the answer to it. */
   function choose(label: string, byKeyboard: boolean) {
     if (!canAct) return;
-    if (phase !== "idle") stopAll();
+    stopAll();
     // The choices disappear with this turn. A keyboard user's focus goes
     // somewhere that stays (Help) rather than falling to the page; a tap
     // moves no focus, since focusing the text box would pop up a phone's
@@ -2049,7 +2167,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  straight there ("[jump] <id>"). */
   function jump(item: VoicePlanItem) {
     if (!canAct || item.id === stage) return;
-    if (phase !== "idle") stopAll();
+    stopAll();
     setPicked(null);
     void runTurn(`${JUMP} ${item.id}`);
   }
@@ -2068,14 +2186,16 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const line: VoiceLine = { speaker: "narrator", gender: castRef.current.narratorGender, text: MASTER_ACK, segments: [{ lang: "native", text: MASTER_ACK }] };
       try {
         setPhase("speaking");
+        setVoice("making");
         // In the narrator's voice as it is now. Unlike a turn's lines it
         // doesn't wait for a draw still on its way: "yes?" has to be
         // instant, and a slow draw must not hold the mic. The clip is cached
         // per voice (audioFor), so a new narrator voice gets its own.
         const person = personFor(latestCast(entriesRef.current), line);
-        const url = await audioFor(`ack:${castRef.current.provider}:${castRef.current.narratorGender}`, line, line.segments[0], ctrl.signal, speakAs(person, line));
+        const clip = audioFor(`ack:${castRef.current.provider}:${castRef.current.narratorGender}`, line, line.segments[0], ctrl.signal, speakAs(person, line));
+        const url = await within((s) => until(clip, s), ACK_TIMEOUT_MS, "", ctrl.signal);
         if (ctrl.signal.aborted || gen !== genRef.current) return;
-        await playUrl(url, ctrl.signal);
+        if (url) await playUrl(url, ctrl.signal);
       } catch {
         // A "yes?" that can't be spoken is not worth an error: just listen.
       }
@@ -2085,23 +2205,38 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     await startListening(true);
   }
 
-  /** Play an entry's lines again; true when they played to the end (not
-   *  stopped, failed or overtaken by something else). */
-  async function replay(entryIdx: number, lineIdx: number, lines: VoiceLine[], only = true): Promise<boolean> {
-    stopAll();
-    setNotice(null);
+  /** ▶ on a line: say it again. It borrows the floor (playback.ts): the
+   *  reply being delivered waits and then goes on from its first unheard
+   *  line, and a turn or a transcription on its way isn't touched. Only the
+   *  mic can't be shared: a recording is dropped, as it would record the
+   *  replay, and hands-free opens it again after. */
+  async function replay(entryIdx: number, lineIdx: number, lines: VoiceLine[]) {
+    const p = phaseRef.current;
+    const mic = p === "recording" || p === "opening";
+    const reopen = mic && !directRef.current;
+    // Nor does the "yes?" wait: it is only there to open the mic.
+    if (mic || (p === "speaking" && !talk.delivery)) stopAll();
     const gen = genRef.current;
-    const ctrl = freshCtrl();
-    let done = false;
+    setNotice(null);
+    setError(null);
+    const turn = talk.take();
+    setReplaying(true);
+    setVoice("audible");
     try {
-      await playLines(entryIdx, lines, ctrl.signal, lineIdx, only);
-      done = !ctrl.signal.aborted && gen === genRef.current;
+      await playLines(entryIdx, lines, { from: lineIdx, only: true, signal: turn.signal });
+      if (turn.signal.aborted) return;
+      // Before the floor is given back: the reply goes on from here.
+      if (talk.delivery) talk.delivery.next = nextAfterReplay(talk.delivery, entryIdx, lineIdx);
+      setRest((was) => was && restOf({ idx: was.idx, next: nextAfterReplay({ idx: was.idx, next: was.line }, entryIdx, lineIdx) }, was.idx === entryIdx ? lines.length : Infinity, was.why));
     } catch (e) {
-      if (!ctrl.signal.aborted && !isAbort(e) && gen === genRef.current) setError(errText(e));
+      if (!turn.signal.aborted) setError(isAbort(e) ? CUT_OFF : errText(e));
     } finally {
-      if (!ctrl.signal.aborted && gen === genRef.current) setPhase("idle");
+      if (turn.release()) {
+        setReplaying(false);
+        setPlaying(null);
+        if (reopen && gen === genRef.current && phaseRef.current === "idle") listenAgain();
+      }
     }
-    return done;
   }
 
   function restart() {
@@ -2149,6 +2284,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     setHeldRequest(null);
     setError(null);
     setNotice(null);
+    setRest(null);
   }
 
   // Draw another (ld-k23): a random scene's session whose learner hasn't
@@ -2203,6 +2339,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     setComposer("");
     setDirect(false);
     setNotice(null);
+    setRest(null);
     setEnded(true);
   }
 
@@ -2294,6 +2431,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const veiled = practising && hideOn && !ended && liftedIn !== stage ? Math.max(0, lastMaster) : 0;
   const hasPractice = plan.some((p) => p.kind === PRACTICE_KIND);
   const live = started && !ended;
+  // With nothing going on: what is left to hear of the last reply, or that
+  // it is the learner's turn.
+  const quiet = live && !now && !redrawing;
+  const left = quiet && rest && rest.idx === entries.length - 1 ? rest : null;
+  const leftText = !left ? "" : left.why === "away" ? "A reply arrived while you were away." : mode === "kids" ? "There's more to hear!" : left.why === "failed" ? "The rest of the reply didn't play. Try it again, or say the next thing." : "You stopped the reply early. Hear the rest, or say the next thing.";
+  const yourTurn = quiet && !left && !notice && !error && lastEntry?.role === "master" ? (!sttReady ? "Your turn: type your answer." : mode === "kids" ? "Your turn! Tap the wave to talk." : "Your turn: tap the wave to talk, or type.") : "";
   // On a phone the box to type in opens from its button, and by itself when
   // there is something in it to check or send.
   const boxOpen = typing || !!composer.trim() || direct;
@@ -2326,7 +2469,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     <Card className="tatami flex min-w-0 flex-1 flex-col gap-4 border-line-strong/60" data-testid="voice-panel">
       {/* The buttons drop below the title on a phone rather than squeezing it. */}
       <div className="flex flex-wrap items-start gap-3">
-        <Mochi size={56} className="shrink-0" mood={mochiMood(findingVoice ? "idle" : phase, started)} title={`Sensei Mochi, ${MOOD_LABEL[mochiMood(findingVoice ? "idle" : phase, started)]}`} />
+        <Mochi size={56} className="shrink-0" mood={mochiMood(now, started)} title={`Sensei Mochi, ${MOOD_LABEL[mochiMood(now, started)]}`} />
         <div className="flex min-w-40 flex-1 flex-col gap-0.5 pt-1">
         <h2 className="text-xl font-semibold text-fg">Your scene</h2>
         {reply && (
@@ -2496,7 +2639,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         </p>
       )}
 
-      {(live || phase !== "idle" || notice || error || (saving && !saving.on)) && (
+      {/* What a screen reader hears of the status: always in the page, so its
+          changes are announced, and only who is doing what, never the
+          seconds or the voice that can be heard. */}
+      <p className="sr-only" role="status" data-testid="voice-say">
+        {now ? now.say : [leftText, notice, yourTurn].filter(Boolean).join(" ")}
+      </p>
+
+      {(live || now || notice || error || (saving && !saving.on)) && (
       // The learner's side of the conversation, always in reach: fixed to the
       // screen's bottom on a phone or tablet, stuck to the card's on a wide
       // screen, with the conversation scrolling above it. Before Start and
@@ -2519,44 +2669,55 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           )}
         </div>
       )}
-      {(phase !== "idle" || notice) && (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-fg-2" role="status" data-testid="voice-status">
-          {phase === "recording" && (
-            <>
-              <span className="inline-block h-2 w-16 overflow-hidden rounded bg-raised" aria-hidden="true">
-                <span ref={levelElRef} className="block h-full bg-accent transition-[width]" style={{ width: "0%" }} />
-              </span>
-              {recDirect ? `Listening in ${langs.native || "your language"}, to the dojo master` : "Listening"}{settings?.turn === "pause" ? ` — ends after ${(settings.silenceMs / 1000).toFixed(1)} s of quiet` : settings?.review ? " — tap ■ when you've finished" : " — tap ■ to send"}
-            </>
+      {(now || yourTurn) && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-fg-2" data-testid="voice-status">
+          <span aria-hidden="true">{now ? now.icon : "👉"}</span>
+          {!replaying && phase === "recording" && (
+            <span className="inline-block h-2 w-16 overflow-hidden rounded bg-raised" aria-hidden="true">
+              <span ref={levelElRef} className="block h-full bg-accent transition-[width]" style={{ width: "0%" }} />
+            </span>
           )}
-          {phase === "opening" && "Opening the microphone…"}
-          {phase === "transcribing" && "Transcribing…"}
-          {phase === "thinking" && `The dojo master is thinking… ${thinkingSecs}s`}
-          {phase === "speaking" && (findingVoice ? "Finding a voice…" : "Speaking…")}
-          {phase === "idle" && notice && (
-            <>
-              <span>{notice.text}</span>
-              {notice.action && (
-                <QuickButton
-                  onClick={() => {
-                    const run = notice.action?.run;
-                    setNotice(null);
-                    run?.();
-                    // This button is about to go: keep keyboard focus on a
-                    // control that stays.
-                    focusAfterAction();
-                  }}
-                  testid="voice-notice-action"
-                >
-                  {notice.action.label}
-                </QuickButton>
-              )}
-            </>
+          <span className="max-w-[calc(100%-2rem)] min-w-0">{now ? now.text : yourTurn}</span>
+          {now?.resume && (
+            <QuickButton
+              variant="choice"
+              onClick={() => {
+                resumeAudio();
+                // This button is about to go: keep keyboard focus on a
+                // control that stays.
+                focusAfterAction();
+              }}
+              testid="voice-resume"
+            >
+              {now.resume}
+            </QuickButton>
           )}
         </p>
       )}
+      {!now && notice && (
+        <p className="text-sm text-fg-2" data-testid="voice-notice">
+          {notice}
+        </p>
+      )}
+      {left && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-fg-2" data-testid="voice-rest">
+          {leftText}
+          <QuickButton
+            variant="choice"
+            onClick={() => {
+              // Never heard yet: a voice that landed meanwhile applies to it.
+              if (left.why === "away") applyDeferred();
+              void playReply(left.idx, left.line);
+              focusAfterAction();
+            }}
+            testid="voice-play-rest"
+          >
+            {left.why === "away" ? "▶ Play the reply" : "▶ Play the rest"}
+          </QuickButton>
+        </p>
+      )}
       {error && (
-        <p className="rounded-md bg-err-soft p-3 text-sm text-err" data-testid="voice-error">
+        <p className="rounded-md bg-err-soft p-3 text-sm text-err" role="alert" data-testid="voice-error">
           {error}
         </p>
       )}
@@ -2589,7 +2750,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                 onClick={() => {
                   const text = heldRequest;
                   if (!text || !canAct) return;
-                  if (phase !== "idle") stopAll();
+                  stopAll();
                   setHeldRequest(null);
                   void runTurn(`${DIRECT} ${text}`);
                   // The chip goes: focus to Stop while the turn runs.
@@ -2605,7 +2766,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                 className="rounded-full px-1.5 text-fg-3 hover:bg-raised hover:text-fg"
                 onClick={(e) => {
                   setHeldRequest(null);
-                  setNoticeState((was) => (was?.text === HELD_NOTICE ? null : was));
+                  setNotice((was) => (was === HELD_NOTICE ? null : was));
                   // A keyboard user's focus goes to the box (the chip is
                   // gone); a tap moves none, so a phone's keyboard doesn't
                   // pop up (as choose() does). detail is 0 for Enter/Space.
@@ -2641,10 +2802,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
             <QuickButton onClick={() => control(HELP)} disabled={!canAct} title="What am I being asked? Get a hint — ask again for a bigger one" testid="voice-help">
               💡 Help
             </QuickButton>
-            {/* Always there (aria-disabled when there's nothing to stop): a
+            {/* A hand, not ■: that one ends the learner's own recording.
+                Always there (aria-disabled when there's nothing to stop): a
                 button that vanished once used would drop keyboard focus. */}
-            <QuickButton onClick={stopAll} disabled={phase !== "speaking" && phase !== "thinking"} title="Stop the dojo master" testid="voice-stop">
-              ■ Stop
+            <QuickButton onClick={stopAll} disabled={!replaying && (phase === "idle" || phase === "recording")} title="Stop what's playing or on its way" testid="voice-stop">
+              ✋ Stop
             </QuickButton>
             <button
               type="button"
@@ -3366,13 +3528,11 @@ function fitComposer(el: HTMLTextAreaElement) {
   el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
 }
 
-/** Sensei Mochi follows the session: talking while lines play, listening
- *  while the mic is open, thinking while a turn or transcript is on its way,
- *  and a calm bow otherwise. */
-function mochiMood(phase: string, started: boolean): MochiMood {
-  if (phase === "speaking") return "talking";
-  if (phase === "recording") return "listening";
-  if (phase === "thinking" || phase === "transcribing" || phase === "opening") return "thinking";
+/** Sensei Mochi follows the session: talking only while a voice can be
+ *  heard, listening while the mic is open, thinking while anything is on its
+ *  way, and a calm bow otherwise. */
+function mochiMood(status: Status | null, started: boolean): MochiMood {
+  if (status && status.mood !== "idle") return status.mood;
   return started ? "happy" : "idle";
 }
 
