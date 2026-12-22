@@ -37,6 +37,8 @@ write(root, "kids/units/recycle-words.md", "---\nid: recycle-words\nslot: recall
 
 write(root, "units/intro-live-closing.md", "---\nid: intro-live-closing\nslot: intro\ntitle: Live closing\nsummary: s\nclosing: Say only the live rule.\n---\nOpen.\n");
 
+write(root, "units/warmup-again.md", "---\nid: warmup-again\nslot: warmup\ntitle: Phrases\nsummary: s\n---\nTeach two phrases.\n");
+
 const { apiPlugins } = await import("../../web/server/api.ts");
 const { settleExtractions } = await import("../../web/server/extraction.ts");
 const { lostPrevious, settleDigests } = await import("../../web/server/revisit.ts");
@@ -233,7 +235,7 @@ test("Play again builds on the session it was pressed on, when it is that scene'
   // The pack as played comes back for Play again, without the server's keys.
   const got = await sam.call("GET", `/api/conversations/${two.id}?limit=1`);
   assert.equal(got.body.pack.scenario, "market");
-  for (const k of ["review", "random_draw", "revisit"]) assert.equal(k in got.body.pack, false, k);
+  for (const k of ["review", "random_draw", "revisit", "taught"]) assert.equal(k in got.body.pack, false, k);
 });
 
 test("History by scene: each scene once with its count and latest session, newest first, paged; a scene's own sessions listed", async () => {
@@ -378,4 +380,50 @@ test("a closing is the very last thing in the live system prompt, after a revisi
   assert.ok(system.trimEnd().endsWith("Say only the live rule."), system.slice(-300));
   assert.ok(system.indexOf("[END OF LAST TIME]") < system.indexOf("## Final rules"), "after the briefing");
   assert.equal(system.split("Say only the live rule.").length, 2, "once");
+});
+
+/* -------------------------------- go further ------------------------------- */
+
+const TEACH = "NARRATOR-F: Say <t>¿A cómo están?</t>\nGLOSS: ¿A cómo están? = How much are they?\nSTAGE: warmup:warmup-again";
+const warm = (extra = {}) => pack({ scenario: "market", units: ["warmup-again"], ...extra });
+
+test("a repeat is told what the scene's warm-ups taught and plays another variation, recap or not; a first time, an unanswered one, another scene or learner isn't", async () => {
+  const sam = await someone();
+  fake.answer(TEACH);
+  fake.recap("!fail");
+  const first = await start(sam, { p: warm() });
+  assert.equal((await snapshot(first.id)).taught, undefined);
+  await play(sam, first, { p: warm() });
+  assert.doesNotMatch(lastSystem(), /Going further this time/);
+
+  const second = await start(sam, { p: warm({ taught: { times: 9, phrases: [{ text: "FORGED", meaning: "" }] } }) });
+  assert.equal(second.buildsOn, null, "no finished recap to build on, yet the turns say what was taught");
+  assert.deepEqual((await snapshot(second.id)).taught, { times: 1, phrases: [{ text: "¿A cómo están?", meaning: "How much are they?" }] });
+  // Opened and left: the opening taught nothing and is no attempt.
+  assert.equal((await sam.call("POST", "/api/voice/turn", { mode: "adult", pack: warm(), history: [], message: "", elapsedMs: 0, conversationId: second.id })).status, 200);
+  assert.match(lastSystem(), /## Going further this time[\s\S]*\[ALREADY TAUGHT IN THIS SCENE\]\n- ¿A cómo están\? — How much are they\?\n\[END OF ALREADY TAUGHT\]/);
+  const third = await start(sam, { p: warm() });
+  assert.equal((await snapshot(third.id)).taught.times, 1);
+
+  assert.equal((await snapshot((await start(sam, { p: warm({ scenario: "plaza" }) })).id)).taught, undefined, "another scene");
+  const ana = await someone([{ ...ADULT, name: "Ana" }]);
+  assert.equal((await snapshot((await start(ana, { p: warm() })).id)).taught, undefined, "another learner");
+});
+
+test("a conversation that carries on a session under way isn't told its own start was last time's", async () => {
+  const sam = await someone();
+  fake.answer(TEACH);
+  await play(sam, await start(sam, { p: warm() }), { p: warm() });
+  const next = await start(sam, { p: warm() });
+  const history = [{ role: "learner", text: "Hola." }, { role: "master", lines: [{ speaker: "narrator", text: "Hola.", segments: [{ text: "Hola.", lang: "target" }] }], glosses: [] }];
+  const r = await sam.call("POST", "/api/voice/turn", { mode: "adult", pack: warm(), history, message: "Sigo.", elapsedMs: 0, conversationId: next.id, conversationStart: 2 });
+  assert.equal(r.status, 200, r.text);
+  assert.doesNotMatch(lastSystem(), /Going further this time/);
+});
+
+test("a kids session isn't told to teach something new: repeating the same words is the point", async () => {
+  const kid = await someone([KID]);
+  const p = pack({ quick_scenario: "Feeding the ducks" });
+  await session(kid, { p, mode: "kids" });
+  assert.equal((await snapshot((await start(kid, { p, mode: "kids" })).id)).taught, undefined);
 });

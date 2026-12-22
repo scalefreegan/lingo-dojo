@@ -1,10 +1,10 @@
 import type { ServerResponse } from "node:http";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
-import { and, desc, eq, gte, isNotNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
 import type { LanguageProfileRef } from "../../scripts/db/owned.ts";
-import { DIGEST_SESSIONS, WEEK_MS, digestPrompt, parseDigest, weekStats } from "../../scripts/revisit.mjs";
+import { DIGEST_SESSIONS, TAUGHT, WEEK_MS, digestPrompt, parseDigest, taughtBefore, weekStats, type Taught } from "../../scripts/revisit.mjs";
 import type { OverviewReply } from "../shared/wire.ts";
 import { learnerProfile, type LearnerCtx } from "./auth.ts";
 import { profileRows, rawDb, schema } from "./db.ts";
@@ -22,7 +22,7 @@ import { getModel } from "./store.ts";
 // Every read and write goes through the active language's scope
 // (profileRows): another language's or learner's sessions never count.
 
-const { conversations, recentDigests } = schema;
+const { conversations, recentDigests, turns } = schema;
 type Conversation = typeof conversations.$inferSelect;
 type Digest = typeof recentDigests.$inferSelect;
 
@@ -50,6 +50,26 @@ export async function previousAttempt(profile: LanguageProfileRef, key: string, 
   }
   const [row] = await mine.list(conversations, usable, { orderBy: [desc(conversations.startedAt), desc(conversations.id)], limit: 1 });
   return row ?? null;
+}
+
+/**
+ * What this scene's earlier sessions taught in their warm-ups (`taught` in
+ * the new one's snapshot), and how many there were; null for a scene never
+ * played. Every session the learner said something in counts, recap or not:
+ * unlike the carry-over it is read from the turns themselves.
+ */
+export async function taughtInScene(profile: LanguageProfileRef, key: string, targetLanguage: string): Promise<Taught | null> {
+  const mine = profileRows(profile);
+  const spoken = sql.raw(`exists (select 1 from turns t where t.conversation_id = "conversations"."id" and t.role = 'learner')`);
+  const played = await rawDb()
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(mine.where(conversations, and(eq(conversations.sceneKey, key), eq(conversations.targetLanguage, targetLanguage), spoken) as SQL))
+    .orderBy(desc(conversations.startedAt), desc(conversations.id));
+  if (!played.length) return null;
+  const ids = played.slice(0, TAUGHT.sessions).map((c) => c.id);
+  const rows = await mine.list(turns, inArray(turns.conversationId, ids), { orderBy: asc(turns.idx) });
+  return { times: played.length, phrases: taughtBefore(ids.map((id) => rows.filter((t) => t.conversationId === id))) };
 }
 
 /** Whether `e` is the insert refused because the earlier attempt it links
