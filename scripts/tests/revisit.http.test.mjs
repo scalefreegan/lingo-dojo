@@ -410,15 +410,36 @@ test("a repeat is told what the scene's warm-ups taught and plays another variat
   assert.equal((await snapshot((await start(ana, { p: warm() })).id)).taught, undefined, "another learner");
 });
 
-test("a conversation that carries on a session under way isn't told its own start was last time's", async () => {
+test("a conversation that goes on with a session under way keeps what that one was told: a repeat's list, a first play's none", async () => {
   const sam = await someone();
   fake.answer(TEACH);
-  await play(sam, await start(sam, { p: warm() }), { p: warm() });
-  const next = await start(sam, { p: warm() });
+  const go = async (continues) => {
+    const r = await sam.call("POST", "/api/conversations", { mode: "adult", pack: warm(), title: "", continues });
+    assert.equal(r.status, 201, r.text);
+    return { ...r.body.conversation, taught: (await snapshot(r.body.conversation.id)).taught };
+  };
+  const first = await play(sam, await start(sam, { p: warm() }), { p: warm() });
+  assert.equal((await go(first.id)).taught, undefined, "its own start isn't last time's");
+
+  const repeat = await play(sam, await start(sam, { p: warm() }), { p: warm() });
+  const next = await go(repeat.id);
+  assert.deepEqual(next.taught, (await snapshot(repeat.id)).taught);
+  assert.equal(next.taught.times, 1, "not counting the part just played");
   const history = [{ role: "learner", text: "Hola." }, { role: "master", lines: [{ speaker: "narrator", text: "Hola.", segments: [{ text: "Hola.", lang: "target" }] }], glosses: [] }];
   const r = await sam.call("POST", "/api/voice/turn", { mode: "adult", pack: warm(), history, message: "Sigo.", elapsedMs: 0, conversationId: next.id, conversationStart: 2 });
   assert.equal(r.status, 200, r.text);
-  assert.doesNotMatch(lastSystem(), /Going further this time/);
+  assert.match(lastSystem(), /Going further this time/);
+
+  assert.equal((await go("00000000-0000-4000-8000-000000000000")).taught, undefined, "a deleted one: not known, so none");
+  assert.equal((await go("nonsense")).taught.times, 3, "a malformed id is ignored");
+});
+
+test("a drill played again is told nothing new to teach: its words are fixed", async () => {
+  const sam = await someone();
+  write(root, "scenarios/drill-again.md", "---\nid: drill-again\ntitle: Drill\nsummary: s\nformat: drill\nroles:\n  dojo_master: the narrator\n  learner: the learner\nbeats:\n  - Round one\n---\nDrill.\n");
+  const p = pack({ scenario: "drill-again" });
+  await session(sam, { p });
+  assert.equal((await snapshot((await start(sam, { p })).id)).taught, undefined);
 });
 
 test("a kids session isn't told to teach something new: repeating the same words is the point", async () => {

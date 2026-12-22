@@ -208,11 +208,20 @@ test("taughtBefore: nothing from a turn left unanswered, skipped or jumped away 
   assert.deepEqual(taughtBefore([[teach("uno"), say("[skip]"), teach("dos"), say("[jump] scene")]]), []);
   assert.deepEqual(texts(taughtBefore([[teach("uno"), say("[help]")]])), ["uno"]);
   assert.deepEqual(taughtBefore([[{ ...teach("uno"), fromClient: true }, say("ok")]]), []);
-  assert.deepEqual(taughtBefore([[teach("Hola, Sam. Bienvenido.", "現在你好。我們先暖身", "Puedes elegir una opción, o ir directo a la escena."), say("ok")]]), []);
+  assert.deepEqual(taughtBefore([[teach("¡Muy bien, Sam! Ahora dos frases más.", "Puedes elegir una opción, o ir directo a la escena."), say("ok")]]), []);
   // A turn with no STAGE line is in the part before it.
   assert.deepEqual(texts(taughtBefore([[teach("uno"), say("a"), { role: "master", stage: null, glosses: g("dos") }, say("b")]])), ["uno", "dos"]);
   assert.deepEqual(taughtBefore([]), []);
   assert.deepEqual(taughtBefore([[{ role: "master", stage: null, glosses: null }, say("x")]]), []);
+});
+
+test("taughtBefore: a short exchange or a phrase with a gap is a phrase; only whole words of the same turn's phrases are left out; a jump ends the warm-up", () => {
+  const phrases = ["¡Hola! ¿Qué tal?", "¡Buenos días! ¿Cómo está?", "你好！请问…", "مرحبا! كيف حالك؟", "Disculpe... ¿la cuenta?", "¿Tiene… en otra talla?", "el Sr. García"];
+  assert.deepEqual(texts(taughtBefore([[teach(...phrases), say("ok")]])), phrases);
+  assert.deepEqual(texts(taughtBefore([[teach("un panqueque", "pan", "buenas noches", "no", "la cuenta, por favor", "cuenta"), say("ok")]])), ["un panqueque", "pan", "buenas noches", "no", "la cuenta, por favor"]);
+  assert.deepEqual(texts(taughtBefore([[teach("這個一斤多少錢？", "一斤"), say("ok")]])), ["這個一斤多少錢？"]);
+  assert.deepEqual(texts(taughtBefore([[teach("la cuenta"), say("a")], [teach("la cuenta, por favor"), say("b")]])), ["la cuenta", "la cuenta, por favor"]);
+  assert.deepEqual(taughtBefore([[teach("uno"), say("[jump] scene"), { role: "master", stage: null, glosses: g("tijeras") }, say("ok")]]), []);
 });
 
 test("taughtBefore: past the cap the oldest sessions' phrases go", () => {

@@ -509,11 +509,8 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
       (pinnedNarratorGender(pack.units) ? "" : narratorDirective(body.narratorGender)) +
       planDirective(plan, { drill }) +
       (conversation ? revisitBlock(storedRevisit(conversation.packSnapshot)) : "") +
-      // New phrases and another take on a scene played before. Not when this
-      // conversation carries on a session already under way (`from`): its
-      // earlier part is a conversation too, so what was taught minutes ago
-      // would read as last time's, and the person would change mid-scene.
-      (conversation && from === 0 ? goFurtherBlock(storedTaught(conversation.packSnapshot), conversation.sceneKey) : "") +
+      // New phrases and another take on a scene played before.
+      (conversation ? goFurtherBlock(storedTaught(conversation.packSnapshot), conversation.sceneKey) : "") +
       (closing ? `\n\n${closing}\n` : "");
     const ask = async (notes: string[], timeoutSec = TURN_TIMEOUT_SEC) => {
       // Each run reads its own reply; only one run's lines are ever streamed

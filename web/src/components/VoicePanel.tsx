@@ -559,6 +559,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // forgets it, and Close unmounts the session, so the next Start draws
   // again.
   const drawnRef = useRef<string | null>(restored?.drawn ?? null);
+  // The session's latest conversation, kept when it ends: the next one this
+  // session makes names it (ConversationCreateRequest.continues).
+  const continuesRef = useRef<string | null>(restored?.continues ?? null);
   const sessionEpoch = useRef(0);
   const unsavedFrom = useRef<number | null>(restored?.unsavedFrom ?? null);
   const inFlight = useRef(new Map<string, Promise<unknown>>());
@@ -909,6 +912,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         baseMinutes: lastPick.base,
         extraMinutes,
         drawn: drawnRef.current,
+        continues: continuesRef.current,
         buildsOn: buildsOnRef.current,
         cast: castRef.current,
         held: [...heldBy.current],
@@ -1140,10 +1144,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const page = getPageLearner() ?? { learnerId: "", languageId: "" };
     const start = Math.min(unsavedFrom.current ?? here, here);
     const keep = keepDrawn(turnPack, drawnRef.current);
-    const made: Promise<SavedConversation | null> = createConversation({ mode, pack: turnPack, title: titleRef.current, ...keep, ...(previousRef.current ? { previous: previousRef.current } : {}) }).then(
+    const made: Promise<SavedConversation | null> = createConversation({ mode, pack: turnPack, title: titleRef.current, ...keep, ...(continuesRef.current ? { continues: continuesRef.current } : {}), ...(previousRef.current ? { previous: previousRef.current } : {}) }).then(
       ({ conversation }) => {
         const c = { id: conversation.id, start, page };
         if (creating.current === made) creating.current = null;
+        if (epoch === sessionEpoch.current) continuesRef.current = conversation.id;
         // Whether it builds on an earlier attempt, for the Go tab's line.
         if (epoch === sessionEpoch.current) onBuildsOn?.(conversation.buildsOn, true);
         // The scene a random draw gave this session (the server's draw;
@@ -2108,6 +2113,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     unsavedFrom.current = null;
     // A random scene is drawn again for the next session.
     drawnRef.current = null;
+    continuesRef.current = null;
     onDrawn?.(null);
     onBuildsOn?.(null);
     setSaving(null);
@@ -2172,6 +2178,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       convRef.current = null;
       restart();
       convRef.current = { id: conversation.id, start: 0, page: c.page };
+      continuesRef.current = conversation.id;
       drawnRef.current = conversation.scenarioId;
       onDrawn?.(conversation.scenarioId);
       onBuildsOn?.(conversation.buildsOn, true);

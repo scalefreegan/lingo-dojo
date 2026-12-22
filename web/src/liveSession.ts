@@ -43,6 +43,8 @@ export interface LiveSession {
   baseMinutes: number | null;
   extraMinutes: number;
   drawn: string | null;
+  /** The session's latest conversation, ended or not (VoicePanel). */
+  continues: string | null;
   buildsOn: ConversationSummary["buildsOn"];
   cast: VoiceCastReply | null;
   held: [string, unknown][];
@@ -102,6 +104,7 @@ export function parseLive(raw: string | null, languageId: string, now: number): 
       baseMinutes: num(d.baseMinutes),
       extraMinutes: num(d.extraMinutes) ?? 0,
       drawn: str(d.drawn),
+      continues: str(d.continues) ?? conversation?.id ?? null,
       buildsOn,
       cast,
       held: pairs(d.held, "string"),

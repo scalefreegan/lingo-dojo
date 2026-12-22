@@ -28,7 +28,7 @@ import { withDrawnScene } from "../shared/scenes.ts";
 import { profileRows, rawDb, schema } from "./db.ts";
 import { drawOrRefuse, randomSceneOf } from "./randomScene.ts";
 import { extractAfterEnd, handleRecap, handleRecapTones, recapStatus } from "./extraction.ts";
-import { handleOverview, lostPrevious, previousAttempt, taughtInScene } from "./revisit.ts";
+import { handleOverview, lostPrevious, previousAttempt, taughtFor } from "./revisit.ts";
 import { sessionReview } from "./recall.ts";
 import { stickersAfterEnd } from "./stickers.ts";
 import { currentScope, inUsageScope } from "./usage.ts";
@@ -536,7 +536,7 @@ async function makeConversation(body: Partial<ConversationCreateRequest>, mode: 
   // new (goFurtherBlock). Adults, and never a drill: there the same words
   // coming back is the point.
   const taught = linkable(key) && mode !== "kids" && !isDrill(scenario)
-    ? await taughtInScene(ctx.language, key, str(langs.target_language)).catch((e) => {
+    ? await taughtFor(ctx.language, key, str(langs.target_language), body.continues).catch((e) => {
         console.error("[lingo-dojo] revisit: reading what the scene taught before failed; going on without it:", e);
         return null;
       })

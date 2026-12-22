@@ -3214,9 +3214,9 @@ scene never played.
 - `phrases` (`taughtBefore`) are the glosses of the last 8 such sessions'
   warm-up turns (`stage` `warmup:…`) that the learner answered; one
   unanswered, skipped or jumped away from taught nothing. Left out: a turn
-  from the browser's copy (`from_client`), a gloss of more than 8 words or
-  of two sentences (the narrator's own talk), and a word inside a listed
-  phrase. Newest session first, at most 30.
+  from the browser's copy (`from_client`), the narrator's own talk (a gloss
+  of more than 8 words, or of two sentences and more than 5), and a word
+  glossed out of a phrase of the same turn. Newest session first, at most 30.
 - Every turn's system prompt then has `goFurtherBlock` after the briefing
   and before a unit's closing: the warm-up's phrases are new ones, first the
   scene's own not yet taught, then ones that extend the known; a known one
@@ -3224,11 +3224,14 @@ scene never played.
   TAUGHT IN THIS SCENE]` and `[END OF ALREADY TAUGHT]`, through `bankText`.
   And who, when and why this time (`sceneVariation`): picked by the server
   from the scene key and `times`, since a model told only to vary settles
-  on one variation; all three change each session, no mix twice in 210, and
-  what the scene, its character or a twist sets wins.
-- Not in a conversation that carries on a session already under way
-  (`conversationStart` above 0): the session's own first part would read as
-  last time's.
+  on one variation; all three change each session, no mix twice in 210. The
+  person outranks the temperament the scenario's role describes (nearly
+  every role has one); a Character unit's way of speaking and a twist's
+  event still hold.
+- A conversation that goes on with a session under way (Go was left, two
+  idle hours) names the one before (`continues`) and is given that one's
+  `taught`, even none (`taughtFor`): read afresh, the session's own start
+  would pass for last time's.
 - A failed read is logged and the session goes on without it.
 
 **History by scene.** `GET /api/conversations/scenes?offset=&limit=` →
