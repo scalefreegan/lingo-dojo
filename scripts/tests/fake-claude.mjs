@@ -93,7 +93,6 @@ const side = args.some((a) => a.startsWith("You review one finished practice ses
             : args.some((a) => a.startsWith("You decide whether picture words are right for a young child"))
               ? "kidsCheck"
               : null;
-fs.appendFileSync(side ? files[side + "Ran"] : files.ran, "x");
 fs.writeFileSync(side ? files[side + "Args"] : files.args, JSON.stringify(args));
 if (!side) fs.appendFileSync(files.argsLog, JSON.stringify(args) + "\\n");
 const mcpAt = args.indexOf("--mcp-config");
@@ -162,6 +161,9 @@ if (!side && fs.existsSync(files.replies)) {
   text = list[Math.min(n, list.length) - 1];
 }
 const delay = Number(fs.readFileSync(side ? files[side + "Delay"] : files.delay, "utf8")) || 0;
+// Counted only once its reply and delay are read: a test that waits for
+// runs() then sets the next answer must not change this one's (ld-btw).
+fs.appendFileSync(side ? files[side + "Ran"] : files.ran, "x");
 const answer = () => {
   if (text === "!fail") {
     process.stderr.write("something broke");

@@ -237,6 +237,25 @@ export function taughtBefore(sessions) {
   return [...found.values()].slice(0, TAUGHT.phrases);
 }
 
+/**
+ * The scene's sessions, each as its conversations' ids in order, from the
+ * conversations the learner spoke in (`played`, newest first: `{id,
+ * continues}`). Leaving Go splits a session: its next conversation names
+ * the one before (pack_snapshot.continues), which belongs to it even when
+ * the learner's first words came after the split.
+ */
+export function sceneSessions(played) {
+  const before = new Map(played.map((c) => [c.id, c.continues ?? null]));
+  const carriedOn = new Set(before.values());
+  return played
+    .filter((c) => !carriedOn.has(c.id))
+    .map((c) => {
+      const ids = [];
+      for (let id = c.id; id && !ids.includes(id); id = before.get(id)) ids.unshift(id);
+      return ids;
+    });
+}
+
 /** A conversation's stored `taught` (pack_snapshot): `{times, phrases}`,
  *  or null for none or anything malformed. */
 export function storedTaught(snapshot) {

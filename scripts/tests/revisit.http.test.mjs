@@ -235,7 +235,7 @@ test("Play again builds on the session it was pressed on, when it is that scene'
   // The pack as played comes back for Play again, without the server's keys.
   const got = await sam.call("GET", `/api/conversations/${two.id}?limit=1`);
   assert.equal(got.body.pack.scenario, "market");
-  for (const k of ["review", "random_draw", "revisit", "taught"]) assert.equal(k in got.body.pack, false, k);
+  for (const k of ["review", "random_draw", "revisit", "taught", "continues"]) assert.equal(k in got.body.pack, false, k);
 });
 
 test("History by scene: each scene once with its count and latest session, newest first, paged; a scene's own sessions listed", async () => {
@@ -431,7 +431,26 @@ test("a conversation that goes on with a session under way keeps what that one w
   assert.match(lastSystem(), /Going further this time/);
 
   assert.equal((await go("00000000-0000-4000-8000-000000000000")).taught, undefined, "a deleted one: not known, so none");
-  assert.equal((await go("nonsense")).taught.times, 3, "a malformed id is ignored");
+  assert.equal((await go("nonsense")).taught.times, 2, "a malformed id is ignored; the split session is one visit");
+});
+
+test("a batch heard just before leaving Go counts once it is answered in the session's next conversation", async () => {
+  const sam = await someone();
+  fake.answer(TEACH);
+  const open = await start(sam, { p: warm() });
+  const t0 = await sam.call("POST", "/api/voice/turn", { mode: "adult", pack: warm(), history: [], message: "", elapsedMs: 0, conversationId: open.id });
+  assert.equal(t0.status, 200, t0.text);
+  assert.equal((await sam.call("POST", `/api/conversations/${open.id}/end`)).status, 200);
+  const r = await sam.call("POST", "/api/conversations", { mode: "adult", pack: warm(), title: "", continues: open.id });
+  assert.equal((await snapshot(r.body.conversation.id)).continues, open.id);
+  fake.answer(REPLY);
+  const history = [{ role: "master", lines: t0.body.lines, glosses: t0.body.glosses }];
+  const t1 = await sam.call("POST", "/api/voice/turn", { mode: "adult", pack: warm(), history, message: "¿A cómo están?", elapsedMs: 0, conversationId: r.body.conversation.id, conversationStart: 1 });
+  assert.equal(t1.status, 200, t1.text);
+  const next = await start(sam, { p: warm({ continues: open.id }) });
+  const snap = await snapshot(next.id);
+  assert.deepEqual(snap.taught, { times: 1, phrases: [{ text: "¿A cómo están?", meaning: "How much are they?" }] });
+  assert.equal(snap.continues, undefined, "a client's own key in the pack is dropped");
 });
 
 test("a drill played again is told nothing new to teach: its words are fixed", async () => {
