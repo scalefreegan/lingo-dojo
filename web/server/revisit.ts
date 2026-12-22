@@ -63,13 +63,13 @@ export async function previousAttempt(profile: LanguageProfileRef, key: string, 
 async function taughtInScene(profile: LanguageProfileRef, key: string, targetLanguage: string): Promise<Taught | null> {
   const mine = profileRows(profile);
   const spoken = sql.raw(`exists (select 1 from turns t where t.conversation_id = "conversations"."id" and t.role = 'learner')`);
-  const played = await rawDb()
-    .select({ id: conversations.id, continues: sql<string | null>`${conversations.packSnapshot} ->> 'continues'` })
+  const all = await rawDb()
+    .select({ id: conversations.id, continues: sql<string | null>`${conversations.packSnapshot} ->> 'continues'`, spoken: sql<boolean>`${spoken}` })
     .from(conversations)
-    .where(mine.where(conversations, and(eq(conversations.sceneKey, key), eq(conversations.targetLanguage, targetLanguage), spoken) as SQL))
+    .where(mine.where(conversations, and(eq(conversations.sceneKey, key), eq(conversations.targetLanguage, targetLanguage)) as SQL))
     .orderBy(desc(conversations.startedAt), desc(conversations.id));
-  if (!played.length) return null;
-  const sessions = sceneSessions(played);
+  const sessions = sceneSessions(all);
+  if (!sessions.length) return null;
   const read = sessions.slice(0, TAUGHT.sessions);
   const rows = await mine.list(turns, inArray(turns.conversationId, read.flat()), { orderBy: asc(turns.idx) });
   return { times: sessions.length, phrases: taughtBefore(read.map((ids) => ids.flatMap((id) => rows.filter((t) => t.conversationId === id)))) };

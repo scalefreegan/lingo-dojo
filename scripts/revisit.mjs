@@ -238,22 +238,24 @@ export function taughtBefore(sessions) {
 }
 
 /**
- * The scene's sessions, each as its conversations' ids in order, from the
- * conversations the learner spoke in (`played`, newest first: `{id,
- * continues}`). Leaving Go splits a session: its next conversation names
- * the one before (pack_snapshot.continues), which belongs to it even when
- * the learner's first words came after the split.
+ * The scene's sessions the learner spoke in, each as its conversations' ids
+ * in order, from all the scene's conversations (`all`, newest first: `{id,
+ * continues, spoken}`). Leaving Go splits a session: its next conversation
+ * names the one before (pack_snapshot.continues). A part the learner said
+ * nothing in (an opening, a turn that failed) still belongs to its session.
  */
-export function sceneSessions(played) {
-  const before = new Map(played.map((c) => [c.id, c.continues ?? null]));
+export function sceneSessions(all) {
+  const before = new Map(all.map((c) => [c.id, c.continues ?? null]));
+  const spoken = new Set(all.filter((c) => c.spoken).map((c) => c.id));
   const carriedOn = new Set(before.values());
-  return played
+  return all
     .filter((c) => !carriedOn.has(c.id))
     .map((c) => {
       const ids = [];
       for (let id = c.id; id && !ids.includes(id); id = before.get(id)) ids.unshift(id);
       return ids;
-    });
+    })
+    .filter((ids) => ids.some((id) => spoken.has(id)));
 }
 
 /** A conversation's stored `taught` (pack_snapshot): `{times, phrases}`,

@@ -462,7 +462,7 @@ declare module "*/scripts/revisit.mjs" {
   export function taughtBefore(
     sessions: { role: string; text?: string | null; stage?: string | null; fromClient?: boolean; glosses?: { term: string; meaning: string }[] | null }[][],
   ): Taught["phrases"];
-  export function sceneSessions(played: { id: string; continues?: string | null }[]): string[][];
+  export function sceneSessions(all: { id: string; continues?: string | null; spoken: boolean }[]): string[][];
   export function storedTaught(snapshot: unknown): Taught | null;
   export function sceneVariation(key: string | null, times: number): { person: string; moment: string; reason: string };
   export function goFurtherBlock(taught: Taught | null, key: string | null): string;

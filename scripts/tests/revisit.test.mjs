@@ -225,9 +225,13 @@ test("taughtBefore: a short exchange or a phrase with a gap is a phrase; only wh
   assert.deepEqual(taughtBefore([[teach("uno"), say("[jump] scene"), { role: "master", stage: null, glosses: g("tijeras") }, say("ok")]]), []);
 });
 
-test("sceneSessions: conversations split from one session are one, oldest part first, an unplayed first part included", () => {
-  assert.deepEqual(sceneSessions([{ id: "d", continues: "x" }, { id: "c", continues: "b" }, { id: "b", continues: "a" }, { id: "a", continues: null }]), [["x", "d"], ["a", "b", "c"]]);
-  assert.deepEqual(sceneSessions([{ id: "b" }, { id: "a" }]), [["b"], ["a"]]);
+test("sceneSessions: conversations split from one session are one, oldest part first, its unspoken parts included; a session never spoken in is none", () => {
+  const c = (id, continues = null, spoken = true) => ({ id, continues, spoken });
+  assert.deepEqual(sceneSessions([c("c", "b"), c("b", "a", false), c("a")]), [["a", "b", "c"]], "an unspoken middle");
+  assert.deepEqual(sceneSessions([c("c", null, false), c("b", "a"), c("a", null, false)]), [["a", "b"]]);
+  assert.deepEqual(sceneSessions([c("b", "a", false), c("a")]), [["a", "b"]], "left again before saying anything");
+  assert.deepEqual(sceneSessions([c("b"), c("a")]), [["b"], ["a"]]);
+  assert.deepEqual(sceneSessions([]), []);
 });
 
 test("taughtBefore: past the cap the oldest sessions' phrases go", () => {
