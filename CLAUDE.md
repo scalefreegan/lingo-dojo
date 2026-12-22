@@ -203,6 +203,13 @@ kept choice `scene-speed` (0.75× to 1.3×, `web/src/sceneSpeed.ts`) is each
 scene clip's browser playback rate, pitch kept, times a slow piece's own
 (`clipRate`), and the gaps between lines stretch with it; the Speed buttons
 sit beside Size on Go.
+Playback (ld-2w2, docs/VOICE.md §Playback; no migration): who may speak in
+a scene is `floor()` in `web/src/playback.ts` (pure, tested). ▶ on an old
+line only borrows it: never `stopAll` for a replay, which cancels the turn on
+its way; the reply goes on from its first unheard line. Talk, Send and Stop
+end both, and an unheard rest is offered (`rest`). What is shown is
+`sessionStatus` (never `phase` alone: "speaking" also covers audio still
+being made, paused or held).
 Progress and flags (ld-j09.1, docs/DATA.md §Progress and belts; no
 migration): the menu's **Progress** (adults only: no menu entry for a kids learner, and the route answers
 one 403; `ProgressView.tsx`; `GET /api/progress?tz=`, `learner: true`, a bad `tz` 400)
