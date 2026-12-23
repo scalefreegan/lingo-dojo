@@ -23,7 +23,7 @@ export function scenarioKeyterms(scenario, sessionLocale) {
 /** One spelling of a word that can be written two ways: composed or not, a
  *  curly apostrophe, Arabic with or without its vowel marks, Russian with a
  *  textbook's stress marks. */
-const fold = (t) => String(t).normalize("NFC").replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/(?<=\p{Script=Cyrillic})\u0301/gu, "").replace(/[‘’]/g, "'").toLowerCase();
+export const fold = (t) => String(t).normalize("NFC").replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/(?<=\p{Script=Cyrillic})\u0301/gu, "").replace(/[‘’]/g, "'").toLowerCase();
 
 /** A First steps drill's terms: the words the narrator has taught out loud so
  *  far this session, newest first. One short word on its own ("un") is the

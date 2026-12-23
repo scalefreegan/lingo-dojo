@@ -164,6 +164,16 @@ warm-up unit with `practice:` is two plan parts; in the second (kind
 `practice`) the Go tab blurs what came before the question (reversible,
 remembered per language), and a CHOICES entry wholly in `<t>` is an answer: a tap sends
 `[pick] …` (`scripts/choices.mjs`), which the recap never counts as recalled.
+Hearing a drill's words (ld-b0cv, docs/VOICE.md §Hearing a drill's words; no
+migration): a drill turn names the word it asked for on an `ASK:` line, kept
+in server memory only and never spoken, stored or sent to the page
+(`stripAsk`). A short word transcribed as something else is scored by Azure
+against it (`web/server/drillHearing.ts`, pure rules
+`scripts/drill-hearing.mjs`); a match becomes the transcript, else a
+`[HEARING CHECK]` block says how far to trust it (`hearability`). Never
+checked: another word the drill taught, or when those can't be read.
+`CANT_HEAR_RULE` (every session): the dojo master reads a transcript and
+never claims to have heard a sound.
 Phrase hints (ld-uvj, docs/VOICE.md §How a turn works, "Phrase hints"; no
 migration): while a scene is going, its taught phrases stay in view (a
 column beside the session card from 80rem up, a row of the talk dock below

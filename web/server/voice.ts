@@ -10,7 +10,7 @@ import { assemble } from "../../scripts/assemble.mjs";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
 import { REPO_ROOT, isDrill, loadContent, modeRoot } from "../../scripts/content.mjs";
 import {
-  SPEECH_FORMATS as VOICE_SPEECH_FORMATS, ELEVEN_MODELS, MINUTE_CHOICES, SILENCE_MS, SPEAKERS_BY_MODE, TTS_PROVIDERS, VOICE_MODELS, azureSpeechRequest, azureTranscribeRequest, azureVoices,
+  ASK_REMINDER, parseAsk, stripAsk, SPEECH_FORMATS as VOICE_SPEECH_FORMATS, ELEVEN_MODELS, MINUTE_CHOICES, SILENCE_MS, SPEAKERS_BY_MODE, TTS_PROVIDERS, VOICE_MODELS, azureSpeechRequest, azureTranscribeRequest, azureVoices,
   azureVoicesRequest, configuredProviders, elevenSpeechRequest, localeFor, elevenTranscribeRequest, voiceFor, elevenVoices, elevenVoicesRequest, envFile,
   ageOf, castFallbacks, castPools, defaultVoicePlan, parseCast, speechVoices, oneLine, replayLine, REPLAY_MAX_CHARS, replayStage, replayCastNotes, retryInOtherVoice, parseChoices, cleanChoice, parseGlosses, replayReading, parseLookup, parseStage, parseVoiceReply, planDirective, replyStream, sessionPlan, clockLine, MAX_CHOICES, MAX_GLOSSES, pickCast, pinnedNarratorGender, narratorDirective, AZURE_VOICE_RE, systemVoices, voiceSlots, elevenLibraryRequest, elevenLibraryLocale, elevenLibrarySearchable, elevenLibrary, elevenAddRequest, transcriptText, voiceKeys, voiceSystemPrompt, voiceTurnPrompt,
   SAY_SLOW_WPM, SAY_CAREFUL_WPM, CAREFUL_RATE, MODEL_PACE, paceOf, speechPace, elevenStoredSettings, elevenVoiceSettingsRequest,
@@ -29,6 +29,8 @@ import { CONVERSATION_ID_RE } from "../../scripts/conversations.mjs";
 import { KEYTERM_SHARE, sessionKeyterms } from "../../scripts/keyterms.mjs";
 import { rawDb } from "./db.ts";
 import { conversationHints, conversationIdOf, openConversation, playedPack, saveTurn, takeTurnLock, type SaveTurnOut } from "./conversations.ts";
+import { readAsk } from "../../scripts/drill-hearing.mjs";
+import { hearingNote, isAsking, noteAsked, settleHeard } from "./drillHearing.ts";
 import { LIVE, dropClip, offerClip, requestCoaching, startLive, takeLive, transcribeCoaching } from "./livePronunciation.ts";
 import { bankLocaleOf, runLookup, turnRecall } from "./recall.ts";
 import { logHints, readsHints, settleHints, wantsReadings } from "./hints.ts";
@@ -251,9 +253,10 @@ export async function readAudio(req: IncomingMessage): Promise<Uint8Array> {
  * read. The conversation read is the gate: if it fails, only `heard`
  * goes. A failed bank read costs only the bank's hints. Nothing here costs
  * the transcription (failures are logged). Practice's speak-it doesn't come
- * here.
+ * here. `taught`: a drill's words so far, null when they aren't known
+ * (drillHearing.ts then checks nothing).
  */
-async function sessionTerms(req: IncomingMessage, ctx: LearnerCtx, heard: string[], conversation: string | null): Promise<string[]> {
+async function sessionTerms(req: IncomingMessage, ctx: LearnerCtx, heard: string[], conversation: string | null): Promise<{ terms: string[]; taught: string[] | null }> {
   let scene: Awaited<ReturnType<typeof conversationHints>> = null;
   if (conversation && CONVERSATION_ID_RE.test(conversation)) {
     try {
@@ -262,10 +265,10 @@ async function sessionTerms(req: IncomingMessage, ctx: LearnerCtx, heard: string
       console.error("[lingo-dojo] transcribe: reading the scene failed; going on without its keyterms:", e);
     }
   }
-  if (!scene) return sessionKeyterms({ heard });
+  if (!scene) return { terms: sessionKeyterms({ heard }), taught: null };
   // A drill asks for its words from their meaning too, so it gets the whole
   // set taught so far, never `heard` (which could name just one of them).
-  if (scene.drill) return scene.drill;
+  if (scene.drill) return { terms: scene.drill, taught: scene.drillFailed ? null : scene.drill };
   let bank: string[] = [];
   let review: string[] = [];
   try {
@@ -275,14 +278,9 @@ async function sessionTerms(req: IncomingMessage, ctx: LearnerCtx, heard: string
   } catch (e) {
     console.error("[lingo-dojo] transcribe: reading the phrase bank failed; going on without its keyterms:", e);
     // The review's texts are unknown, so any source could be naming one.
-    return [];
+    return { terms: [], taught: null };
   }
-  return sessionKeyterms({
-    heard,
-    scenario: scene.vocab,
-    bank,
-    exclude: [...review, ...scene.kept],
-  });
+  return { terms: sessionKeyterms({ heard, scenario: scene.vocab, bank, exclude: [...review, ...scene.kept] }), taught: null };
 }
 
 export async function handleVoiceTranscribe(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx): Promise<void> {
@@ -304,20 +302,33 @@ export async function handleVoiceTranscribe(req: IncomingMessage, res: ServerRes
   // 400 before anything is read or paid for.
   const coaching = transcribeCoaching(req, ctx);
   const provider = (await readVoiceSettings(ctx.user.id)).stt;
-  // Only Scribe takes keyterms: no reads for the other providers.
-  const keyterms = provider === "elevenlabs" && (heard.length || params.has("conversation")) ? await sessionTerms(req, ctx, heard, params.get("conversation")) : [];
+  const conversation = params.get("conversation")?.toLowerCase() ?? "";
+  const named = CONVERSATION_ID_RE.test(conversation);
+  // Only Scribe takes keyterms: no reads for the other providers, but for a
+  // drill waiting for a word, whose taught words the check below needs.
+  const scribe = provider === "elevenlabs";
+  const { terms, taught } = (scribe && (heard.length || conversation)) || (named && isAsking(ctx, conversation))
+    ? await sessionTerms(req, ctx, heard, conversation)
+    : { terms: [], taught: null };
+  const keyterms = scribe ? terms : [];
   const audio = await readAudio(req);
   const mime = String(req.headers["content-type"] || "audio/wav").split(";")[0];
   // In one of the user's paid slots (paid.ts), taken after the upload so a
   // slow one holds nothing.
-  const text = await paidSlot(ctx.user.id, () => transcribeAudio(res, { provider, audio, mime, locales, keyterms }), "transcriptions");
+  const heardText = await paidSlot(ctx.user.id, () => transcribeAudio(res, { provider, audio, mime, locales, keyterms }), "transcriptions");
   // A listening turn of a saved conversation (the page names one only
   // then): its tone check (Mandarin) or word check (ld-ne0.17) starts now, in the background, and the turn picks
   // it up (docs/VOICE.md §Pronunciation in conversation). Never in the way
   // of the words going back.
-  const conversation = params.get("conversation");
-  if (conversation && CONVERSATION_ID_RE.test(conversation) && text) {
-    startLive(ctx, { conversationId: conversation.toLowerCase(), text, wav: audio, locale: locales[0] ?? "", nativeLocale: locales[1] ?? "", coaching });
+  // A drill's short word heard as something else: is the recording the word
+  // that was asked for? (drillHearing.ts; anything but a drill passes as is.)
+  const gone = new AbortController();
+  res.once("close", () => gone.abort());
+  const { text, live } = named && heardText
+    ? await settleHeard(ctx, { conversationId: conversation, text: heardText, wav: audio, locale: locales[0] ?? "", nativeLocale: locales[1] ?? "", taught, coaching, signal: gone.signal })
+    : { text: heardText, live: true };
+  if (named && text && live) {
+    startLive(ctx, { conversationId: conversation, text, wav: audio, locale: locales[0] ?? "", nativeLocale: locales[1] ?? "", coaching });
   }
   sendJson(res, 200, { text, provider } satisfies TranscribeReply);
 }
@@ -523,6 +534,9 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
             const { lines, castNotes } = reader.push(delta);
             if (!lines.length || ctrl.signal.aborted) return;
             sse ??= openSse(res);
+            // The learner is hearing a new question: the last one's word is
+            // no longer what they'd be answering, even if they press Stop.
+            if (drill && conversation && !streamed.length) noteAsked(ctx, conversation.id, null);
             for (const line of lines) {
               sse("line", { index: streamed.length, line, castNotes } satisfies VoiceTurnLineEvent);
               streamed.push(line);
@@ -553,7 +567,10 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // A clear tone miss is one more block after recall's (empty, and the
     // prompt unchanged, with nothing flagged or the dial off).
     const scored = await live;
-    const notes = [recall.retrieval, scored?.block ?? ""];
+    // In a drill, how far the word just asked for can be trusted to be heard
+    // (drillHearing.ts), and the ASK line that says which word that is.
+    const hearing = drill && conversation ? hearingNote(ctx, { conversationId: conversation.id, message, locale: targetLocale, mode }) : "";
+    const notes = [recall.retrieval, scored?.block ?? "", hearing, drill ? ASK_REMINDER : ""];
     let run = await ask(notes);
     // LOOKUP: the dojo master asked for the learner's past instead of
     // replying. The server answers it (the bank and past sessions, this
@@ -599,10 +616,13 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     }
     const lines = parseVoiceReply(run.text, mode, { drill });
     if (!lines.length) throw new HttpError(502, "the dojo master's reply had nothing to say aloud");
+    if (drill && conversation) noteAsked(ctx, conversation.id, readAsk(parseAsk(run.text)));
+    // Nothing below may carry the word asked for: it goes to the page.
+    const said = drill ? stripAsk(run.text) : run.text;
     // Every reading hint is checked before anything keeps it (hints.ts).
-    const hinted = settleHints(parseGlosses(run.text, { readings: readsHints(targetLocale) }), lines, targetLocale);
+    const hinted = settleHints(parseGlosses(said, { readings: readsHints(targetLocale) }), lines, targetLocale);
     logHints(hinted.stats);
-    const reply: VoiceTurnReply = { lines, glosses: hinted.glosses, choices: parseChoices(run.text), plan, stage: parseStage(run.text, plan.map((p) => p.id)), castNotes: parseCast(run.text, mode, { drill }), model: settings.model, durationMs: run.durationMs, costUsd: run.costUsd, warnings, review: { items: recall.review, locale: bankLocaleOf(ctx.language) } };
+    const reply: VoiceTurnReply = { lines, glosses: hinted.glosses, choices: parseChoices(said), plan, stage: parseStage(said, plan.map((p) => p.id)), castNotes: parseCast(said, mode, { drill }), model: settings.model, durationMs: run.durationMs, costUsd: run.costUsd, warnings, review: { items: recall.review, locale: bankLocaleOf(ctx.language) } };
     // The learner line's tone or word marks (adults only:
     // livePronunciation.ts gives kids none).
     if (scored?.marks) reply.pronunciation = scored.marks;

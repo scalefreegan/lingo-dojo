@@ -312,7 +312,8 @@ ${slowExample}
 ${castRule}
 - CAST lines go just before the line they introduce; GLOSS, CHOICES and STAGE lines come after all the spoken lines, in that order. Each is on its own line with its label in capitals and no speaker tag.
 - Keep each turn short, then stop and wait for the learner.
-- The learner's words reach you as a speech-recognition transcript. It can mishear, and it often quietly fixes pronunciation, so you cannot judge how something sounded — only what was said.${drill ? `\n${drillHearingRule(mode)}` : " If a transcript looks garbled, ask the learner to say it again rather than guessing."}
+- The learner's words reach you as a speech-recognition transcript. It can mishear, and it often quietly fixes pronunciation, so you can judge only what was said.${drill ? `\n${drillHearingRule(mode)}` : " If a transcript looks garbled, ask the learner to say it again rather than guessing."}
+${CANT_HEAR_RULE}
 - The first message is "[session start]": open the session the way your instructions say.
 - "[skip]" from the learner means: skip the current exercise, drill, or question. Don't repeat it, evaluate it, or give the answer unless they ask; acknowledge in a few words and move straight on to the next step of the session. Inside the scene, the character simply moves the conversation along.
 - "[help]" from the learner means they are stuck on what you just asked. Step out as the narrator, in the language your instructions say to guide in (the learner's native language unless they say otherwise): say in one sentence what you are asking them to do, then give a hint, not the answer (the first word or two, a key word with its meaning, or the pattern to use). If they ask for help again on the same thing, give a bigger hint, and on the third time the full answer for them to repeat. Then hand the turn back so they can try. If you were in the scene, say you are pausing it, and go back to it after.
@@ -325,6 +326,13 @@ ${castRule}
 - A message that starts with "[direct]" is the learner talking to you, the dojo master, outside the practice, in their native language: a request about the session, such as changing the scene, redoing or repeating something, going slower, or a question. It is not an answer to correct or grade. Reply as the narrator, in the language your instructions say to guide in (the learner's native language unless they say otherwise): do what they ask (or say briefly why you can't), confirm in a sentence, then carry on from there, back in the scene if that is where you were.`;
 }
 
+/** The dojo master reads the learner, never hears them, and yet praised and
+ *  corrected sounds ("I could hear you reaching for that nasal sound"), as
+ *  the units written for apps that do listen ask. Every session, every
+ *  language; what the app did measure comes in a [PRONUNCIATION CHECK]. */
+export const CANT_HEAR_RULE =
+  "- You never hear the learner. You only read their words, so you know which words they said and nothing about how they sounded. Never say or hint how they sounded, good or bad: nothing about their pronunciation, accent, tone, rhythm, a vowel, an ending or a sound being right, clean, close or missing, nothing about what their lips, tongue or throat did, and never \"I heard you say\" or \"that sounded\" about their speech. This holds even where your instructions ask for feedback on a sound, and even if your own earlier turns did it. Praise what the words show instead: the right word, remembered without help, a whole sentence, a good question, another go. You can still explain how a sound is made while you model a word: as how it is said, never as what they did. The only exception is when the turn itself carries the app's own pronunciation check of their recording: then say what it says, and no more.";
+
 /** What a drill adds about the transcript: one short beginner's word on its
  *  own is what speech recognition gets wrong most ("un" heard as "Euh",
  *  "quatre" as "Cat"), and the frame's "feedback on the one sound" would
@@ -334,7 +342,7 @@ export function drillHearingRule(mode = "adult") {
   const other = mode === "kids"
     ? "say cheerfully which word that was, say the one you asked for once more, and move on"
     : "say kindly which word that was, without naming a sound, say the one you asked for once more, and let them try again within the retries your instructions allow";
-  return `- In this drill be generous about what you think you heard; this comes before what your instructions say about feedback on sounds. One short word said alone is the hardest thing for speech recognition: it often comes back as a similar-sounding word, a filler or a word of another language ("Euh" for "un", "Deal" for "deux", "Cat" for "quatre", and the same in every language). First check whether the transcript is a different word taught in this drill: then it is not a mishearing, even when the two sound alike or differ only in tone, so ${other}. Otherwise, when it could be a mishearing of the word you asked for, take it as that word: praise the try, say the word once more yourself, and move on, with no retry. Never quote a misheard word back, gloss it, or name a sound the learner got wrong or right on the strength of a transcript: you did not hear it. Help with a hard sound belongs before the try, when you model the word. Correct a sound only when a [PRONUNCIATION CHECK] block in the turn names the word. If the learner said they don't know, or nothing usable came through, help the way your instructions say.`;
+  return `- In this drill be generous about what you think you heard; this comes before what your instructions say about feedback on sounds. One short word said alone is the hardest thing for speech recognition: it often comes back as a similar-sounding word, a filler or a word of another language ("Euh" for "un", "Deal" for "deux", "Cat" for "quatre", and the same in every language). First check whether the transcript is a different word taught in this drill: then it is not a mishearing, even when the two sound alike or differ only in tone, so ${other}. Otherwise, when it could be a mishearing of the word you asked for, take it as that word: praise the try, say the word once more yourself, and move on, with no retry. Never quote a misheard word back or gloss it, and don't call the try close or a good effort, which tells them it was wrong. Help with a hard sound belongs before the try, when you model the word. If the learner said they don't know, or nothing usable came through, help the way your instructions say. When the turn carries the app's own hearing check of a word, follow that instead of this.`;
 }
 
 /** The one rule a Mandarin session adds when reading hints are switched
@@ -475,7 +483,7 @@ export function voiceTurnPrompt(history, message, clock = "", notes = []) {
   // Recall's blocks (the bank retrieval, a LOOKUP's results: scripts/
   // recall.mjs) after the clock, each delimited as data.
   const extra = (notes ?? []).filter((n) => typeof n === "string" && n.trim()).map((n) => `${n.trim()}\n\n`).join("");
-  return `${prior}[LEARNER]\n${said}\n\n${clock ? `${clock}\n\n` : ""}${extra}[DOJO MASTER]\nReply as the dojo master: tagged lines first (a CAST line just before anyone's first line), then any GLOSS, CHOICES and STAGE lines, in that order.`;
+  return `${prior}[LEARNER]\n${said}\n\n${clock ? `${clock}\n\n` : ""}${extra}[DOJO MASTER]\nReply as the dojo master: tagged lines first (a CAST line just before anyone's first line), then any GLOSS, CHOICES and STAGE lines, in that order${(notes ?? []).includes(ASK_REMINDER) ? ", and the ASK line last" : ""}.`;
 }
 
 /* ------------------------------ the reply side ----------------------------- */
@@ -718,7 +726,7 @@ function metaRest(re, rawLine) {
   const m = line.slice(0, 200).match(re);
   return m ? line.slice(m[0].length) : null;
 }
-const isMeta = (rawLine) => [GLOSS_RE, CHOICES_RE, STAGE_RE, CAST_RE, LOOKUP_RE].some((re) => metaRest(re, rawLine) != null);
+const isMeta = (rawLine) => [GLOSS_RE, CHOICES_RE, STAGE_RE, CAST_RE, LOOKUP_RE, ASK_RE].some((re) => metaRest(re, rawLine) != null);
 const GLOSS_RE = metaRe("GLOSS(?:ES)?");
 export const MAX_GLOSSES = 16;
 const GLOSS_TERM_CHARS = 200;
@@ -790,6 +798,9 @@ export function parseChoices(text) {
 
 // Where the session is, for the timeline: one part id from the plan.
 const STAGE_RE = metaRe("STAGE");
+
+// The word a drill's turn asks for (ld-b0cv): for the server alone.
+const ASK_RE = metaRe("ASK");
 
 // Who a voice tag now is, so the app can give it a voice of the right age.
 const CAST_RE = metaRe("CAST");
@@ -941,6 +952,45 @@ export function parseStage(text, ids) {
   return out;
 }
 
+/** Where a drill reply's line turns into its ASK label, or -1. Looser than
+ *  the other labels, since a missed one would say the answer aloud: in
+ *  brackets or quotes, with a full-width colon, or after spoken words on the
+ *  same line; in lower case only where a line starts with it. */
+function askAt(line) {
+  const at = line.search(/(?<![\p{L}\p{N}])ASK\*{0,2} ?[:：]/u);
+  if (at >= 0) return at;
+  return /^[^\p{L}\p{N}]{0,8}ask\*{0,2} ?[:：]/iu.test(line) ? line.search(/ask/i) : -1;
+}
+
+/** A drill's reply without its ASK lines: what may be spoken, shown and
+ *  stored. */
+export function stripAsk(text) {
+  return String(text).split(/\r?\n/).map((raw) => {
+    const line = squeeze(raw);
+    const at = askAt(line);
+    // With the bracket or quote that opened it, never the end of a word.
+    return at < 0 ? raw : line.slice(0, at).replace(/(^|\s)[(（["'`*_>「“\s]*$/u, "");
+  }).join("\n");
+}
+
+/** A drill turn's ASK line, as written, or null; the last one wins.
+ *  drill-hearing.mjs readAsk says what may be used of it. */
+export function parseAsk(text) {
+  let out = null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = squeeze(raw);
+    const at = askAt(line);
+    if (at >= 0) out = line.slice(at).replace(/^[^:：]*[:：]/, "").trim() || null;
+  }
+  return out;
+}
+
+/** The last thing in every drill turn's prompt: its ASK lines are not in the
+ *  replayed history (the browser never sees them), so without this the model
+ *  stops writing them. */
+export const ASK_REMINDER =
+  "If your turn ends by asking the learner to say one word or short phrase in the target language, end it with one line, ASK: and exactly that word or phrase, for example ASK: gracias. Write it when you ask from the meaning too: the app keeps it, the learner never sees or hears it. No ASK line for any other question.";
+
 /** The adapter's section naming this session's parts (none without a plan). */
 export function planDirective(plan, { drill = false } = {}) {
   if (!Array.isArray(plan) || !plan.length) return "";
@@ -1086,7 +1136,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
   // merged each term into the row before it and paired every meaning with
   // the next term. Only an untagged line continues the row.
   let tagged = false;
-  for (const rawLine of String(text).split(/\r?\n/)) {
+  for (const rawLine of (opts.drill ? stripAsk(text) : String(text)).split(/\r?\n/)) {
     if (!rawLine.trim() || isMeta(rawLine)) continue;
     let raw = squeeze(rawLine);
     const marks = [...raw.matchAll(TIMING_RE)];
@@ -1186,7 +1236,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
 /* ---------------------------- a reply as it comes --------------------------- */
 
 // The labels that come after all the spoken lines (the adapter's order).
-const TRAILING_META = [GLOSS_RE, CHOICES_RE, STAGE_RE];
+const TRAILING_META = [GLOSS_RE, CHOICES_RE, STAGE_RE, ASK_RE];
 
 /**
  * The spoken lines of a reply that is still being written, each handed out

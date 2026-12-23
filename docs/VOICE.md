@@ -210,7 +210,8 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   narrator take a plausible mishearing as the word, never another word of
   the drill (馬 for 媽), and correct a sound only on a
   [PRONUNCIATION CHECK] (`drillHearingRule`); the recap is told the same
-  (`extractionPrompt`'s `drill`).
+  (`extractionPrompt`'s `drill`). A short word that still comes back as
+  something else is compared with the recording: §Hearing a drill's words.
   Only Scribe
   reads anything: other providers skip the reads. A direct request to
   the dojo master (native language) sends no id, so no hints. Scribe's
@@ -1598,6 +1599,53 @@ app honours.
   provider, including whether either kind of slowing (the provider's, or
   the browser's time-stretch) bends Mandarin tones, now also at the
   playback speed's 0.75× (0.6× on a slow piece).
+
+
+## Hearing a drill's words
+
+One vowel said alone ("un", "eau") is heard as a filler ("Euh") even with
+hints, so a First steps drill checks the recording itself (ld-b0cv; rules
+`scripts/drill-hearing.mjs`, server `web/server/drillHearing.ts`; no
+migration).
+
+- **What was asked for.** Each drill turn ends with an `ASK:` line naming the
+  word the learner should say (`ASK_REMINDER`, `parseAsk`). The server keeps
+  it in memory, one per conversation. It is never sent to the browser, spoken
+  or stored: it can be the answer to a recall question (`stripAsk` also takes
+  out one written loosely, in brackets or at the end of a spoken line). It is
+  dropped as the next reply starts to play.
+- **The check.** When the transcript isn't that word, holds no other word the
+  drill taught (read for either transcription provider; unknown, no check),
+  isn't two words of the learner's own language, and the word is short enough to be misheard, Azure scores the
+  recording against it before the words go back to the page (at most
+  `HEARING.waitMs`). A match (no error, nothing extra
+  said, `ACCEPT_SCORE` or more) makes the
+  transcript that word, everywhere. In a test of 47 synthetic French and
+  Italian clips, right words by native voices scored 78 or more, "euh" for a
+  French word 0, and other wrong words said alone 50 or less. No real
+  learner's voice was measured.
+- **Tiny words in a phrase.** The drill frames (`content/frame-drill.md`,
+  `content/kids/frame-drill.md`) have a word of one short syllable said alone
+  by the narrator, then practised and recalled inside a tiny phrase ("un
+  café"), which speech recognition hears far better; `ASK:` is then the
+  phrase.
+- **How sure anyone can be** (`hearability`, from the spelling): `hard` (one
+  tiny word), `fair` (a short word), `clear` (longer, or several words). With
+  no match, or no check, the turn's prompt gets a `[HEARING CHECK]` block: a
+  hard word is never called wrong, and is tried again inside a tiny phrase; a
+  fair one "didn't come through" and gets one more go; a clear one's
+  transcript is mostly trusted. Kids are cheered and move on.
+  The block is only for the last recording's own words, never a typed answer
+  or a number in digits. The live tone or word check scores a drill's
+  recording only when its transcript is the word asked for.
+- **Where it runs.** Languages the word check measures (`wordCheckLocale`),
+  with Azure's keys and the coaching dial not off. Elsewhere (Mandarin, whose
+  tones Azure's score wouldn't tell apart; Greek) only the block's guidance
+  applies. A restart forgets the word, and the next answer isn't checked.
+
+The dojo master never hears the learner, in any session: `CANT_HEAR_RULE`
+keeps it from praising or correcting a sound it only read, unless a
+`[PRONUNCIATION CHECK]` says so.
 
 ## Saved conversations
 
