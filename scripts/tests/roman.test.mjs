@@ -10,6 +10,7 @@ import { cleanRoman, dirOf, romanFor, romanMode, romanRule, splitTail } from "..
 import { ROMAN_SOUNDS, soundsIn } from "../../web/src/script/roman-sounds.ts";
 import { romanLayout } from "../../web/src/script/roman.ts";
 import { settleRoman } from "../../web/server/hints.ts";
+import { glossCaptures } from "../phrases.mjs";
 import { parseGlosses, replayReading, voiceAdapter, voiceTurnPrompt } from "../voice.mjs";
 
 test("which languages get one, and the default shows it on phrases only", () => {
@@ -45,6 +46,38 @@ test("cleanRoman: Latin spelling of a term in the script, tidied; anything else 
   for (const [term, raw, loc] of [["مرحبا", "مرحبا", "ar-SA"], ["hello", "hello", "ar-SA"], ["مرحبا", "", "ar-SA"], ["مرحبا", undefined, "ar-SA"], ["مرحبا", "x | y = z", "ar-SA"], ["не", "a".repeat(80), "ru-RU"], ["Здравствуйте", "z", "ru-RU"], ["oui", "wi", "fr-FR"]]) {
     assert.equal(cleanRoman(term, raw, loc), null, `${term} / ${raw}`);
   }
+});
+
+test("cleanRoman keeps digits, drops any script's punctuation, and reads a plain ' as the letter it stands for", () => {
+  for (const [loc, term, raw, want] of [
+    ["ar-SA", "الساعة 3", "as-sāʿa 3", "as-sāʿa 3"],
+    ["ru-RU", "мне 5 лет", "mne 5 let", "mne 5 let"],
+    ["ar-SA", "كيف حالك؟", "kayfa ḥāluk؟", "kayfa ḥāluk"],
+    ["hi-IN", "पानी चाहिए।", "pānī chāhie।", "pānī chāhie"],
+    ["ar-SA", "السلام عليكم", "as-salāmu 'alaykum", "as-salāmu ʿalaykum"],
+    ["ar-SA", "سؤال", "su'āl", "suʾāl"],
+    ["ar-SA", "أمل", "'amal", "amal"],
+    ["ru-RU", "день", "den′", "den'"],
+    ["ru-RU", "объявление", 'ob"yavléniye', "ob'yavléniye"],
+    ["ru-RU", "Это — кофе", "éto — kófe", "éto kófe"],
+    ["ru-RU", "пять - шесть", "pyat' - shest'", "pyat' shest'"],
+  ]) assert.equal(cleanRoman(term, raw, loc), want, term);
+  assert.equal(cleanRoman("5 6", "5 6", "ru-RU"), null, "no letters, no spelling");
+});
+
+test("a spelling that is shown is also kept: in the replay and in the bank", () => {
+  for (const [loc, term, raw] of [
+    ["ru-RU", "чуть-чуть", "chut'-chut'"], ["ar-SA", "السلام عليكم", "as-salāmu 'alaykum"], ["ja-JP", "んです", "'n desu"],
+    ["ru-RU", "5 рублей", "5 rubléy"], ["hi-IN", "हाँ", "hā̃"], ["ko-KR", "물 주세요", "mul juseyo"], ["el-GR", "καλημέρα", "kaliméra"],
+  ]) {
+    const kept = cleanRoman(term, raw, loc);
+    assert.ok(kept, term);
+    assert.equal(replayReading(kept), kept, term);
+    assert.equal(glossCaptures([{ term, meaning: "m", reading: kept }], [], loc)[0].reading, kept, term);
+  }
+  const long = cleanRoman("это слово ".repeat(14), "éto slóvo ".repeat(14), "ru-RU");
+  assert.ok(long.length > 120);
+  assert.equal(replayReading(long), long);
 });
 
 test("a GLOSS line's spelling is read off the term, kept with it, and replayed", () => {
@@ -89,9 +122,26 @@ test("the sound guide: every entry is in its script, spelled as the app spells, 
     for (const p of set.pairs) assert.notEqual(p.words[0].roman, p.words[1].roman, p.about);
     assert.ok(set.pairs.length >= 3);
   }
-  assert.deepEqual(soundsIn("ar", "marḥaban").map((s) => s.roman), ["ḥ"]);
-  assert.deepEqual(soundsIn("hi", "ṭhaṇḍā").map((s) => s.roman), ["ā", "ḍ", "ṇ", "ṭh"], "ṭh is not also ṭ");
-  assert.deepEqual(soundsIn("ko", "bap"), []);
-  assert.deepEqual(soundsIn("ru", "yábloko").map((s) => s.roman), ["ó", "ya"]);
-  assert.deepEqual(soundsIn("el", "dhéka").map((s) => s.roman), ["é", "dh"]);
+  const has = (lang, roman, term) => soundsIn(lang, roman, term).map((x) => (lang === "ru" && x.roman === "y" ? x.native : x.roman));
+  // Each entry is found in its own example.
+  for (const [lang, set] of Object.entries(ROMAN_SOUNDS))
+    for (const x of set.groups.flatMap((g) => g.sounds)) if (x.when) assert.ok(soundsIn(lang, x.word.roman, x.word.text).includes(x), `${lang} ${x.roman} in ${x.word.text}`);
+  assert.deepEqual(has("ar", "marḥaban", "مرحبا"), ["ḥ"]);
+  assert.deepEqual(has("ar", "qalb", "قلب"), ["q"]);
+  assert.deepEqual(has("ar", "marra", "مرة"), ["kk"]);
+  assert.deepEqual(has("ar", "ashal", "أسهل"), [], "s and h, not sh");
+  assert.deepEqual(has("hi", "ṭhaṇḍā", "ठंडा"), ["ā", "ḍ", "ṇ", "ṭh"], "ṭh is not also ṭ");
+  assert.deepEqual(has("ja", "sumimasen", "すみません"), []);
+  assert.deepEqual(has("ja", "ikimasu", "行きます"), ["su"]);
+  assert.deepEqual(has("ja", "gakkō", "学校"), ["ō", "tt"]);
+  assert.deepEqual(has("ja", "matcha", "抹茶"), ["tt"]);
+  assert.ok(!has("ko", "hanguk", "한국").includes("ng"), "n, then g");
+  assert.ok(!has("ko", "hangeul", "한글").includes("eo"));
+  assert.deepEqual(has("ko", "bang", "방"), ["b", "ng"]);
+  assert.deepEqual(has("ko", "muri", "물이"), ["r"]);
+  assert.deepEqual(has("ru", "yábloko", "яблоко"), ["ó", "ya"]);
+  assert.deepEqual(has("ru", "nóvyy", "новый"), ["ó", "ы", "й"]);
+  assert.deepEqual(has("ru", "sovétskiy", "советский"), ["ó", "й"], "t and s, not ts");
+  assert.deepEqual(has("ru", "myáso", "мясо"), ["ó"]);
+  assert.deepEqual(has("el", "dhéka", "δέκα"), ["é", "dh"]);
 });

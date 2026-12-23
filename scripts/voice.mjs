@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "./content.mjs";
+import { isSpelling } from "../web/shared/roman.ts";
 // The session's parts live in plan.mjs (no imports) so the assembler can
 // read them for the Time budget without pulling in this module.
 export { sessionPlan, MINUTE_CHOICES } from "./plan.mjs";
@@ -740,9 +741,6 @@ const GLOSS_MEANING_CHARS = 300;
 const HINT_RE = /^(.*\p{Script=Han}.*?)\s*[[［]\s*([\p{L}\p{M}0-9 '’:·-]{1,120}?)\s*[\]］]$/u;
 /** "شكرا [shukran]": a term and its Roman spelling (web/shared/roman.ts). */
 const ROMAN_RE = /^([^[\]［］]+?)\s*[[［]([^[\]［］]{1,300})[\]］]$/u;
-/** The longest reading hint kept from a reply or a replay. */
-export const GLOSS_READING_CHARS = 120;
-
 /** The GLOSS line(s) of a reply as `{term, meaning}`: "term = meaning"
  *  entries split on "|", <t> marks dropped, duplicates (by term, ignoring
  *  case) dropped, capped at MAX_GLOSSES. A malformed entry is skipped, not
@@ -1116,9 +1114,9 @@ export const replayLine = (s) => oneLine(s).slice(0, REPLAY_MAX_CHARS);
  *  a slot prefix); anything else is dropped. */
 export const replayStage = (v) => (typeof v === "string" && /^[A-Za-z0-9:_.-]{1,80}$/.test(v) ? v : "");
 
-/** A replayed gloss's reading hint or Roman spelling, if it is one: syllables
- *  and spaces, hyphens and apostrophes inside. */
-export const replayReading = (v) => (typeof v === "string" && v.length <= GLOSS_READING_CHARS && /^[\p{L}\p{M}]+(?:[-' ][\p{L}\p{M}]+|' [\p{L}\p{M}]+)*'?$/u.test(v) ? v : "");
+/** A replayed gloss's reading hint or Roman spelling, if it is one: nothing
+ *  in it can close its brackets or start a line (roman.ts isSpelling). */
+export const replayReading = (v) => (typeof v === "string" && isSpelling(v) ? v : "");
 
 /** A turn's glosses as the GLOSS line it came with, for the replay: a kept
  *  reading hint goes back in its brackets, so the dojo master keeps seeing

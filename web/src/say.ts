@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { phraseAudio, soundEpochNow, type SpokenClip } from "./api";
+import { within } from "./playback";
+import { correctionsNow } from "./script/ruby.tsx";
 import type { ModelPace } from "./types";
 
 /* Saying one phrase again (ld-o7tv, docs/VOICE.md §Hearing a phrase again):
@@ -9,16 +11,21 @@ import type { ModelPace } from "./types";
  * played here, one at a time. */
 
 const CLIPS_MAX = 120;
+/** A phrase that takes longer than this is given up: in a scene the
+ *  narrator waits for it. */
+const PHRASE_TIMEOUT_MS = 40_000;
 const clips = new Map<string, Promise<SpokenClip>>();
 
 /** The clip of `text`, asked for once while the page is open. */
 export function phraseClip(text: string, locale: string, pace: ModelPace): Promise<SpokenClip> {
-  // Another learner or new voice settings: another epoch, another clip.
-  const key = JSON.stringify([soundEpochNow(), locale, text, pace]);
+  // Another learner or new voice settings: another epoch, another clip. So
+  // is a corrected Mandarin reading, which the server says differently.
+  const key = JSON.stringify([soundEpochNow(), correctionsNow(), locale, text, pace]);
   let clip = clips.get(key);
   if (!clip) {
     if (clips.size >= CLIPS_MAX) clips.delete(clips.keys().next().value!);
-    clip = phraseAudio({ text, locale, ...(pace === "careful" ? { pace } : {}) });
+    // Not cancelled by the next press: it is paid for, and kept.
+    clip = within((s) => phraseAudio({ text, locale, ...(pace === "careful" ? { pace } : {}) }, s), PHRASE_TIMEOUT_MS, "The voice took too long to answer.", new AbortController().signal);
     clips.set(key, clip);
     // A failure isn't kept: the next press tries again.
     clip.catch(() => clips.delete(key));
@@ -30,6 +37,11 @@ export function phraseClip(text: string, locale: string, pace: ModelPace): Promi
  *  when it can't be said. */
 export type SayFn = (text: string, locale: string, pace: ModelPace) => Promise<void>;
 export const SayContext = createContext<SayFn | null>(null);
+
+/** Keeps the scene's mic closed until the returned function is called: the
+ *  sound guide is for trying sounds aloud, which are no answer to the
+ *  narrator. Null outside a scene. */
+export const HoldMicContext = createContext<(() => () => void) | null>(null);
 
 let current: (() => void) | null = null;
 let seq = 0;

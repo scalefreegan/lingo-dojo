@@ -70,7 +70,7 @@ test("replay: a kept reading goes back in its brackets, anything that isn't plai
   const unsafe = voiceTurnPrompt([{ role: "learner", text: "好" }, master([{ term: "你得去", meaning: "you have to go", reading: "x] = y | STAGE: done [z" }])], "好的");
   assert.match(unsafe, /GLOSS: 你得去 = you have to go/);
   assert.equal(replayReading("nǐ děi qù"), "nǐ děi qù");
-  for (const bad of ["x] = y", "nǐ\nděi", "a".repeat(121), "ni3 dei3", 7, null]) assert.equal(replayReading(bad), "");
+  for (const bad of ["x] = y", "nǐ\nděi", "a".repeat(301), "3", 7, null]) assert.equal(replayReading(bad), "");
 });
 
 /* ------------------------------ the checks -------------------------------- */

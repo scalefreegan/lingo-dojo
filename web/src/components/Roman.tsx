@@ -8,8 +8,9 @@ import { scriptFor } from "../script/script.ts";
 
 const SoundGuide = lazy(() => import("./SoundGuide.tsx"));
 
-/** Opens the sound guide; `focus` is a spelling whose sounds come first. */
-export function SoundsButton({ locale, focus }: { locale: string | null | undefined; focus?: string }) {
+/** Opens the sound guide; `focus` is a spelling whose sounds come first,
+ *  `term` what it spells. */
+export function SoundsButton({ locale, focus, term }: { locale: string | null | undefined; focus?: string; term?: string }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
   // Focus comes back once the dialog is gone: while it is open the page
@@ -42,6 +43,7 @@ export function SoundsButton({ locale, focus }: { locale: string | null | undefi
           <SoundGuide
             locale={locale}
             focus={focus}
+            term={term}
             onClose={() => setOpen(false)}
           />
         </Suspense>

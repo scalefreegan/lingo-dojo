@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useContext, useEffect, useRef, useState } from "react";
 import { romanFor } from "../../shared/roman.ts";
 import { ROMAN_SOUNDS, soundsIn, type Sound, type SoundSet, type Word } from "../script/roman-sounds.ts";
 import { useScript, useZhReader } from "../script/ruby.tsx";
 import { scriptFor } from "../script/script.ts";
-import { useSay } from "../say";
+import { HoldMicContext, useSay } from "../say";
 import SoundChart from "./SoundChart.tsx";
 import { Button } from "./ui";
 
@@ -115,14 +115,16 @@ function EarTrainer({ pairs, locale, say }: { pairs: SoundSet["pairs"]; locale: 
   );
 }
 
-export default function SoundGuide({ locale, focus, onClose }: { locale: string; focus?: string; onClose: () => void }) {
+export default function SoundGuide({ locale, focus, term, onClose }: { locale: string; focus?: string; term?: string; onClose: () => void }) {
   const { kids } = useScript();
   const say = useSay();
   const zhHere = scriptFor(locale)?.id === "zh";
   const zh = useZhReader(zhHere);
   const roman = romanFor(locale);
   const set = roman && ROMAN_SOUNDS[roman.lang];
-  const mine = roman && focus ? soundsIn(roman.lang, focus) : [];
+  const mine = roman && focus && term ? soundsIn(roman.lang, focus, term) : [];
+  const holdMic = useContext(HoldMicContext);
+  useEffect(() => holdMic?.(), [holdMic]);
   const dialog = useRef<HTMLDialogElement>(null);
   const pressedBackdrop = useRef(false);
   useEffect(() => {

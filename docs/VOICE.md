@@ -743,9 +743,12 @@ no migration). Mandarin keeps its pinyin and zhuyin.
   Russian and Greek). On 14 first turns with the real model (2026-12-23, six
   languages and Egyptian) every gloss had one; nobody but Claude has judged
   them.
-- **What is checked.** `cleanRoman`: Latin letters only, for a term in the
-  script, of a believable length. A wrong vowel can't be caught. It is kept
-  as the gloss's and the bank phrase's `reading`. Sessions and phrases from
+- **What is checked.** `cleanRoman`: Latin letters (and digits) only, for a
+  term in the script, of a believable length; punctuation goes, and a plain
+  ' in Arabic becomes the ʿ or ʾ it stands for. A wrong vowel can't be
+  caught. It is kept as the gloss's and the bank phrase's `reading`; the
+  replay and the bank ask for the same form (`isSpelling`), so a spelling
+  that is shown is also kept. Sessions and phrases from
   before have none until the phrase comes up again.
 - **Where it shows.** The Readings switch (the `ruby` choice): Off; Phrases
   (the default): the phrase list, the definition box, the phrase bank, a
@@ -760,8 +763,12 @@ no migration). Mandarin keeps its pinyin and zhuyin.
 own sounds first), opens `SoundGuide.tsx`: each letter and mark of that
 spelling, how it is made, a word to hear, and **Train your ear**, which says
 one of two words a single sound apart. The contents are fixed
-(`web/src/script/roman-sounds.ts`); nothing is stored or scored. Mandarin
-opens its sound chart.
+(`web/src/script/roman-sounds.ts`), checked against dictionaries by Claude
+and by no fluent speaker; nothing is stored or scored. A word's own sounds
+(`soundsIn`) are read from its spelling and, where that can't say, from the
+word (`when`): *hanguk* (한국) has no ng. While the guide is open the scene's
+mic stays closed (`HoldMicContext`), so a sound tried aloud is never sent as
+an answer; hands-free opens it again after. Mandarin opens its sound chart.
 
 ### Hearing a phrase again (ld-o7tv)
 
@@ -769,7 +776,8 @@ opens its sound chart.
 box, in every language (`SayButtons.tsx`, `web/src/say.ts`). Nothing plays
 until pressed. `POST /api/voice/phrase` says at most 200 characters in the
 narrator's saved or default voice (not the scene's drawn cast) through the
-audio cache, so each is paid for once per voice and speed. Slow is the
+audio cache, so each is paid for once per voice and speed; a busy server (429)
+is asked again, and a corrected Mandarin reading makes a new clip. Slow is the
 careful pace; a voice that can't slow down is slowed by the page
 (`X-Lingo-Playback-Rate`). In a scene it borrows the floor as ▶ on a line
 does (§Playback): the narrator waits and goes on, a recording is dropped.

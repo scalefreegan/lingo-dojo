@@ -191,6 +191,8 @@ export function noteMyReading(languageId: string, r: MyReading): void {
 // The snapshots twice: also as the server snapshot, so the pieces render
 // to static markup (scripts/tests/kids-marks.test.mjs).
 const versionNow = () => correctionsVersion;
+/** Changes whenever a reading does (say.ts keys its clips by it). */
+export const correctionsNow = versionNow;
 const readerNow = () => zh;
 /** The version of the corrections (a dependency for reads). */
 export const useCorrectionsVersion = () => useSyncExternalStore(subscribe, versionNow, versionNow);

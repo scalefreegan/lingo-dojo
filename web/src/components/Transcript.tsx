@@ -410,7 +410,7 @@ const TranscriptRow = memo(function TranscriptRow({
                 {romanFor(locale) && picked.gloss.reading && (
                   <span className="flex flex-wrap items-center gap-2">
                     <RomanLine reading={picked.gloss.reading} locale={locale} />
-                    <SoundsButton locale={locale} focus={picked.gloss.reading} />
+                    <SoundsButton locale={locale} focus={picked.gloss.reading} term={picked.gloss.term} />
                   </span>
                 )}
               </span>

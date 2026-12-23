@@ -158,7 +158,7 @@ export function CharTerm({ text, locale, className = "", reading }: { text: stri
   // the card opened from a character leads with it.
   const hints = hintFor(text, reading);
   const ruby = useRuby(text, locale, hints);
-  if (!locale || !scriptFor(locale)) return <span className={`${className} inline-block`} dir={dirOf(locale)} lang={locale ?? undefined}>{text}</span>;
+  if (!locale || !scriptFor(locale)) return <span className={`${className} ${dirOf(locale) ? "inline-block" : ""}`} dir={dirOf(locale)} lang={locale ?? undefined}>{text}</span>;
   const out = [];
   let plain = "";
   let at = 0;

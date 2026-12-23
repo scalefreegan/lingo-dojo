@@ -26,7 +26,7 @@ import type {
 } from "../types";
 import { useCopyStatus } from "../useCopyStatus";
 import { MAX_MINUTES, validMinutes } from "../draft";
-import { phraseClip, SayContext, type SayFn } from "../say";
+import { HoldMicContext, phraseClip, SayContext, type SayFn } from "../say";
 import { clipKey, floor, nextAfterReplay, restOf, sessionStatus, tellWhile, until, within, type Delivery, type Phase, type Rest, type Status, type Voice } from "../playback";
 import { conversationFate, redrawAdopted, turnsSettled } from "../conversationLife";
 import { keepPage } from "../keepPage";
@@ -380,6 +380,24 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     sayRef.current = sayPhrase;
   });
   const onSay = useCallback<SayFn>((text, at, pace) => sayRef.current(text, at, pace), []);
+  // The mic while the sound guide is open (say.ts HoldMicContext): `want` is
+  // a hands-free opening that came meanwhile, made good when it closes.
+  const micHold = useRef({ held: false, want: false });
+  const holdRef = useRef({ hold: () => {}, release: () => {} });
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
+  useEffect(() => {
+    holdRef.current = { hold: holdMic, release: releaseMic };
+  });
+  const onHoldMic = useCallback(() => {
+    holdRef.current.hold();
+    return () => holdRef.current.release();
+  }, []);
   const onReplay = useCallback((i: number, j: number, lines: VoiceLine[]) => void replayRef.current(i, j, lines), []);
   // The session's parts (from the server, each turn) and where it is now.
   const [plan, setPlan] = useState<VoicePlanItem[]>(restored?.plan ?? []);
@@ -2014,8 +2032,25 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
 
   /** Hands-free: once the dojo master has finished, the mic opens again. */
   function listenAgain() {
+    micHold.current.want = micHold.current.held;
+    if (micHold.current.held) return;
     const s = settingsRef.current;
     if (s?.handsFree && s.turn === "pause" && activeRef.current) void startListening();
+  }
+
+  /** The sound guide opened: a recording is dropped, as it would take the
+   *  sounds tried there for an answer. So is the "yes?" before one. */
+  function holdMic() {
+    const p = phaseRef.current;
+    const mic = p === "recording" || p === "opening";
+    micHold.current = { held: true, want: mic && !directRef.current };
+    if (mic || (p === "speaking" && !talk.delivery)) stopAll();
+  }
+
+  /** …and closed. A phrase or a reply still going opens the mic at its end. */
+  function releaseMic() {
+    micHold.current.held = false;
+    if (micHold.current.want && !unmounted.current && !talk.replaying && phaseRef.current === "idle") listenAgain();
   }
 
   /** Keyboard focus after a control that is about to go (a notice's action,
@@ -2237,6 +2272,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const failure: { e?: unknown } = {};
     await borrowFloor(async (signal) => {
       setVoice("making");
+      // The line it interrupts is not the one being said now.
+      setPlaying(null);
       const clip = await until(phraseClip(text, at, pace), signal);
       if (!clip || signal.aborted) return;
       const url = URL.createObjectURL(clip.blob);
@@ -2273,7 +2310,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       if (turn.release()) {
         setReplaying(false);
         setPlaying(null);
-        if (reopen && gen === genRef.current && phaseRef.current === "idle") listenAgain();
+        if ((reopen || micHold.current.want) && gen === genRef.current && phaseRef.current === "idle") listenAgain();
       }
     }
   }
@@ -2486,6 +2523,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   return (
     // Before Start there is only a button and settings: they keep the page's
     // reading width rather than stretching across a wide screen.
+    <HoldMicContext.Provider value={onHoldMic}>
     <SayContext.Provider value={onSay}>
     <div className={`flex flex-col gap-3 lg:flex-row lg:items-start ${started ? "" : "mx-auto w-full max-w-3xl"}`}>
     {started && plan.length > 0 && (
@@ -3009,6 +3047,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     )}
     </div>
     </SayContext.Provider>
+    </HoldMicContext.Provider>
   );
 }
 
