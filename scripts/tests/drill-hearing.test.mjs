@@ -4,6 +4,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { REPO_ROOT } from "../content.mjs";
 import { HEARING_OPEN, heardAsked, hearability, hearingBlock, matchesAsked, readAsk, worthChecking } from "../drill-hearing.mjs";
 import { CANT_HEAR_RULE, parseAsk, parseVoiceReply, replyStream, voiceAdapter } from "../voice.mjs";
 
@@ -63,4 +66,11 @@ test("the ASK line is read by the server and never spoken, streamed or shown", (
 
 test("no session's dojo master claims to hear the learner", () => {
   for (const mode of ["adult", "kids"]) for (const drill of [false, true]) assert.ok(voiceAdapter(mode, { drill }).includes(CANT_HEAR_RULE));
+});
+
+test("both drill frames practise a tiny word inside a phrase; a joined pair is a phrase the transcript is trusted on", () => {
+  for (const f of ["content/frame-drill.md", "content/kids/frame-drill.md"]) assert.match(fs.readFileSync(path.join(REPO_ROOT, f), "utf8"), /A tiny word/, f);
+  for (const [w, loc] of [["un café", "fr-FR"], ["null, eins", "de-DE"], ["영, 일", "ko-KR"], ["एक चाय", "hi-IN"]]) assert.equal(hearability(readAsk(w), loc), "clear", w);
+  assert.ok(heardAsked("Null eins.", "null, eins", "de-DE"));
+  assert.ok(heardAsked("eins, eins", "eins", "de-DE"));
 });

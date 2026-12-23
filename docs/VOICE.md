@@ -1620,6 +1620,11 @@ migration).
   Italian clips, right words by native voices scored 78 or more, "euh" for a
   French word 0, and other wrong words said alone 50 or less. No real
   learner's voice was measured.
+- **Tiny words in a phrase.** The drill frames (`content/frame-drill.md`,
+  `content/kids/frame-drill.md`) have a word of one short syllable said alone
+  by the narrator, then practised and recalled inside a tiny phrase ("un
+  café"), which speech recognition hears far better; `ASK:` is then the
+  phrase.
 - **How sure anyone can be** (`hearability`, from the spelling): `hard` (one
   tiny word), `fair` (a short word), `clear` (longer, or several words). With
   no match, or no check, the turn's prompt gets a `[HEARING CHECK]` block: a
