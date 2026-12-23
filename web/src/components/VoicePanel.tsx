@@ -1043,6 +1043,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       forget(c.id);
     }
     if (convRef.current?.id !== c.id) return false;
+    // A turn stored as the page went counts for End's recap like any other.
+    if (stored.some((t) => t.role === "learner" && t.text.trim())) answeredRef.current = c.id;
     if (over) {
       convRef.current = null;
       setSaving((s) => (s?.on ? null : s));
@@ -2428,7 +2430,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       setSaving({ on: true });
       setOpenAgain(true);
     } catch (e) {
-      setError(errText(e));
+      // Ended or restarted meanwhile: the failed swap is no longer news.
+      if (sessionEpoch.current === epoch) setError(errText(e));
     } finally {
       setRedrawing(false);
     }
@@ -2463,7 +2466,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // no recap to wait for, and it isn't in History.
   const recapGone = useCallback(() => {
     setRecapId(null);
-    setSaving(null);
+    setSaving((s) => (s?.on ? null : s));
   }, []);
 
   // End it and pick another, from Home (ld-1rx4): each press ends once.
