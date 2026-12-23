@@ -42,6 +42,7 @@ export default function HomeView({
   minuteChoices,
   onMinutes,
   onStart,
+  onEndScene,
   onStartPractice,
   onTab,
   panel,
@@ -71,6 +72,8 @@ export default function HomeView({
   onMinutes: (minutes: number | null) => void;
   /** Start the scene (App startScene): the Go tab, started. */
   onStart: () => void;
+  /** End the scene that is going, and open the picker (App endAndPick). */
+  onEndScene: () => void;
   /** Start practice with the card's choices (App: the Practice tab, started). */
   onStartPractice: () => void;
   onTab: (t: Tab) => void;
@@ -179,6 +182,11 @@ export default function HomeView({
               <Button variant="primary" className={BIG} onClick={() => onPanel("scene")} aria-expanded={panel === "scene"} data-testid="home-pick">
                 Pick a scene
               </Button>
+            )}
+            {live && (
+              <button type="button" className={QUIET} onClick={onEndScene} title="The scene ends and stays in History" data-testid="home-end-scene">
+                End it and pick another
+              </button>
             )}
             {sceneTitle && !live && (
               <>

@@ -55,8 +55,8 @@ opening as soon as the voice settings are in.
   (ld-8fh, in place of the strip that sat under the tabs). The session reports which it is
   (`SceneStatus`: `idle`, `live`, `ended`).
 - **After one has ended** the press makes way for the next as Restart does
-  (the ended one is in History) and starts it. The recap card's **New
-  session** is the same press.
+  (the ended one is in History) and starts it. **Play it again**, above the
+  recap, is the same press.
 - **A reload's session** is gone on with, not started over: a press waits
   until it is known whether one was kept.
 - **A session open in another tab** of this browser: a press on Home or in
@@ -87,7 +87,8 @@ active language, then two cards.
 
 - **Jump into a scene** (kids: Play a scene): the scene the draft holds, and
   **Start the scene**, the same one press as everywhere else (above). While a
-  session is going the card says so and its button is **Back to the scene**.
+  session is going the card says so and its buttons are **Back to the scene**
+  and **End it and pick another** (ld-1rx4).
   With no scene picked the button is **Pick a scene**; with an empty random
   pool it is off and the card says why. After a scene has ended **See your
   last recap** leads to Go, where its recap stays until the next one starts.
@@ -1743,8 +1744,16 @@ pack, as played, into the Go tab.
   reply had them. Turns are numbered by their place on screen, so `idx`
   stays gap-free and in order. A session is capped at 2000 history entries
   (a 413 past that; Restart starts a new one).
-- **End.** End (beside Restart) finishes the session: the transcript stays
-  to read and copy, and New session starts the next. Restart, Close,
+- **End.** **End scene** (always out in the talk dock, on a phone too;
+  ld-1rx4) finishes the session: the transcript stays to read and copy, and
+  **Pick another scene** (Home's picker) or **Play it again** (a random
+  scene's Draw another scene) comes next. In the closing part (a debrief, a
+  kids ending: `inClosingPart`) the dock also asks whether you are finished,
+  with the same button; the app never ends a scene by itself. Home's scene
+  card has **End it and pick another** while one is going: it ends the
+  session (`endSeq`) and opens the picker, and the recap is that of the
+  conversation leaving Go had already closed (`continuesRef`). Close shows
+  only while no scene is going. Restart, Close,
   leaving the Go tab and a learner or language switch (or logging out) end
   the conversation too. The page going does not (§Reload): a session nobody
   comes back to ends with its two idle hours, below.

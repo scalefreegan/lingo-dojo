@@ -1,7 +1,7 @@
 /* The Go tab's session, kept so a reload brings it back (docs/VOICE.md
  * §Reload). What is on screen is this browser's, so it is kept here, under
  * the language profile's own key: written as the session goes, dropped when
- * it is over (New session, Close, a switch of learner or language, two idle
+ * it is over (Play it again, Close, a switch of learner or language, two idle
  * hours), read once when the Go tab is drawn.
  *
  * Pure but for the storage and the lock at the end, so `node --test` covers

@@ -1,5 +1,5 @@
-/* Home's words (HomeView.tsx), apart from the page so `node --test` covers
- * them (scripts/tests/home.test.mjs). */
+/* Home's words (HomeView.tsx), and when Go offers to end the scene, apart
+ * from the pages so `node --test` covers them (scripts/tests/home.test.mjs). */
 
 import type { PracticeDirection, PracticeMode, PracticeStats } from "../shared/practice.ts";
 
@@ -40,4 +40,13 @@ export function practiceLine(s: Pick<PracticeStats, "due" | "new" | "left">, clo
   if (s.due > 0) return "Today's limit is reached. More after 4 a.m.";
   if (s.left.new === 0) return "Nothing is due right now, and today's new cards are done.";
   return "Nothing is due right now.";
+}
+
+/** The session is in its closing part (a debrief, a kids ending; the
+ *  CLOSING_KINDS of scripts/plan.mjs), with no part after it: where the Go
+ *  tab offers to end the scene. A plan that closes on something else (a last
+ *  beat) never says so, as nothing marks when that is over. */
+export function inClosingPart(plan: { id: string; kind: string }[], stage: string | null): boolean {
+  const last = plan[plan.length - 1];
+  return !!last && last.id === stage && (last.kind === "debrief" || last.kind === "ending");
 }

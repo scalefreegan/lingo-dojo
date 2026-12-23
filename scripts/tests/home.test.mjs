@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { practiceAsk, practiceLine } from "../../web/src/home.ts";
+import { inClosingPart, practiceAsk, practiceLine } from "../../web/src/home.ts";
 import { LIVE_MAX_AGE_MS, goingOn, parseLive } from "../../web/src/liveSession.ts";
 
 const stats = (due, fresh, left = { new: 20, reviews: 100 }) => ({ due, new: fresh, left });
@@ -49,4 +49,15 @@ test("a page load lands on Go only for a kept session that is still going", () =
   // Nothing kept, or not a session.
   assert.equal(goingOn(null), false);
   assert.equal(goingOn(parseLive("{", "G", NOW)), false);
+});
+
+test("the Go tab offers to end the scene only in the plan's closing part", () => {
+  const plan = [{ id: "intro", kind: "intro" }, { id: "scene", kind: "scene" }, { id: "debrief:a", kind: "debrief" }, { id: "debrief:b", kind: "debrief" }];
+  assert.equal(inClosingPart(plan, "debrief:b"), true);
+  assert.equal(inClosingPart(plan, "debrief:a"), false, "a debrief still to come");
+  assert.equal(inClosingPart(plan, "scene"), false);
+  assert.equal(inClosingPart(plan, null), false);
+  assert.equal(inClosingPart([], null), false);
+  assert.equal(inClosingPart([{ id: "scene", kind: "scene" }, { id: "ending:x", kind: "ending" }], "ending:x"), true, "a kids ending");
+  assert.equal(inClosingPart([{ id: "scene", kind: "scene" }], "scene"), false, "a scene alone is its last part from the start");
 });

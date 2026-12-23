@@ -106,6 +106,8 @@ export default function App({
   // with the session started. One press is one bump; the session takes each
   // up once (VoicePanel), so a later visit to Go starts nothing.
   const [startSeq, setStartSeq] = useState(0);
+  // Home's End it and pick another (ld-1rx4), taken up the same way.
+  const [endSeq, setEndSeq] = useState(0);
   // Whether the Go tab's session is going, over or not begun: a scene that
   // is going is gone back to, never started over from another tab.
   const [sceneStatus, setSceneStatus] = useState<SceneStatus>("idle");
@@ -572,6 +574,12 @@ export default function App({
     setTab("go");
   }
 
+  /** End the scene that is going and open the picker for the next one. */
+  function endAndPick() {
+    setEndSeq((n) => n + 1);
+    openHome("scene");
+  }
+
   function startScene() {
     if (sceneStatus !== "live" && !randomBlock) setStartSeq((n) => n + 1);
     // The setup is done: Home comes back with its cards, not Customize.
@@ -635,7 +643,7 @@ export default function App({
             {tab === "home" && (
               <HomeView learner={learner} language={language} sceneTitle={scenarioTitle} poolSize={randomPool?.length ?? null} blocked={randomBlock}
                 warnings={shownResult?.warnings.length ?? 0} ready={!!shownResult?.markdown} status={sceneStatus} minutes={validMinutes(minutes)} minuteChoices={minuteChoices?.[mode] ?? []} onMinutes={chooseMinutes}
-                onStart={startScene} onStartPractice={startPractice} onTab={setTab} panel={homePanel} onPanel={setHomePanel} focusPanel={panelFocus} onPanelShown={() => setPanelFocus(false)}>
+                onEndScene={endAndPick} onStart={startScene} onStartPractice={startPractice} onTab={setTab} panel={homePanel} onPanel={setHomePanel} focusPanel={panelFocus} onPanelShown={() => setPanelFocus(false)}>
                 {/* Home's panels (ld-8fh): what were the Scene and Customize
                     tabs, opened under the cards one at a time. */}
                 {homePanel === "scene" && (
@@ -683,6 +691,8 @@ export default function App({
                 langs={voiceLangs}
                 startSeq={startSeq}
                 settingsSeq={settingsSeq}
+                endSeq={endSeq}
+                onPickScene={() => openHome("scene")}
                 onSceneStatus={setSceneStatus}
                 revisit={revisit && revisit.scene === draftScene(draft) ? revisit : null}
                 onRevisitUsed={revisitUsed}
