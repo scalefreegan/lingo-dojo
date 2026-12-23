@@ -245,8 +245,9 @@ export async function readAudio(req: IncomingMessage): Promise<Uint8Array> {
  * turn, never with a direct request to the dojo master, which is in the
  * native language) gets the last two. Hints must never help a recall: no
  * source may send a phrase of the conversation's frozen review or a
- * revisit's kept phrases, and a drill (the learner says each word from its
- * meaning) gets no keyterms at all, `heard` included. The conversation read is the gate: if it fails, only `heard`
+ * revisit's kept phrases, and a drill gets only
+ * the whole set of words it has taught aloud so far (drillKeyterms), which
+ * names no one answer. The conversation read is the gate: if it fails, only `heard`
  * goes. A failed bank read costs only the bank's hints. Nothing here costs
  * the transcription (failures are logged). Practice's speak-it doesn't come
  * here.
@@ -261,9 +262,9 @@ async function sessionTerms(req: IncomingMessage, ctx: LearnerCtx, heard: string
     }
   }
   if (!scene) return sessionKeyterms({ heard });
-  // A drill has the narrator say each word (so `heard` names the word being
-  // recalled a turn later) and asks for it from its meaning: no hints.
-  if (scene.drill) return [];
+  // A drill asks for its words from their meaning too, so it gets the whole
+  // set taught so far, never `heard` (which could name just one of them).
+  if (scene.drill) return scene.drill;
   let bank: string[] = [];
   let review: string[] = [];
   try {

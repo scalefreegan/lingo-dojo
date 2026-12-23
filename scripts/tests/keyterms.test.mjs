@@ -4,7 +4,9 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEYTERM_SHARE, scenarioKeyterms, sessionKeyterms } from "../keyterms.mjs";
+import path from "node:path";
+import { REPO_ROOT, loadContent } from "../content.mjs";
+import { drillKeyterms, KEYTERM_SHARE, scenarioKeyterms, sessionKeyterms } from "../keyterms.mjs";
 import { keytermsFrom } from "../voice.mjs";
 
 test("keytermsFrom drops the characters Scribe refuses and keeps every term within 50 characters and 5 words", () => {
@@ -38,4 +40,42 @@ test("sessionKeyterms: each source under its share, deduplicated across, at most
   assert.equal(out.filter((t) => t.startsWith("escena")).length, KEYTERM_SHARE.scenario);
   assert.equal(out.filter((t) => t.startsWith("banco")).length, KEYTERM_SHARE.bank);
   assert.deepEqual(sessionKeyterms({}), []);
+});
+
+test("drillKeyterms: words both glossed and spoken, newest first; no lone sounds, unasked answers or glossed mishearings", () => {
+  const master = (target, terms) => ({ role: "master", lines: [{ segments: [{ lang: "native", text: "Listen:" }, ...target.map((text) => ({ lang: "target", text }))] }], glosses: terms.map((term) => ({ term, meaning: "x" })) });
+  const turns = [
+    master(["oi", "r,", "trois."], ["trois", "Toi"]),
+    { role: "learner", text: "Toi" },
+    master(["Très bien,", "deux"], ["Très bien", "quatre"]),
+    master(["z", "un."], ["un", "Deux"]),
+  ];
+  assert.deepEqual(drillKeyterms(turns), ["trois", "Très bien", "un", "Deux"]);
+  assert.deepEqual(drillKeyterms([]), []);
+  assert.deepEqual(drillKeyterms([{ role: "master", lines: null, glosses: null }]), []);
+});
+
+test("drillKeyterms: every library language's own script and punctuation", () => {
+  const cases = {
+    Spanish: [["¿Cuántos?", "uno."], ["Cuántos", "uno"]],
+    French: [["un.", "s’il vous plaît !"], ["un", "s'il vous plaît"]],
+    German: [["Tschüss!", "„eins“"], ["Tschüss", "eins"]],
+    Italian: [["perché?"], ["perché"]],
+    Portuguese: [["um.", "não!"], ["um", "não"]],
+    Japanese: [["「に」", "いち。"], ["に", "いち"]],
+    "Mandarin Chinese": [["一。", "多少？"], ["一", "多少"]],
+    Korean: [["하나.", "둘!"], ["하나", "둘"]],
+    Dutch: [["één.", "twee"], ["één", "twee"]],
+    Russian: [["«один»", "два."], ["один", "два"]],
+    Arabic: [["كم؟", "مرحبا،", "شُكْرًا."], ["كم", "مرحبا", "شكرا"]],
+    Hindi: [["एक।", "दो"], ["एक", "दो"]],
+    Greek: [["πόσα;", "ένα."], ["πόσα", "ένα"]],
+    Swedish: [["två.", "hej!"], ["två", "hej"]],
+  };
+  const targets = loadContent(path.join(REPO_ROOT, "content")).languages.map((l) => l.name).filter((n) => n !== "English");
+  assert.deepEqual(targets.filter((n) => !cases[n]), [], "a new language needs a case here");
+  for (const [language, [spoken, words]] of Object.entries(cases)) {
+    const turn = { role: "master", lines: [{ segments: spoken.map((text) => ({ lang: "target", text })) }], glosses: words.map((term) => ({ term, meaning: "x" })) };
+    assert.deepEqual(drillKeyterms([turn]), words, language);
+  }
 });

@@ -312,7 +312,7 @@ ${slowExample}
 ${castRule}
 - CAST lines go just before the line they introduce; GLOSS, CHOICES and STAGE lines come after all the spoken lines, in that order. Each is on its own line with its label in capitals and no speaker tag.
 - Keep each turn short, then stop and wait for the learner.
-- The learner's words reach you as a speech-recognition transcript. It can mishear, and it often quietly fixes pronunciation, so you cannot judge how something sounded — only what was said. If a transcript looks garbled, ask the learner to say it again rather than guessing.
+- The learner's words reach you as a speech-recognition transcript. It can mishear, and it often quietly fixes pronunciation, so you cannot judge how something sounded — only what was said. If a transcript looks garbled, ask the learner to say it again rather than guessing.${drill ? `\n${DRILL_HEARING_RULE}` : ""}
 - The first message is "[session start]": open the session the way your instructions say.
 - "[skip]" from the learner means: skip the current exercise, drill, or question. Don't repeat it, evaluate it, or give the answer unless they ask; acknowledge in a few words and move straight on to the next step of the session. Inside the scene, the character simply moves the conversation along.
 - "[help]" from the learner means they are stuck on what you just asked. Step out as the narrator, in the language your instructions say to guide in (the learner's native language unless they say otherwise): say in one sentence what you are asking them to do, then give a hint, not the answer (the first word or two, a key word with its meaning, or the pattern to use). If they ask for help again on the same thing, give a bigger hint, and on the third time the full answer for them to repeat. Then hand the turn back so they can try. If you were in the scene, say you are pausing it, and go back to it after.
@@ -324,6 +324,14 @@ ${castRule}
 - When you need something about the learner's past that you weren't given, such as what they learned last week about the market or what happened in an earlier session, you can ask the app instead of replying: write only one line, LOOKUP: then a short query in plain words (for example: LOOKUP: market phrases | since=7d), and nothing else. When the question is about a time, end the query with the window in this fixed form, whatever language the query is in: " | since=<N>d" for N whole days back from the start of today (since=1d for today or yesterday, since=7d for this week, since=14d for last week, since=31d for this month, since=62d for last month), or " | since=YYYY-MM-DD" for a date (optionally with " until=YYYY-MM-DD", the day after the end). Write the words before it in the learner's language or yours, and leave the window out when the question names no time. The app searches the learner's phrase bank and past session recaps and asks you again with the results under [LOOKUP RESULTS]; then reply normally. A LOOKUP line is never spoken. Use it rarely, only when the past really matters to this turn, and at most once a turn.
 - A message that starts with "[direct]" is the learner talking to you, the dojo master, outside the practice, in their native language: a request about the session, such as changing the scene, redoing or repeating something, going slower, or a question. It is not an answer to correct or grade. Reply as the narrator, in the language your instructions say to guide in (the learner's native language unless they say otherwise): do what they ask (or say briefly why you can't), confirm in a sentence, then carry on from there, back in the scene if that is where you were.`;
 }
+
+/** What a drill adds about the transcript: one short beginner's word on its
+ *  own is what speech recognition gets wrong most ("un" heard as "Euh",
+ *  "quatre" as "Cat"), and the frame's "feedback on the one sound" would
+ *  have the narrator correct what it never heard. Real evidence, when there
+ *  is any, comes as a [PRONUNCIATION CHECK] block. */
+export const DRILL_HEARING_RULE =
+  "- In this drill be generous about what you think you heard; this comes before anything your instructions say about pronunciation feedback and retries. One short word said alone is the hardest thing for speech recognition: it often comes back as a similar-sounding word, a filler or a word of another language (\"Euh\" for \"un\", \"Deal\" for \"deux\", \"Cat\" for \"quatre\", and the same in every language). When the transcript could be a mishearing of the word you asked for, take it as that word: praise the try, say the word once more yourself, and move on, with no retry. Never quote the misheard word back, gloss it, or name a sound the learner got wrong or right on the strength of a transcript: you did not hear it. Help with a hard sound belongs before the try, when you model the word. Correct a sound only when a [PRONUNCIATION CHECK] block in the turn names the word. Ask again only when the learner plainly said something else, such as a different word from this drill, said they don't know, or nothing usable came through.";
 
 /** The one rule a Mandarin session adds when reading hints are switched
  *  on (`readings: true`; web/server/hints.ts LINGO_READING_HINTS, off by
@@ -1376,7 +1384,8 @@ export function keytermsFrom(phrases, max = MAX_KEYTERMS) {
     // five words rather than dropping it.
     const pieces = String(phrase)
       .replace(/[<>{}[\]\\]/g, " ")
-      .split(/[.,;:!?¿¡…。！？、，"“”()]+/)
+      // Every library language's own punctuation: CJK, Arabic, Hindi too.
+      .split(/[.,;:!?¿¡…。！？、，；：（）「」『』،؛؟।॥"“”„«»()]+/)
       .flatMap((p) => {
         const words = p.trim().split(/\s+/).filter(Boolean);
         const runs = [];

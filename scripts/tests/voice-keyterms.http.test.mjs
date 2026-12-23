@@ -124,7 +124,7 @@ test("a revisit's kept phrases are never hinted either", async () => {
   assert.ok(forms[0].keyterms.includes("kilo | medio"));
 });
 
-test("a First steps drill gets no keyterms at all: not the scene, the bank or the master's phrases", async () => {
+test("a First steps drill is hinted the words taught aloud so far, as one set: not the scene, the bank or the page's terms", async () => {
   fs.writeFileSync(
     path.join(root, "scenarios", "drill-market.md"),
     ["---", "id: drill-market", "title: Market words", "summary: Drill a few market words.", "language: es-MX", "format: drill", "beats:", "  - Round one", "vocab:", '  - { term: "mango", gloss: "mango" }', "---", "Drill the words.", ""].join("\n"),
@@ -134,5 +134,18 @@ test("a First steps drill gets no keyterms at all: not the scene, the bank or th
   await sam.call("POST", "/api/phrases", { text: "la vuelta", meaning: "the change" });
   forms.length = 0;
   await listen(sam, `&conversation=${c.body.conversation.id}&term=mango`);
-  assert.deepEqual(forms[0].keyterms, []);
+  assert.deepEqual(forms[0].keyterms, [], "nothing taught yet");
+
+  const id = c.body.conversation.id;
+  const say = (idx, target, terms) =>
+    testDb.query(
+      `insert into turns (conversation_id, learner_id, language_profile_id, idx, role, lines, glosses)
+       select id, learner_id, language_profile_id, $2, 'master', $3::jsonb, $4::jsonb from conversations where id = $1`,
+      [id, idx, JSON.stringify([{ speaker: "narrator", text: target.join(" "), segments: target.map((text) => ({ lang: "target", text })) }]), JSON.stringify(terms.map((term) => ({ term, meaning: "x" })))],
+    );
+  await say(0, ["uno.", "u"], ["uno"]);
+  await say(2, ["dos."], ["dos", "tres"]);
+  forms.length = 0;
+  await listen(sam, `&conversation=${id}&term=dos`);
+  assert.deepEqual(forms[0].keyterms, ["dos", "uno"], "tres was glossed but never said");
 });

@@ -13,7 +13,7 @@ import { dropPictureFile } from "./pictures.ts";
 import { recordCheck, type CheckDraft } from "../../scripts/db/pronunciation.ts";
 import { removeConversationClips } from "../../scripts/pronunciation-clips.mjs";
 import { bankLocale as sessionBankLocale, glossCaptures, scenarioEntries } from "../../scripts/phrases.mjs";
-import { scenarioKeyterms } from "../../scripts/keyterms.mjs";
+import { drillKeyterms, scenarioKeyterms } from "../../scripts/keyterms.mjs";
 import { readMinutes } from "../../scripts/plan.mjs";
 import { storedReviewIds } from "../../scripts/recall.mjs";
 import { carryFrom, linkable, sceneKey, storedRevisit } from "../../scripts/revisit.mjs";
@@ -824,7 +824,8 @@ export async function handleConversations(req: IncomingMessage, res: ServerRespo
  * What a listening turn's Scribe hints may draw on for a conversation
  * (ld-7q4), read from the server's own records, never the client's: the
  * scene's vocab (the scenario stored in `scenario_id`, for a random scene the
- * one drawn), whether that scenario is a drill, and what the learner is
+ * one drawn), for a drill the words taught aloud so far (null for any other
+ * scene: drillKeyterms), and what the learner is
  * asked to recall from its meaning, which no hint may name: the review
  * frozen into its snapshot (`review.phraseIds`, which includes a revisit's
  * kept phrases by id) and the revisit's kept texts. A read only: unlike
@@ -836,14 +837,17 @@ export async function conversationHints(
   ctx: LearnerCtx,
   id: string,
   mode: Mode,
-): Promise<{ vocab: string[]; drill: boolean; reviewIds: string[]; kept: string[] } | null> {
+): Promise<{ vocab: string[]; drill: string[] | null; reviewIds: string[]; kept: string[] } | null> {
   const conv = await profileRows(ctx.language).get(conversations, eq(conversations.id, id));
   const lang = conv ? bankLocale(ctx.language, conv) : null;
   if (!conv || lang == null) return null;
   const scenario = conv.scenarioId ? loadContent(modeRoot(mode)).scenarios.find((s) => s.id === conv.scenarioId) : undefined;
+  const drill = isDrill(scenario)
+    ? drillKeyterms(await profileRows(ctx.language).list(turns, and(eq(turns.conversationId, id), eq(turns.role, "master")) as SQL, { orderBy: desc(turns.idx), limit: 60 }))
+    : null;
   return {
     vocab: scenarioKeyterms(scenario, lang || null),
-    drill: isDrill(scenario),
+    drill,
     reviewIds: storedReviewIds(conv.packSnapshot) ?? [],
     kept: (storedRevisit(conv.packSnapshot)?.kept ?? []).map((k: { text: string }) => k.text),
   };
