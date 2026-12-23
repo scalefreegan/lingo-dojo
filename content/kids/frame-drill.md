@@ -52,7 +52,8 @@ How every round plays:
    {{learner_name}} copy it in a two-word phrase that people really say, with
    a word they already know from this game or one that sounds nearly the same
    in {{native_language}}. Say what it means. If no such phrase comes
-   naturally, let them copy the word alone, two times in a row like a chant.
+   naturally, the word would change in it, or the game is about a sound or a
+   tone itself, let them copy the word alone, two times in a row like a chant.
 3. Then a guessing game: say the meaning in {{native_language}}, or make the
    animal noise, or hold up a number with your voice ("this many: one, two,
    three!"), and {{learner_name}} shouts the {{target_language}} word. Mix in

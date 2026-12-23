@@ -837,12 +837,13 @@ export async function conversationHints(
   ctx: LearnerCtx,
   id: string,
   mode: Mode,
-): Promise<{ vocab: string[]; drill: string[] | null; reviewIds: string[]; kept: string[] } | null> {
+): Promise<{ vocab: string[]; drill: string[] | null; drillFailed: boolean; reviewIds: string[]; kept: string[] } | null> {
   const conv = await profileRows(ctx.language).get(conversations, eq(conversations.id, id));
   const lang = conv ? bankLocale(ctx.language, conv) : null;
   if (!conv || lang == null) return null;
   const scenario = conv.scenarioId ? loadContent(modeRoot(mode)).scenarios.find((s) => s.id === conv.scenarioId) : undefined;
   let drill: string[] | null = null;
+  let drillFailed = false;
   if (isDrill(scenario)) {
     try {
       // Every turn, no limit: part of the set would be worse than none.
@@ -851,11 +852,13 @@ export async function conversationHints(
       // Still a drill, so no hints: the page's own could name the answer.
       console.error("[lingo-dojo] transcribe: reading the drill's turns failed; going on without its keyterms:", e);
       drill = [];
+      drillFailed = true;
     }
   }
   return {
     vocab: scenarioKeyterms(scenario, lang || null),
     drill,
+    drillFailed,
     reviewIds: storedReviewIds(conv.packSnapshot) ?? [],
     kept: (storedRevisit(conv.packSnapshot)?.kept ?? []).map((k: { text: string }) => k.text),
   };

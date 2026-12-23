@@ -1611,11 +1611,15 @@ migration).
 - **What was asked for.** Each drill turn ends with an `ASK:` line naming the
   word the learner should say (`ASK_REMINDER`, `parseAsk`). The server keeps
   it in memory, one per conversation. It is never sent to the browser, spoken
-  or stored: it can be the answer to a recall question.
-- **The check.** When the transcript isn't that word, isn't another word the
-  drill taught, and the word is short enough to be misheard, Azure scores the
+  or stored: it can be the answer to a recall question (`stripAsk` also takes
+  out one written loosely, in brackets or at the end of a spoken line). It is
+  dropped as the next reply starts to play.
+- **The check.** When the transcript isn't that word, holds no other word the
+  drill taught (read for either transcription provider; unknown, no check),
+  isn't two words of the learner's own language, and the word is short enough to be misheard, Azure scores the
   recording against it before the words go back to the page (at most
-  `HEARING.waitMs`). A match (no error, `ACCEPT_SCORE` or more) makes the
+  `HEARING.waitMs`). A match (no error, nothing extra
+  said, `ACCEPT_SCORE` or more) makes the
   transcript that word, everywhere. In a test of 47 synthetic French and
   Italian clips, right words by native voices scored 78 or more, "euh" for a
   French word 0, and other wrong words said alone 50 or less. No real
@@ -1631,6 +1635,9 @@ migration).
   hard word is never called wrong, and is tried again inside a tiny phrase; a
   fair one "didn't come through" and gets one more go; a clear one's
   transcript is mostly trusted. Kids are cheered and move on.
+  The block is only for the last recording's own words, never a typed answer
+  or a number in digits. The live tone or word check scores a drill's
+  recording only when its transcript is the word asked for.
 - **Where it runs.** Languages the word check measures (`wordCheckLocale`),
   with Azure's keys and the coaching dial not off. Elsewhere (Mandarin, whose
   tones Azure's score wouldn't tell apart; Greek) only the block's guidance

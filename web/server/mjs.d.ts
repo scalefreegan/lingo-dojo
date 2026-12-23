@@ -208,6 +208,7 @@ declare module "*/scripts/voice.mjs" {
   export const PICK: string;
   export function parseStage(text: string, ids: string[]): string | null;
   export function parseAsk(text: string): string | null;
+  export function stripAsk(text: string): string;
   export const ASK_REMINDER: string;
   export function oneLine(s: string): string;
   export const REPLAY_MAX_CHARS: number;

@@ -331,7 +331,7 @@ ${CANT_HEAR_RULE}
  *  the units written for apps that do listen ask. Every session, every
  *  language; what the app did measure comes in a [PRONUNCIATION CHECK]. */
 export const CANT_HEAR_RULE =
-  "- You never hear the learner. You only read their words, so you know which words they said and nothing about how they sounded. Never say or hint how they sounded, good or bad: nothing about their pronunciation, accent, tone, rhythm, a vowel, an ending or a sound being right, clean, close or missing, nothing about what their lips, tongue or throat did, and never \"I heard\" or \"that sounded\". This holds even where your instructions ask for feedback on a sound, and even if your own earlier turns did it. Praise what the words show instead: the right word, remembered without help, a whole sentence, a good question, another go. You can still explain how a sound is made while you model a word: as how it is said, never as what they did. The only exception is when the turn itself carries the app's own pronunciation check of their recording: then say what it says, and no more.";
+  "- You never hear the learner. You only read their words, so you know which words they said and nothing about how they sounded. Never say or hint how they sounded, good or bad: nothing about their pronunciation, accent, tone, rhythm, a vowel, an ending or a sound being right, clean, close or missing, nothing about what their lips, tongue or throat did, and never \"I heard you say\" or \"that sounded\" about their speech. This holds even where your instructions ask for feedback on a sound, and even if your own earlier turns did it. Praise what the words show instead: the right word, remembered without help, a whole sentence, a good question, another go. You can still explain how a sound is made while you model a word: as how it is said, never as what they did. The only exception is when the turn itself carries the app's own pronunciation check of their recording: then say what it says, and no more.";
 
 /** What a drill adds about the transcript: one short beginner's word on its
  *  own is what speech recognition gets wrong most ("un" heard as "Euh",
@@ -483,7 +483,7 @@ export function voiceTurnPrompt(history, message, clock = "", notes = []) {
   // Recall's blocks (the bank retrieval, a LOOKUP's results: scripts/
   // recall.mjs) after the clock, each delimited as data.
   const extra = (notes ?? []).filter((n) => typeof n === "string" && n.trim()).map((n) => `${n.trim()}\n\n`).join("");
-  return `${prior}[LEARNER]\n${said}\n\n${clock ? `${clock}\n\n` : ""}${extra}[DOJO MASTER]\nReply as the dojo master: tagged lines first (a CAST line just before anyone's first line), then any GLOSS, CHOICES and STAGE lines, in that order.`;
+  return `${prior}[LEARNER]\n${said}\n\n${clock ? `${clock}\n\n` : ""}${extra}[DOJO MASTER]\nReply as the dojo master: tagged lines first (a CAST line just before anyone's first line), then any GLOSS, CHOICES and STAGE lines, in that order${(notes ?? []).includes(ASK_REMINDER) ? ", and the ASK line last" : ""}.`;
 }
 
 /* ------------------------------ the reply side ----------------------------- */
@@ -952,13 +952,35 @@ export function parseStage(text, ids) {
   return out;
 }
 
+/** Where a drill reply's line turns into its ASK label, or -1. Looser than
+ *  the other labels, since a missed one would say the answer aloud: in
+ *  brackets or quotes, with a full-width colon, or after spoken words on the
+ *  same line; in lower case only where a line starts with it. */
+function askAt(line) {
+  const at = line.search(/(?<![\p{L}\p{N}])ASK\*{0,2} ?[:：]/u);
+  if (at >= 0) return at;
+  return /^[^\p{L}\p{N}]{0,8}ask\*{0,2} ?[:：]/iu.test(line) ? line.search(/ask/i) : -1;
+}
+
+/** A drill's reply without its ASK lines: what may be spoken, shown and
+ *  stored. */
+export function stripAsk(text) {
+  return String(text).split(/\r?\n/).map((raw) => {
+    const line = squeeze(raw);
+    const at = askAt(line);
+    // With the bracket or quote that opened it, never the end of a word.
+    return at < 0 ? raw : line.slice(0, at).replace(/(^|\s)[(（["'`*_>「“\s]*$/u, "");
+  }).join("\n");
+}
+
 /** A drill turn's ASK line, as written, or null; the last one wins.
  *  drill-hearing.mjs readAsk says what may be used of it. */
 export function parseAsk(text) {
   let out = null;
-  for (const rawLine of String(text).split(/\r?\n/)) {
-    const rest = metaRest(ASK_RE, rawLine);
-    if (rest != null) out = rest.trim() || null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const line = squeeze(raw);
+    const at = askAt(line);
+    if (at >= 0) out = line.slice(at).replace(/^[^:：]*[:：]/, "").trim() || null;
   }
   return out;
 }
@@ -967,7 +989,7 @@ export function parseAsk(text) {
  *  replayed history (the browser never sees them), so without this the model
  *  stops writing them. */
 export const ASK_REMINDER =
-  "(If your turn ends by asking the learner to say one word or short phrase in the target language, end it with one line, ASK: and exactly that word or phrase, for example ASK: gracias. Write it when you ask from the meaning too: the app keeps it, the learner never sees or hears it. No ASK line for any other question.)";
+  "If your turn ends by asking the learner to say one word or short phrase in the target language, end it with one line, ASK: and exactly that word or phrase, for example ASK: gracias. Write it when you ask from the meaning too: the app keeps it, the learner never sees or hears it. No ASK line for any other question.";
 
 /** The adapter's section naming this session's parts (none without a plan). */
 export function planDirective(plan, { drill = false } = {}) {
@@ -1114,7 +1136,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
   // merged each term into the row before it and paired every meaning with
   // the next term. Only an untagged line continues the row.
   let tagged = false;
-  for (const rawLine of String(text).split(/\r?\n/)) {
+  for (const rawLine of (opts.drill ? stripAsk(text) : String(text)).split(/\r?\n/)) {
     if (!rawLine.trim() || isMeta(rawLine)) continue;
     let raw = squeeze(rawLine);
     const marks = [...raw.matchAll(TIMING_RE)];

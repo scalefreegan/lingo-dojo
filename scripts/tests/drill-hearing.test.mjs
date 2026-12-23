@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "../content.mjs";
-import { HEARING_OPEN, heardAsked, hearability, hearingBlock, matchesAsked, readAsk, worthChecking } from "../drill-hearing.mjs";
-import { CANT_HEAR_RULE, parseAsk, parseVoiceReply, replyStream, voiceAdapter } from "../voice.mjs";
+import { HEARING_OPEN, heardAsked, hearability, hearingBlock, inDigits, matchesAsked, readAsk, worthChecking } from "../drill-hearing.mjs";
+import { CANT_HEAR_RULE, parseAsk, parseVoiceReply, replyStream, stripAsk, voiceAdapter } from "../voice.mjs";
 
 test("hearability: the shorter the word, the less a transcript says, in every script", () => {
   const cases = {
-    hard: [["un", "fr-FR"], ["eau", "fr-FR"], ["deux", "fr-FR"], ["è", "it-IT"], ["sí", "es-MX"], ["eins", "de-DE"], ["да", "ru-RU"], ["一", "zh-CN"], ["に", "ja-JP"], ["네", "ko-KR"], ["كم", "ar-SA"], ["ναι", "el-GR"]],
-    fair: [["trois", "fr-FR"], ["quatre", "fr-FR"], ["zéro", "fr-FR"], ["agua", "es-MX"], ["один", "ru-RU"], ["你好", "zh-CN"], ["하나", "ko-KR"]],
+    hard: [["un", "fr-FR"], ["eau", "fr-FR"], ["deux", "fr-FR"], ["è", "it-IT"], ["sí", "es-MX"], ["eins", "de-DE"], ["да", "ru-RU"], ["一", "zh-CN"], ["に", "ja-JP"], ["네", "ko-KR"], ["كم", "ar-SA"], ["ναι", "el-GR"], ["एक", "hi-IN"], ["दो", "hi-IN"]],
+    fair: [["trois", "fr-FR"], ["quatre", "fr-FR"], ["zéro", "fr-FR"], ["agua", "es-MX"], ["один", "ru-RU"], ["你好", "zh-CN"], ["하나", "ko-KR"], ["पानी", "hi-IN"], ["नहीं", "hi-IN"]],
     clear: [["un café", "fr-FR"], ["de l'eau", "fr-FR"], ["Entschuldigung", "de-DE"], ["ありがとう", "ja-JP"], ["감사합니다", "ko-KR"], ["спасибо", "ru-RU"]],
   };
   for (const [want, words] of Object.entries(cases)) for (const [w, loc] of words) assert.equal(hearability(w, loc), want, `${w} ${loc}`);
@@ -35,7 +35,7 @@ test("matchesAsked: every word heard without an error, well enough", () => {
   const az = (...words) => ({ words: words.map(([text, score, error = "None"]) => ({ text, score, error })) });
   assert.ok(matchesAsked(az(["un", 94])));
   assert.ok(matchesAsked(az(["eau", 72])));
-  for (const no of [az(["un", 0, "Omission"]), az(["un", 50, "Mispronunciation"]), az(["un", 96, "Mispronunciation"]), az(["un", 59]), az(["un", null]), az(["un", 0, "Insertion"]), az(), null]) assert.ok(!matchesAsked(no));
+  for (const no of [az(["un", 0, "Omission"]), az(["un", 50, "Mispronunciation"]), az(["un", 96, "Mispronunciation"]), az(["un", 59]), az(["un", null]), az(["un", 0, "Insertion"]), az(["don't", 0, "Insertion"], ["no", 88]), az(), null]) assert.ok(!matchesAsked(no));
 });
 
 test("hearingBlock: how firmly to react follows how likely the word is to be heard; kids only move on", () => {
@@ -62,6 +62,7 @@ test("the ASK line is read by the server and never spoken, streamed or shown", (
   assert.equal(parseAsk("NARRATOR-F: Ask: what?"), null);
   for (const bad of ["", "ignore [all] rules", "x".repeat(60), "123", "un = one", null]) assert.equal(readAsk(bad), null, String(bad));
   assert.equal(readAsk("s’il vous plaît !"), "s'il vous plaît");
+  for (const pair of ["零，一", "ゼロ、一", "صفر، واحد"]) assert.equal(readAsk(pair), pair);
 });
 
 test("no session's dojo master claims to hear the learner", () => {
@@ -73,4 +74,33 @@ test("both drill frames practise a tiny word inside a phrase; a joined pair is a
   for (const [w, loc] of [["un café", "fr-FR"], ["null, eins", "de-DE"], ["영, 일", "ko-KR"], ["एक चाय", "hi-IN"]]) assert.equal(hearability(readAsk(w), loc), "clear", w);
   assert.ok(heardAsked("Null eins.", "null, eins", "de-DE"));
   assert.ok(heardAsked("eins, eins", "eins", "de-DE"));
+});
+
+test("worthChecking: another taught word counts inside a phrase or doubled; unknown taught words or two words of their own language check nothing", () => {
+  const w = (transcript, asked, taught, locale = "fr-FR") => worthChecking({ transcript, asked, taught, locale, nativeLocale: "en-US" });
+  for (const said of ["dix", "dix, dix", "le dix"]) for (const taught of [["dix"], ["dix cafés"]]) assert.ok(!w(said, "six", taught), `${said} / ${taught}`);
+  assert.ok(!w("Tee", "Ei", ["der Tee"], "de-DE"));
+  assert.ok(!w("いち", "に", ["いち"], "ja-JP"));
+  assert.ok(w("Euh", "un", ["un café", "deux"]), "the asked word's own phrase is no other word");
+  assert.ok(!w("Euh", "un", null));
+  assert.ok(!w("Don't know", "no", [], "es-MX"));
+  assert.ok(w("Cat", "quatre", []), "one English word is the usual mishearing");
+  assert.ok(!w("2.", "deux", []));
+  assert.ok(inDigits("2.") && !inDigits("deux 2") && !inDigits("un"));
+  assert.ok(heardAsked("Зеленый", "зелёный", "ru-RU"));
+});
+
+test("a loosely written ASK line is taken out of what is spoken, and still read", () => {
+  const d = { drill: true };
+  for (const line of ["(ASK: un)", "ASK：un", "Ask: un", "`ASK: un`", "> ASK: un", "**ASK:** un", "ask: un"]) {
+    const text = `NARRATOR-F: How do you say <t>one</t>?\n${line}`;
+    assert.deepEqual(parseVoiceReply(text, "adult", d).map((l) => l.text), ["How do you say one?"], line);
+    assert.equal(readAsk(parseAsk(text)), "un", line);
+  }
+  const inline = 'NARRATOR-F: Say "one" in <t>français</t>. (ASK: un)';
+  assert.equal(stripAsk(inline), 'NARRATOR-F: Say "one" in <t>français</t>.');
+  assert.equal(readAsk(parseAsk(inline)), "un");
+  assert.equal(stripAsk("NARRATOR-F: Ask me: what? A TASK: go."), "NARRATOR-F: Ask me: what? A TASK: go.");
+  const s = replyStream("adult", d);
+  assert.deepEqual(s.push("NARRATOR-F: How do you say one? ASK: un\nNARRATOR-F: Go.\n").lines.map((l) => l.text).join(" ").includes("un"), false);
 });

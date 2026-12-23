@@ -15,7 +15,7 @@ import { HEARING_OPEN } from "../drill-hearing.mjs";
 import { ASK_REMINDER } from "../voice.mjs";
 import { serveApi } from "./connect-stack.mjs";
 import { copyFixture } from "./helpers.mjs";
-import { ADULT, addUser, client } from "./http-session.mjs";
+import { ADULT, KID, addUser, client } from "./http-session.mjs";
 import { freshDb } from "./testdb.mjs";
 
 const root = copyFixture();
@@ -33,8 +33,6 @@ for (const k of ["ELEVENLABS_API_KEY", "AZURE_SPEECH_KEY", "AZURE_SPEECH_REGION"
 let heard = "Eh";
 let azure = null;
 const azureCalls = [];
-/** The latest Azure request's abort signal (for the calls that hang). */
-let lastSignal = null;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input.url);
@@ -45,8 +43,10 @@ globalThis.fetch = async (input, init) => {
   if (url.hostname.endsWith(".stt.speech.microsoft.com")) {
     const header = JSON.parse(Buffer.from(init.headers["Pronunciation-Assessment"], "base64").toString("utf8"));
     azureCalls.push({ language: url.searchParams.get("language"), reference: header.ReferenceText });
-    lastSignal = init.signal;
-    return azure(header.ReferenceText);
+    return azure(header.ReferenceText, init.signal);
+  }
+  if (url.pathname === "/speechtotext/transcriptions:transcribe") {
+    return new Response(JSON.stringify({ combinedPhrases: [{ text: heard }] }), { status: 200, headers: { "Content-Type": "application/json" } });
   }
   throw new Error(`unexpected fetch to ${url.hostname}`);
 };
@@ -68,9 +68,13 @@ const RIGHT = () => reply([["sí", 91]]);
  * answers one line. */
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "lingo-dojo-drill-hearing-claude-"));
 const argsFile = path.join(bin, "args.json");
+const replyFile = path.join(bin, "reply.txt");
+const ASKS_SI = "NARRATOR-F: How do you say yes?\nASK: sí";
+/** What the stand-in answers from now on. */
+const answers = (text) => fs.writeFileSync(replyFile, text);
 fs.writeFileSync(
   path.join(bin, "claude"),
-  `#!/usr/bin/env node\nrequire("fs").writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "result", result: "NARRATOR-F: How do you say yes?\\nASK: sí" }));\n`,
+  `#!/usr/bin/env node\nrequire("fs").writeFileSync(${JSON.stringify(argsFile)}, JSON.stringify(process.argv.slice(2)));\nprocess.stdout.write(JSON.stringify({ type: "result", result: require("fs").readFileSync(${JSON.stringify(replyFile)}, "utf8") }));\n`,
   { mode: 0o755 },
 );
 const savedPath = process.env.PATH;
@@ -98,6 +102,7 @@ beforeEach(() => {
   clearAsked();
   fs.rmSync(argsFile, { force: true });
   fs.writeFileSync(process.env.LINGO_ENV_FILE, WITH_AZURE);
+  answers(ASKS_SI);
   heard = "Eh";
   azure = MISSED;
   azureCalls.length = 0;
@@ -155,7 +160,7 @@ test("no match: the words stand and the turn is told how little they say", async
   assert.equal(await s.listen(), "Eh");
   assert.equal(azureCalls.length, 1);
   await s.turn("Eh");
-  assert.match(prompt(), /You asked for "sí" and the transcript is not that[^]*didn't clearly match[^]*don't call it wrong or right/);
+  assert.match(prompt(), /You asked for "sí" and the transcript isn't written the same[^]*didn't clearly match[^]*don't call it wrong or right/);
 });
 
 test("Azure failing, or no keys: the transcription still answers, and the word is taken as said", async () => {
@@ -193,4 +198,72 @@ test("only a drill, and only its own learner's conversation, is checked", async 
   const other = await someone();
   const t = await other.call("POST", `/api/voice/transcribe?locales=es-MX,en-US&conversation=${drill.id}`, WAV, { "Content-Type": "audio/wav" });
   assert.equal(t.body.text, "Eh");
+});
+
+/** Two words taught aloud, then the first asked for from its meaning. */
+const TAUGHT = "NARRATOR-F: <t>sí</t>, and <t>té</t>. How do you say yes?\nGLOSS: sí = yes | té = tea\nASK: sí";
+
+test("another word the drill taught is never turned into the one asked for, with either transcription provider", async () => {
+  const who = await someone();
+  azure = () => reply([["sí", 95]]);
+  for (const stt of ["elevenlabs", "azure"]) {
+    const set = await who.call("PUT", "/api/voice/settings", { stt });
+    assert.equal(set.status, 200, set.text);
+    answers(TAUGHT);
+    const s = await start(who);
+    await s.turn("");
+    azureCalls.length = 0;
+    heard = "Té, té.";
+    assert.equal(await s.listen(), "Té, té.", stt);
+    assert.equal(azureCalls.length, 0, stt);
+    heard = "Eh";
+    assert.equal(await s.listen(), "sí", `${stt}: a mishearing still is`);
+  }
+});
+
+test("a typed answer, or one in digits, is never taken for a mishearing", async () => {
+  const s = await start(await someone());
+  await s.turn("");
+  await s.turn("no");
+  assert.ok(!prompt().includes(HEARING_OPEN), "typed");
+  heard = "2.";
+  assert.equal(await s.listen(), "2.");
+  assert.equal(azureCalls.length, 0);
+  await s.turn("2.");
+  assert.ok(!prompt().includes(HEARING_OPEN), "digits");
+});
+
+test("a misheard phrase gets the hearing block alone, with no coaching on words nobody said", async () => {
+  answers("NARRATOR-F: How do you say good day?\nASK: buenos días");
+  const s = await start(await someone());
+  await s.turn("");
+  heard = "Buenos tíos";
+  azure = () => reply([["buenos", 95], ["tíos", 5, "Mispronunciation"]]);
+  assert.equal(await s.listen(), "Buenos tíos");
+  const t = await s.turn("Buenos tíos");
+  assert.equal(azureCalls.length, 0);
+  assert.ok(prompt().includes(HEARING_OPEN) && !prompt().includes("[PRONUNCIATION CHECK]\n"));
+  assert.ok(!t.text.includes('"pronunciation"'));
+});
+
+test("Azure hanging: the words go back within the limit, after one call", async () => {
+  const s = await start(await someone());
+  await s.turn("");
+  azure = (_ref, signal) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason)));
+  const t0 = Date.now();
+  assert.equal(await s.listen(), "Eh");
+  assert.ok(Date.now() - t0 < 4000);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(azureCalls.length, 1);
+});
+
+test("kids: a match counts, and a miss is cheered with no other go", async () => {
+  drillFile(path.join(root, "kids"), "drill-yes");
+  const s = await start(await someone([KID]), "drill-yes", "kids");
+  await s.turn("");
+  assert.equal(await s.listen(), "Eh");
+  await s.turn("Eh");
+  assert.match(prompt(), /Cheer the try[^]*never ask for it again/);
+  azure = RIGHT;
+  assert.equal(await s.listen(), "sí");
 });

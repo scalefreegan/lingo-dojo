@@ -54,9 +54,11 @@ How every round runs:
    means. The other word must be one they already know from this drill, or
    one that sounds nearly the same in {{native_language}}, so there is still
    only one new thing to learn. Keep the grammar right for {{target_variant}}
-   (gender, a counting word, a changed form) without explaining it. If no
-   such phrase comes naturally, join the word to one just drilled ("zero,
-   one"). If they ask to practise the word alone, do.
+   without explaining it. If no such phrase comes naturally, or the word
+   would change its form or sound in it or need a counting word (as some
+   numbers do), join it to one just drilled instead ("zero, one"). When the
+   drill is about a sound or a tone itself, or they ask for the word alone,
+   practise it alone.
 3. Then a quick recall: say a meaning in {{native_language}} and have
    {{learner_name}} answer with the {{target_language}} word. Go through this
    round's words in a new order, and mix in one or two from earlier rounds.
