@@ -15,7 +15,7 @@ const master = (...texts) => ({ role: "master", lines: texts.map((text) => ({ sp
 const session = (extra = {}) => ({
   v: 1, at: NOW - 60_000, entries: [master("Hola."), me("hola")], plan: [{ id: "scene", kind: "scene", title: "The scene" }],
   conversation: { id: "c1", start: 0, page: { learnerId: "L", languageId: "G" } }, unsavedFrom: null, startedAt: NOW - 120_000, baseMinutes: 10, extraMinutes: 5,
-  drawn: null, continues: "c1", buildsOn: null, cast: null, held: [["character:female|ana", { asked: "adult" }]], holder: [["character:female", "character:female|ana"]], tones: [[1, { kind: "words" }]],
+  drawn: null, continues: "c1", answered: "c1", scene: "s:market", buildsOn: null, cast: null, held: [["character:female|ana", { asked: "adult" }]], holder: [["character:female", "character:female|ana"]], tones: [[1, { kind: "words" }]],
   composer: "half a li", direct: false, heldRequest: null, chars: 12, ended: false, recapId: null, ...extra,
 });
 const parse = (s, language = "G", now = NOW) => parseLive(typeof s === "string" ? s : JSON.stringify(s), language, now);

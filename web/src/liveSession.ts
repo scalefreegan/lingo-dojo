@@ -45,6 +45,10 @@ export interface LiveSession {
   drawn: string | null;
   /** The session's latest conversation, ended or not (VoicePanel). */
   continues: string | null;
+  /** The latest one that stored something the learner said (End's recap). */
+  answered: string | null;
+  /** The scene last played (endScene.ts packScene). */
+  scene: string | null;
   buildsOn: ConversationSummary["buildsOn"];
   cast: VoiceCastReply | null;
   held: [string, unknown][];
@@ -105,6 +109,8 @@ export function parseLive(raw: string | null, languageId: string, now: number): 
       extraMinutes: num(d.extraMinutes) ?? 0,
       drawn: str(d.drawn),
       continues: str(d.continues) ?? conversation?.id ?? null,
+      answered: str(d.answered),
+      scene: str(d.scene),
       buildsOn,
       cast,
       held: pairs(d.held, "string"),
