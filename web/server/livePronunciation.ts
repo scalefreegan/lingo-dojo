@@ -90,6 +90,12 @@ function drop(key: string): void {
   p.stop.abort();
 }
 
+/** Stop the score held for the active learner's language: a newer
+ *  recording needs its place (drillHearing.ts). */
+export function stopLive(ctx: LearnerCtx): void {
+  drop(keyOf(ctx));
+}
+
 function sweep(now = Date.now()): void {
   for (const [k, p] of pending) if (now - p.at > LIVE.ttlMs) drop(k);
 }

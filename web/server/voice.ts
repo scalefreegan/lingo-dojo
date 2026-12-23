@@ -10,7 +10,7 @@ import { assemble } from "../../scripts/assemble.mjs";
 import { failureHint, startClaude } from "../../scripts/claude.mjs";
 import { REPO_ROOT, isDrill, loadContent, modeRoot } from "../../scripts/content.mjs";
 import {
-  SPEECH_FORMATS as VOICE_SPEECH_FORMATS, ELEVEN_MODELS, MINUTE_CHOICES, SILENCE_MS, SPEAKERS_BY_MODE, TTS_PROVIDERS, VOICE_MODELS, azureSpeechRequest, azureTranscribeRequest, azureVoices,
+  ASK_REMINDER, parseAsk, SPEECH_FORMATS as VOICE_SPEECH_FORMATS, ELEVEN_MODELS, MINUTE_CHOICES, SILENCE_MS, SPEAKERS_BY_MODE, TTS_PROVIDERS, VOICE_MODELS, azureSpeechRequest, azureTranscribeRequest, azureVoices,
   azureVoicesRequest, configuredProviders, elevenSpeechRequest, localeFor, elevenTranscribeRequest, voiceFor, elevenVoices, elevenVoicesRequest, envFile,
   ageOf, castFallbacks, castPools, defaultVoicePlan, parseCast, speechVoices, oneLine, replayLine, REPLAY_MAX_CHARS, replayStage, replayCastNotes, retryInOtherVoice, parseChoices, cleanChoice, parseGlosses, replayReading, parseLookup, parseStage, parseVoiceReply, planDirective, replyStream, sessionPlan, clockLine, MAX_CHOICES, MAX_GLOSSES, pickCast, pinnedNarratorGender, narratorDirective, AZURE_VOICE_RE, systemVoices, voiceSlots, elevenLibraryRequest, elevenLibraryLocale, elevenLibrarySearchable, elevenLibrary, elevenAddRequest, transcriptText, voiceKeys, voiceSystemPrompt, voiceTurnPrompt,
   SAY_SLOW_WPM, SAY_CAREFUL_WPM, CAREFUL_RATE, MODEL_PACE, paceOf, speechPace, elevenStoredSettings, elevenVoiceSettingsRequest,
@@ -29,6 +29,8 @@ import { CONVERSATION_ID_RE } from "../../scripts/conversations.mjs";
 import { KEYTERM_SHARE, sessionKeyterms } from "../../scripts/keyterms.mjs";
 import { rawDb } from "./db.ts";
 import { conversationHints, conversationIdOf, openConversation, playedPack, saveTurn, takeTurnLock, type SaveTurnOut } from "./conversations.ts";
+import { readAsk } from "../../scripts/drill-hearing.mjs";
+import { hearingNote, noteAsked, settleHeard } from "./drillHearing.ts";
 import { LIVE, dropClip, offerClip, requestCoaching, startLive, takeLive, transcribeCoaching } from "./livePronunciation.ts";
 import { bankLocaleOf, runLookup, turnRecall } from "./recall.ts";
 import { logHints, readsHints, settleHints, wantsReadings } from "./hints.ts";
@@ -310,13 +312,19 @@ export async function handleVoiceTranscribe(req: IncomingMessage, res: ServerRes
   const mime = String(req.headers["content-type"] || "audio/wav").split(";")[0];
   // In one of the user's paid slots (paid.ts), taken after the upload so a
   // slow one holds nothing.
-  const text = await paidSlot(ctx.user.id, () => transcribeAudio(res, { provider, audio, mime, locales, keyterms }), "transcriptions");
+  const heardText = await paidSlot(ctx.user.id, () => transcribeAudio(res, { provider, audio, mime, locales, keyterms }), "transcriptions");
   // A listening turn of a saved conversation (the page names one only
   // then): its tone check (Mandarin) or word check (ld-ne0.17) starts now, in the background, and the turn picks
   // it up (docs/VOICE.md §Pronunciation in conversation). Never in the way
   // of the words going back.
   const conversation = params.get("conversation");
-  if (conversation && CONVERSATION_ID_RE.test(conversation) && text) {
+  const named = !!conversation && CONVERSATION_ID_RE.test(conversation);
+  // A drill's short word heard as something else: is the recording the word
+  // that was asked for? (drillHearing.ts; anything but a drill passes as is.)
+  const { text, checked } = named && heardText
+    ? await settleHeard(ctx, { conversationId: conversation.toLowerCase(), text: heardText, wav: audio, locale: locales[0] ?? "", taught: keyterms, coaching })
+    : { text: heardText, checked: false };
+  if (named && text && !checked) {
     startLive(ctx, { conversationId: conversation.toLowerCase(), text, wav: audio, locale: locales[0] ?? "", nativeLocale: locales[1] ?? "", coaching });
   }
   sendJson(res, 200, { text, provider } satisfies TranscribeReply);
@@ -553,7 +561,10 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // A clear tone miss is one more block after recall's (empty, and the
     // prompt unchanged, with nothing flagged or the dial off).
     const scored = await live;
-    const notes = [recall.retrieval, scored?.block ?? ""];
+    // In a drill, how far the word just asked for can be trusted to be heard
+    // (drillHearing.ts), and the ASK line that says which word that is.
+    const hearing = drill && conversation ? hearingNote(ctx, { conversationId: conversation.id, message, locale: targetLocale, mode }) : "";
+    const notes = [recall.retrieval, scored?.block ?? "", hearing, drill ? ASK_REMINDER : ""];
     let run = await ask(notes);
     // LOOKUP: the dojo master asked for the learner's past instead of
     // replying. The server answers it (the bank and past sessions, this
@@ -599,6 +610,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     }
     const lines = parseVoiceReply(run.text, mode, { drill });
     if (!lines.length) throw new HttpError(502, "the dojo master's reply had nothing to say aloud");
+    if (drill && conversation) noteAsked(ctx, conversation.id, readAsk(parseAsk(run.text)));
     // Every reading hint is checked before anything keeps it (hints.ts).
     const hinted = settleHints(parseGlosses(run.text, { readings: readsHints(targetLocale) }), lines, targetLocale);
     logHints(hinted.stats);
