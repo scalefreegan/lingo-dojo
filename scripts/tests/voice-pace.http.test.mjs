@@ -362,3 +362,49 @@ test("careful model that comes back at natural speed, asked twice at once (Compa
     clearVoiceLists();
   }
 });
+
+/* ------------------------- a phrase said again (ld-o7tv) ------------------------- */
+
+const phrase = (who, extra = {}) => who.call("POST", "/api/voice/phrase", { text: "你好嗎", locale: "zh-TW", ...extra });
+
+test("a phrase said again: paid for once, then from the cache; Slow is the voice's own, or the page's to stretch", async () => {
+  const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_flash_v2_5", voices: ELEVEN_VOICES });
+  let at = eleven.length;
+  for (let i = 0; i < 2; i++) assert.equal((await phrase(sam)).status, 200);
+  assert.equal(eleven.length, at + 1);
+  const slow = await phrase(sam, { pace: "careful" });
+  assert.equal(slow.headers.get(PLAYBACK_RATE_HEADER), null, "said slowly already");
+  assert.equal(eleven.at(-1).body.voice_settings.speed, 0.7);
+  const v4 = await someone({ tts: "elevenlabs", elevenModel: "eleven_v4", voices: ELEVEN_VOICES });
+  at = eleven.length;
+  assert.equal((await phrase(v4)).headers.get(PLAYBACK_RATE_HEADER), null);
+  assert.equal((await phrase(v4, { pace: "careful" })).headers.get(PLAYBACK_RATE_HEADER), "0.7", "the same clip, slowed by the page");
+  assert.equal(eleven.length, at + 1);
+});
+
+test("a phrase: a closing note in brackets isn't said; nothing to say, too long, a bad locale or pace is a 400 before any call; no session, a 401", async () => {
+  const sam = await someone({ tts: "elevenlabs", elevenModel: "eleven_flash_v2_5", voices: ELEVEN_VOICES });
+  assert.equal((await phrase(sam, { text: "找錢 (el cambio)" })).status, 200);
+  assert.equal(eleven.at(-1).body.text, "找錢");
+  const at = eleven.length;
+  for (const bad of [{ text: "" }, { text: "?!" }, { text: "好".repeat(201) }, { text: 7 }, { locale: "../x" }, { pace: "slow" }]) assert.equal((await phrase(sam, bad)).status, 400, JSON.stringify(bad));
+  assert.equal(eleven.length, at);
+  assert.equal((await client(base).call("POST", "/api/voice/phrase", { text: "你好", locale: "zh-TW" })).status, 401);
+});
+
+test("an Arabic turn: the prompt asks for the Roman spelling, and it comes back with the phrase", async () => {
+  const name = "roman-ar";
+  await addUser(testDb.db, name, undefined, { learners: [{ ...ADULT, targetLanguage: "Arabic", targetVariant: "Modern Standard Arabic" }] });
+  const who = client(base);
+  await who.login(name);
+  await who.pick(ADULT.name);
+  const pack = { title: "", created: "", scenario: "market", quick_scenario: "", units: [], overrides: { minutes: 10 }, notes: "" };
+  const made = await who.call("POST", "/api/conversations", { mode: "adult", pack, title: "Market" });
+  fake.answer("NARRATOR-F: Hello is <t>مرحبا</t>.\nGLOSS: مرحبا [marḥaban] = hello | قهوة [قهوة] = coffee");
+  const r = await who.call("POST", "/api/voice/turn", { mode: "adult", pack, history: [], message: "", elapsedMs: 0, conversationId: made.body.conversation.id });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.body.glosses, [{ term: "مرحبا", meaning: "hello", reading: "marḥaban" }, { term: "قهوة", meaning: "coffee" }]);
+  assert.match(fake.lastArgs().join("\n"), /Roman spelling in square brackets/);
+  const [row] = await testDb.query("select reading from phrases where text = 'مرحبا'");
+  assert.equal(row.reading, "marḥaban", "the phrase bank keeps it");
+});

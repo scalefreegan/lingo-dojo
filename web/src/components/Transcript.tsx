@@ -2,7 +2,10 @@ import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef } from 
 import { scaledRuns } from "../textSize";
 import { Glossed } from "./Glossed";
 import { GlossStar } from "./GlossStar";
+import { dirOf, romanFor, splitTail } from "../../shared/roman.ts";
+import { RomanLine, SoundsButton } from "./Roman";
 import { CharTerm } from "./Ruby";
+import { SayButtons } from "./SayButtons";
 import { SpeakerCritter } from "./Mascots";
 import { haystack, layout, mightMatch } from "../gloss";
 import { CONTROL_LABEL, directText, jumpTarget, pickText, lineLabel, planTitle, type LineTranslation } from "../transcript";
@@ -344,12 +347,19 @@ const TranscriptRow = memo(function TranscriptRow({
               {/* On a phone who is speaking sits over the words: a column of
                   its own left the words a third of the screen. */}
               <span className="block font-[family-name:var(--font-display)] text-xs text-fg-3 sm:hidden">{lineLabel(l)}</span>
-              {(l.segments?.length ? l.segments : [{ lang: "native" as const, text: l.text }]).map((g, k) => (
-                <span key={k} className={g.lang === "target" ? "ld-target font-medium text-accent" : ""} lang={g.lang === "target" ? (locale ?? undefined) : undefined} data-pace={g.slow ? "slow" : undefined} title={g.slow ? "Spoken slowly" : undefined}>
-                  {k > 0 && !/^[.,;:!?)\]»…]/.test(g.text) ? " " : ""}
-                  {g.lang === "target" ? <Glossed text={g.text} glosses={glosses} hints={m.role === "master" ? m.glosses : undefined} locale={locale ?? undefined} picked={picked?.at === `${i}:${j}` ? picked.gloss : null} onPick={(gl) => onPick(`${i}:${j}`, gl)} /> : g.text}
+              {(l.segments?.length ? l.segments : [{ lang: "native" as const, text: l.text }]).map((g, k, all) => {
+                const [words, tail] = g.lang === "target" && all.length > 1 ? splitTail(g.text, locale) : [g.text, ""];
+                return (
+                <Fragment key={k}>
+                {/* The space stays outside: inside Arabic it would fall on the other side. */}
+                {k > 0 && !/^[.,;:!?)\]»…]/.test(g.text) ? " " : ""}
+                <span className={g.lang === "target" ? "ld-target font-medium text-accent" : ""} dir={g.lang === "target" ? dirOf(locale) : undefined} lang={g.lang === "target" ? (locale ?? undefined) : undefined} data-pace={g.slow ? "slow" : undefined} title={g.slow ? "Spoken slowly" : undefined}>
+                  {g.lang === "target" ? <Glossed text={words} glosses={glosses} hints={m.role === "master" ? m.glosses : undefined} locale={locale ?? undefined} picked={picked?.at === `${i}:${j}` ? picked.gloss : null} onPick={(gl) => onPick(`${i}:${j}`, gl)} /> : g.text}
                 </span>
-              ))}
+                {tail}
+                </Fragment>
+                );
+              })}
             </span>
             {/* A fixed slot for the translate button, so every line's ▶
                 sits in the same column whether it has one or not; none at
@@ -397,7 +407,14 @@ const TranscriptRow = memo(function TranscriptRow({
                 <CharTerm text={picked.gloss.term} locale={locale} reading={picked.gloss.reading} className="ld-target font-medium text-accent-hover" />
                 <span className="text-fg-3"> — </span>
                 {picked.gloss.meaning}
+                {romanFor(locale) && picked.gloss.reading && (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <RomanLine reading={picked.gloss.reading} locale={locale} />
+                    <SoundsButton locale={locale} focus={picked.gloss.reading} />
+                  </span>
+                )}
               </span>
+              <SayButtons key={`say:${picked.gloss.term}`} text={picked.gloss.term} locale={locale} slow />
               {canStar && <GlossStar key={picked.gloss.term} gloss={picked.gloss} />}
               <button type="button" className="-my-0.5 grid size-6 min-h-6 shrink-0 place-items-center rounded text-fg-3 hover:text-fg" aria-label="Close definition" onClick={(e) => onClosePick(e.detail === 0)}>
                 ×

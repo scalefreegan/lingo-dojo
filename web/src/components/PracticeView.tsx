@@ -11,6 +11,8 @@ import { startRecording, type MicProcessing, type Recording } from "../recorder"
 import type {
   PracticeAnswerReply, PracticeAnswerRequest, PracticeItem, PracticeMode, PracticeRating, PracticeSentence, PracticeStatsReply, PracticeVerdict, PronunciationScoreReply,
 } from "../types";
+import { romanFor } from "../../shared/roman.ts";
+import { RomanLine } from "./Roman";
 import { MarkedText, RubyText, RubyToggle } from "./Ruby";
 import PictureGameView from "./PictureGameView";
 import { ToneScoreView } from "./ToneCheck";
@@ -1508,6 +1510,7 @@ function Result({
         <p className="text-lg font-medium text-fg" lang={item.lang || undefined}>
           <RubyText text={result.expected.text} locale={locale} reading={result.expected.reading} check />
         </p>
+        {romanFor(locale) && <RomanLine reading={result.expected.reading} locale={locale} />}
         <p className="text-sm text-fg-2">{result.expected.meaning}</p>
         {play && <PhrasePlay model={play} />}
       </div>

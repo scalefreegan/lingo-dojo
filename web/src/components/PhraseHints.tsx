@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { Hint } from "../hints.ts";
+import { romanFor } from "../../shared/roman.ts";
+import { RomanLine } from "./Roman";
 import { CharTerm, HintsSizeControl } from "./Ruby";
+import { SayButtons } from "./SayButtons";
 import { useScript } from "../script/ruby.tsx";
 import { keepPref, readPref } from "../prefs";
 
@@ -9,7 +12,8 @@ import { keepPref, readPref } from "../prefs";
  * them but can't yet call them up. A column beside the session card on a
  * wide screen (`side`), a row in the talk dock that opens on a phone
  * (`dock`): VoicePanel renders both and CSS shows one. Its own controls
- * are only how it shows (fold, its size, ld-00y): the transcript's words
+ * are how it shows (fold, its size, ld-00y) and ▶ to hear a phrase again
+ * (ld-o7tv): the transcript's words
  * stay the place to tap for a definition or a star. (A Chinese character still opens its card, as it does anywhere.) */
 
 /** As the transcript's veil (Transcript.tsx VEIL): in a practice part the
@@ -28,9 +32,13 @@ function HintList({ hints, locale, veiled, className }: { hints: Hint[]; locale:
   return (
     <ul ref={ref} className={`relative flex min-h-0 flex-col gap-1 overflow-y-auto ${veiled ? VEIL : ""} ${className}`} inert={veiled} data-veiled={veiled || undefined}>
       {hints.map((h) => (
-        <li key={h.term} className="rounded-lg px-1.5 py-1 text-sm leading-snug">
-          <CharTerm text={h.term} locale={locale} reading={h.reading} className="ld-hint font-medium text-fg" />
-          <span className="block text-fg-3">{h.meaning}</span>
+        <li key={h.term} className="flex items-start gap-2 rounded-lg px-1.5 py-1 text-sm leading-snug">
+          <span className="min-w-0 flex-1 break-words">
+            <CharTerm text={h.term} locale={locale} reading={h.reading} className="ld-hint font-medium text-fg" />
+            {romanFor(locale) && <RomanLine reading={h.reading} locale={locale} className="ld-hint" />}
+            <span className="block text-fg-3">{h.meaning}</span>
+          </span>
+          <SayButtons text={h.term} locale={locale} />
         </li>
       ))}
     </ul>

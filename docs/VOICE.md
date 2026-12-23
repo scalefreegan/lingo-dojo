@@ -730,6 +730,50 @@ One voice at a time, and the learner always wins. The rules are pure, in
 
 Tests: `scripts/tests/playback.test.mjs`.
 
+### Roman spelling (ld-o7tv)
+
+Arabic, Hindi, Japanese, Korean, Russian and Greek get a Roman spelling
+beside their own script, which stays the main text (`web/shared/roman.ts`;
+no migration). Mandarin keeps its pinyin and zhuyin.
+
+- **Who writes it.** The dojo master, in square brackets on the GLOSS line
+  (`romanRule`, in those languages' prompts only): Arabic leaves its short
+  vowels out and a kanji has several readings, so rules can't. The spelling
+  is precise (ḥ ṣ ʿ, ā) and as said aloud (*ash-shams*; stress marked in
+  Russian and Greek). On 14 first turns with the real model (2026-12-23, six
+  languages and Egyptian) every gloss had one; nobody but Claude has judged
+  them.
+- **What is checked.** `cleanRoman`: Latin letters only, for a term in the
+  script, of a believable length. A wrong vowel can't be caught. It is kept
+  as the gloss's and the bank phrase's `reading`. Sessions and phrases from
+  before have none until the phrase comes up again.
+- **Where it shows.** The Readings switch (the `ruby` choice): Off; Phrases
+  (the default): the phrase list, the definition box, the phrase bank, a
+  practice answer; Everywhere: over the conversation's words too, or whole
+  under the line where words can't be matched one to one (Japanese).
+- Arabic pieces are drawn right to left (`dirOf`), with an English full stop
+  after one kept outside it (`splitTail`).
+
+### Sound guide (ld-o7tv)
+
+**Sounds**, beside the Readings switch and in the definition box (the word's
+own sounds first), opens `SoundGuide.tsx`: each letter and mark of that
+spelling, how it is made, a word to hear, and **Train your ear**, which says
+one of two words a single sound apart. The contents are fixed
+(`web/src/script/roman-sounds.ts`); nothing is stored or scored. Mandarin
+opens its sound chart.
+
+### Hearing a phrase again (ld-o7tv)
+
+▶ beside each phrase in the phrase list, and ▶ and **Slow** in the definition
+box, in every language (`SayButtons.tsx`, `web/src/say.ts`). Nothing plays
+until pressed. `POST /api/voice/phrase` says at most 200 characters in the
+narrator's saved or default voice (not the scene's drawn cast) through the
+audio cache, so each is paid for once per voice and speed. Slow is the
+careful pace; a voice that can't slow down is slowed by the page
+(`X-Lingo-Playback-Rate`). In a scene it borrows the floor as ▶ on a line
+does (§Playback): the narrator waits and goes on, a recording is dropped.
+
 ### Reading hints (ld-op2)
 
 The reader guesses a reading from the text; the dojo master wrote the line

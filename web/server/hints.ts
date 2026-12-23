@@ -11,6 +11,7 @@
  * reader's reading stands, as before there were hints. */
 
 import type { VoiceGloss, VoiceLine } from "../shared/wire.ts";
+import { cleanRoman, romanFor } from "../shared/roman.ts";
 import { scriptFor } from "../src/script/script.ts";
 import { hintToKeep, validateHint } from "../src/script/zh.ts";
 
@@ -75,4 +76,19 @@ export function logHints(stats: HintStats): void {
   console.log(
     `[lingo-dojo] reading hints: ${stats.given} given, ${stats.accepted} accepted (${stats.kept} differ from the reader and are kept), dropped ${d.count} syllable count, ${d.unknown} not a reading of the character, ${d.single} for one character alone, ${d.rare} marginal without a confirming word, ${d.settled} against a dictionary word, ${d.shape} other`,
   );
+}
+
+/** A reply's glosses in a language with a Roman spelling (web/shared/
+ *  roman.ts), each kept with its spelling where that is one. Logged as
+ *  counts, so a model that stops writing them is noticed. */
+export function settleRoman(glosses: VoiceGloss[], locale: string): VoiceGloss[] {
+  const r = romanFor(locale);
+  const out = glosses.map(({ reading, ...g }) => {
+    const kept = cleanRoman(g.term, reading, locale);
+    return kept ? { ...g, reading: kept } : g;
+  });
+  const wanted = glosses.filter((g) => r?.script.test(g.term)).length;
+  const got = out.filter((g) => "reading" in g).length;
+  if (wanted > got) console.log(`[lingo-dojo] roman spelling: ${got} of ${wanted} glosses have one`);
+  return out;
 }

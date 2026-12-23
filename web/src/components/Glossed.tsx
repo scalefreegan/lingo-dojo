@@ -1,7 +1,9 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { VoiceGloss } from "../../shared/wire";
 import { isSpan, layout } from "../gloss";
-import { rubyPieces, useCheck, useRuby } from "../script/ruby.tsx";
+import { romanLayout, type RomanSpan } from "../script/roman.ts";
+import { RomanLine } from "./Roman";
+import { rubyPieces, useCheck, useRuby, useRomanMode } from "../script/ruby.tsx";
 
 /* Tap-to-see definitions on the dojo master's target-language text.
  *
@@ -21,6 +23,25 @@ import { rubyPieces, useCheck, useRuby } from "../script/ruby.tsx";
  * An uncertain reading (ld-4i2) is marked; outside a glossed word its
  * characters open the character card (with "This reading is wrong"), and
  * inside one the word's own definition card leads there. */
+
+/** text[from, to) with each spelled word in a <ruby>. A word cut by a
+ *  button's edge stays plain: its spelling is of the whole word. */
+function romanPieces(text: string, from: number, to: number, spans: RomanSpan[]): ReactNode[] {
+  const out: ReactNode[] = [];
+  let at = from;
+  for (const x of spans.filter((q) => q.start >= from && q.end <= to).sort((a, b) => a.start - b.start)) {
+    if (x.start > at) out.push(text.slice(at, x.start));
+    out.push(
+      <ruby key={x.start} className="ld-ruby">
+        {text.slice(x.start, x.end)}
+        <rt aria-hidden="true" data-rt={x.reading} dir="ltr" />
+      </ruby>,
+    );
+    at = x.end;
+  }
+  if (at < to) out.push(text.slice(at, to));
+  return out;
+}
 
 function Word({ gloss, active, onPick, children }: { gloss: VoiceGloss; active: boolean; onPick: (g: VoiceGloss) => void; children: ReactNode }) {
   return (
@@ -48,7 +69,10 @@ export function Glossed({ text: raw, glosses, hints, picked, onPick, locale }: {
   const ruby = useRuby(text, locale, hints);
   const check = useCheck(ruby, hints?.filter((h): h is VoiceGloss & { reading: string } => !!h.reading));
   // `inButton`: inside a glossed word's button, where no button may go.
-  const piece = (from: number, to: number, inButton = false) => rubyPieces(text, from, to, ruby, inButton ? undefined : check);
+  // Another script's Roman spelling over its words ("Everywhere", ld-o7tv).
+  const everywhere = useRomanMode(locale) === "everywhere";
+  const roman = useMemo(() => (everywhere ? romanLayout(text, glosses, locale) : null), [everywhere, text, glosses, locale]);
+  const piece = (from: number, to: number, inButton = false) => (roman ? romanPieces(text, from, to, roman.spans) : rubyPieces(text, from, to, ruby, inButton ? undefined : check));
   if (!glosses.length) return <>{piece(0, text.length)}</>;
   const out: ReactNode[] = [];
   let at = 0;
@@ -83,5 +107,6 @@ export function Glossed({ text: raw, glosses, hints, picked, onPick, locale }: {
     at = o.end;
   }
   if (at < text.length) out.push(...piece(at, text.length));
+  if (roman) for (const [k, line] of roman.lines.entries()) out.push(<RomanLine key={`r${k}`} reading={line} locale={locale} className="text-[0.8em] font-normal" />);
   return <>{out}</>;
 }

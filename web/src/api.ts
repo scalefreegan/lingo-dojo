@@ -898,6 +898,12 @@ export async function soundAudio(body: VoiceSoundRequest, signal?: AbortSignal):
   return (await reqBlob("/api/voice/sound", { ...json(body), signal })).blob;
 }
 
+/** One phrase said again (ld-o7tv): cached on the server like the sounds. */
+export async function phraseAudio(body: VoiceSoundRequest): Promise<SpokenClip> {
+  const { blob, headers } = await reqBlob("/api/voice/phrase", json(body));
+  return { blob, playbackRate: playbackRateOf(headers.get(PLAYBACK_RATE_HEADER)) };
+}
+
 async function audioFrom(url: string, body: unknown, signal?: AbortSignal): Promise<SpokenClip> {
   const res = await send(url, { ...json(body), signal });
   check401(res);

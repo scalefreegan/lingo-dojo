@@ -185,7 +185,7 @@ declare module "*/scripts/voice.mjs" {
   export function parseEnv(text: string): Record<string, string>;
   export function voiceKeys(): { elevenlabs: string; azureKey: string; azureRegion: string; bfl: string; openai: string };
   export function configuredProviders(keys: { elevenlabs: string; azureKey: string; azureRegion: string }): Record<TtsProvider, boolean>;
-  export function voiceSystemPrompt(markdown: string, mode: Mode, opts?: { drill?: boolean; readings?: boolean }): string;
+  export function voiceSystemPrompt(markdown: string, mode: Mode, opts?: { drill?: boolean; readings?: boolean; roman?: string }): string;
   /** `notes`: recall's delimited blocks (bank retrieval, LOOKUP results), after the clock. */
   export function voiceTurnPrompt(history: import("../shared/wire.ts").VoiceHistoryItem[], message: string, clock?: string, notes?: string[]): string;
   /** The query of a reply's first LOOKUP line, or null. */
@@ -248,7 +248,7 @@ declare module "*/scripts/voice.mjs" {
   }): { pools: Record<string, { id: string; name: string; age?: string; exact?: boolean }[]>; omitted: string[] };
   export function sessionPlan(content: unknown, pack: unknown, mode?: Mode): import("../shared/wire.ts").VoicePlanItem[];
   export function planDirective(plan: import("../shared/wire.ts").VoicePlanItem[], opts?: { drill?: boolean }): string;
-  export function parseGlosses(text: string, opts?: { readings?: boolean }): import("../shared/wire.ts").VoiceGloss[];
+  export function parseGlosses(text: string, opts?: { readings?: boolean; roman?: boolean }): import("../shared/wire.ts").VoiceGloss[];
   export function replayReading(v: unknown): string;
   export const READINGS_RULE: string;
   export function splitSegments(text: string): import("../shared/wire.ts").VoiceSegment[];

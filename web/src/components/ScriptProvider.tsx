@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ScriptContext, type CharContext, type ScriptState } from "../script/ruby.tsx";
+import type { RomanMode } from "../../shared/roman.ts";
 import type { RubyMode } from "../script/script.ts";
 import { keepPref, readPref } from "../prefs";
 import { readTextSize, textScale, type TextSize } from "../textSize";
@@ -21,7 +22,7 @@ export default function ScriptProvider({ languageId, kids, children }: { languag
   const opener = useRef<HTMLElement | null>(null);
 
   const setMode = useCallback(
-    (mode: RubyMode) => {
+    (mode: RubyMode | RomanMode) => {
       setStored(mode);
       keepPref(languageId, "ruby", mode);
     },
