@@ -135,7 +135,7 @@ export function bankLocale(profileLanguage, conv) {
 const bare = (s) => oneLine(s).normalize("NFC").toLowerCase().replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "");
 
 /** `s`'s words, lowercased, by the language's segmenter (spaces without one). */
-function words(s, locale) {
+export function words(s, locale) {
   const t = oneLine(s).normalize("NFC").toLowerCase();
   try {
     return [...new Intl.Segmenter(locale || undefined, { granularity: "word" }).segment(t)].filter((w) => w.isWordLike).map((w) => w.segment);

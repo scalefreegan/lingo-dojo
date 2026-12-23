@@ -64,7 +64,9 @@ function renderDue(duePhrases) {
  *  came from), asking for a `readings` list giving each one's pinyin
  *  (parseRecapReadings; every answer is then checked like a reading hint).
  *  None: the prompt is exactly what it was without them. */
-export function extractionPrompt({ transcript, nativeLanguage, targetVariant, duePhrases = [], offered = false, kids = false, lastTime = "", readings = [] }) {
+/** `drill` (First steps): the narrator takes a plausible mishearing as the
+ *  word (voice.mjs drillHearingRule), so the recap must not mark it wrong. */
+export function extractionPrompt({ transcript, nativeLanguage, targetVariant, duePhrases = [], offered = false, kids = false, lastTime = "", readings = [], drill = false }) {
   const said = renderTranscript(transcript);
   const toRead = (readings ?? []).filter((r) => r && typeof r.word === "string" && r.word).slice(0, MAX_RECAP_READINGS);
   const system = [
@@ -91,6 +93,9 @@ export function extractionPrompt({ transcript, nativeLanguage, targetVariant, du
     "- confused: the learner asked what the phrase meant, or answered in a way that shows they did not understand it.",
     ...(said.includes(ON_SCREEN) || said.includes(TAPPED)
       ? [`The transcript marks what the learner had on screen to choose from, "${ON_SCREEN} …)", and an answer they tapped rather than said, "${TAPPED} …". A tapped phrase that fits is understood, never produced or produced_with_help; one said out loud while it was on screen is produced_with_help at most. A tapped one that doesn't fit is confused, never corrected, and no correction is listed for it.`]
+      : []),
+    ...(drill
+      ? ['This session was a drill of short words said alone, which speech recognition often mishears. When the learner\'s line is not the word asked for but the coach took it as that word (praised it, said the word and moved on), it is a mishearing: judge it as if they had said the word, never as corrected or confused, and list no correction for it. When the coach told them they had said a different word, it is a real mistake.']
       : []),
     "Skip a phrase that was only mentioned or glossed with no response from the learner. Never invent an event the transcript does not show.",
     "",

@@ -198,9 +198,20 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   another language than the session's adds no vocab. Hints never help a
   recall: no source (including the master's own phrases) sends a phrase of
   the conversation's frozen review (`pack_snapshot.review.phraseIds`, which
-  holds a revisit's kept phrases too) or a revisit's kept texts, and a
-  First steps drill, where the learner says each word from its meaning and
-  the narrator has just said it, gets no keyterms at all. Only Scribe
+  holds a revisit's kept phrases too) or a revisit's kept texts. A First
+  steps drill, whose words are short, said alone and so the easiest to
+  mishear ("un" came back as "Euh"), sends one list only: every word the
+  narrator has taught aloud so far this session, both glossed and spoken
+  (`drillKeyterms`), read from all of its stored turns. The whole set says
+  "one of these", never which, so it doesn't answer a recall question; that
+  is why a repeated drill's review words are in it too, once taught aloud.
+  The page's own terms, which could name just one, are ignored, also when
+  the turns can't be read (then no hints). The drill's prompt has the
+  narrator take a plausible mishearing as the word, never another word of
+  the drill (馬 for 媽), and correct a sound only on a
+  [PRONUNCIATION CHECK] (`drillHearingRule`); the recap is told the same
+  (`extractionPrompt`'s `drill`).
+  Only Scribe
   reads anything: other providers skip the reads. A direct request to
   the dojo master (native language) sends no id, so no hints. Scribe's
   limits (ElevenLabs speech-to-text reference, `keyterms`): each term at

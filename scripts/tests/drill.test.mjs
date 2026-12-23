@@ -12,7 +12,7 @@ import path from "node:path";
 import { assemble } from "../assemble.mjs";
 import { DEFAULT_LEVEL_BY_MODE, LEVELS_BY_MODE, REPO_ROOT, isDrill, loadContent } from "../content.mjs";
 import { budgetSplit, sessionPlan } from "../plan.mjs";
-import { parseCast, parseVoiceReply, planDirective, speakersFor, voiceSlots, voiceSystemPrompt } from "../voice.mjs";
+import { drillHearingRule, parseCast, parseVoiceReply, planDirective, speakersFor, voiceAdapter, voiceSlots, voiceSystemPrompt } from "../voice.mjs";
 import { randomPool } from "../../web/shared/scenes.ts";
 import { copyFixture, write } from "./helpers.mjs";
 
@@ -316,4 +316,16 @@ test("the library: every unit a drill plays by default has a drill text, and no 
       assert.equal(named, null, `${u.id}'s drill text mentions "${named?.[0]}"`);
     }
   }
+});
+
+test("only a drill's prompt has the narrator take a plausible mishearing as the word, never another word of the drill", () => {
+  for (const mode of ["adult", "kids"]) {
+    const drill = voiceAdapter(mode, { drill: true });
+    assert.ok(drill.includes(drillHearingRule(mode)));
+    assert.match(drill, /different word taught in this drill: then it is not a mishearing, even when the two sound alike or differ only in tone/);
+    assert.ok(!drill.includes("If a transcript looks garbled"), "the two rules would disagree");
+    assert.ok(!voiceAdapter(mode).includes("In this drill be generous"));
+    assert.ok(voiceAdapter(mode).includes("If a transcript looks garbled"));
+  }
+  assert.doesNotMatch(drillHearingRule("kids"), /try again/);
 });

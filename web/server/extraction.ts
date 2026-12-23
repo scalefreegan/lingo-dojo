@@ -17,7 +17,7 @@ import type { LearnerCtx } from "./auth.ts";
 import { profileRows, rawDb, schema } from "./db.ts";
 import { HttpError, methodNotAllowed, readJsonBody, sendJson } from "./sse.ts";
 import { getModel } from "./store.ts";
-import { loadContent, modeRoot } from "../../scripts/content.mjs";
+import { isDrill, loadContent, modeRoot } from "../../scripts/content.mjs";
 import { dropPictureFile, picturesAfterSession } from "./pictures.ts";
 import { offeredReview } from "./recall.ts";
 import { correctionsFor, judgeRecapReadings, logRecapReadings, settleRecapReadings, uncertainInTranscript } from "./readings.ts";
@@ -189,6 +189,7 @@ async function run(profile: LanguageProfileRef, conv: Conversation, claim: strin
     const { system, user } = extractionPrompt({
       readings: toRead.map((w) => ({ word: w.word, sentence: w.sentence })),
       lastTime,
+      drill: isDrill(loadContent(modeRoot(conv.mode === "kids" ? "kids" : "adult")).scenarios.find((s) => s.id === conv.scenarioId)),
       transcript: sessionTranscript(rows),
       nativeLanguage: conv.nativeLanguage || owner.nativeLanguage || "English",
       targetVariant: conv.targetVariant || conv.targetLanguage || owner.targetLanguage || "the target language",
