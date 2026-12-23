@@ -21,11 +21,12 @@ import {
 } from "../transcript";
 import { IsAdmin } from "../viewer";
 import type {
-  Coaching, ConversationSummary, LibrarySort, LibraryVoice, Mode, PackInput, RecallReview, VoiceTurnLineEvent, VoiceTurnReply, VoiceTurnRequest, TtsProvider, VoiceChoice, VoiceGender, VoiceHistoryItem, VoiceLine, VoiceSegment, VoiceSettings,
+  Coaching, ConversationSummary, ModelPace, LibrarySort, LibraryVoice, Mode, PackInput, RecallReview, VoiceTurnLineEvent, VoiceTurnReply, VoiceTurnRequest, TtsProvider, VoiceChoice, VoiceGender, VoiceHistoryItem, VoiceLine, VoiceSegment, VoiceSettings,
   VoiceAge, VoiceCastNote, VoiceCastReply, VoiceGloss, VoicePlanItem, VoiceSettingsReply, VoiceSlot, VoiceSpeaker,
 } from "../types";
 import { useCopyStatus } from "../useCopyStatus";
 import { MAX_MINUTES, validMinutes } from "../draft";
+import { HoldMicContext, phraseClip, SayContext, type SayFn } from "../say";
 import { clipKey, floor, nextAfterReplay, restOf, sessionStatus, tellWhile, until, within, type Delivery, type Phase, type Rest, type Status, type Voice } from "../playback";
 import { conversationFate, redrawAdopted, turnsSettled } from "../conversationLife";
 import { keepPage } from "../keepPage";
@@ -372,10 +373,31 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   }, [picked, active, closePick]);
   // Replay reads the session's latest state; the transcript gets a stable
   // handle to it so its memo holds.
+  const sayRef = useRef<SayFn>(async () => {});
   const replayRef = useRef<(i: number, j: number, lines: VoiceLine[]) => Promise<unknown>>(async () => {});
   useEffect(() => {
     replayRef.current = replay;
+    sayRef.current = sayPhrase;
   });
+  const onSay = useCallback<SayFn>((text, at, pace) => sayRef.current(text, at, pace), []);
+  // The mic while the sound guide is open (say.ts HoldMicContext): `want` is
+  // a hands-free opening that came meanwhile, made good when it closes.
+  const micHold = useRef({ held: false, want: false });
+  const holdRef = useRef({ hold: () => {}, release: () => {} });
+  const unmounted = useRef(false);
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+    };
+  }, []);
+  useEffect(() => {
+    holdRef.current = { hold: holdMic, release: releaseMic };
+  });
+  const onHoldMic = useCallback(() => {
+    holdRef.current.hold();
+    return () => holdRef.current.release();
+  }, []);
   const onReplay = useCallback((i: number, j: number, lines: VoiceLine[]) => void replayRef.current(i, j, lines), []);
   // The session's parts (from the server, each turn) and where it is now.
   const [plan, setPlan] = useState<VoicePlanItem[]>(restored?.plan ?? []);
@@ -2010,8 +2032,25 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
 
   /** Hands-free: once the dojo master has finished, the mic opens again. */
   function listenAgain() {
+    micHold.current.want = micHold.current.held;
+    if (micHold.current.held) return;
     const s = settingsRef.current;
     if (s?.handsFree && s.turn === "pause" && activeRef.current) void startListening();
+  }
+
+  /** The sound guide opened: a recording is dropped, as it would take the
+   *  sounds tried there for an answer. So is the "yes?" before one. */
+  function holdMic() {
+    const p = phaseRef.current;
+    const mic = p === "recording" || p === "opening";
+    micHold.current = { held: true, want: mic && !directRef.current };
+    if (mic || (p === "speaking" && !talk.delivery)) stopAll();
+  }
+
+  /** …and closed. A phrase or a reply still going opens the mic at its end. */
+  function releaseMic() {
+    micHold.current.held = false;
+    if (micHold.current.want && !unmounted.current && !talk.replaying && phaseRef.current === "idle") listenAgain();
   }
 
   /** Keyboard focus after a control that is about to go (a notice's action,
@@ -2215,7 +2254,41 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  line, and a turn or a transcription on its way isn't touched. Only the
    *  mic can't be shared: a recording is dropped, as it would record the
    *  replay, and hands-free opens it again after. */
-  async function replay(entryIdx: number, lineIdx: number, lines: VoiceLine[]) {
+  function replay(entryIdx: number, lineIdx: number, lines: VoiceLine[]) {
+    return borrowFloor(
+      (signal) => playLines(entryIdx, lines, { from: lineIdx, only: true, signal }),
+      () => {
+        // Before the floor is given back: the reply goes on from here.
+        if (talk.delivery) talk.delivery.next = nextAfterReplay(talk.delivery, entryIdx, lineIdx);
+        setRest((was) => was && restOf({ idx: was.idx, next: nextAfterReplay({ idx: was.idx, next: was.line }, entryIdx, lineIdx) }, was.idx === entryIdx ? lines.length : Infinity, was.why));
+      },
+    );
+  }
+
+  /** One phrase said again, from the phrase list, a definition or the sound
+   *  guide (ld-o7tv, src/say.ts): it borrows the floor as a line does. */
+  async function sayPhrase(text: string, at: string, pace: ModelPace) {
+    // Said where it was pressed (SayButtons), which may be over this panel.
+    const failure: { e?: unknown } = {};
+    await borrowFloor(async (signal) => {
+      setVoice("making");
+      // The line it interrupts is not the one being said now.
+      setPlaying(null);
+      const clip = await until(phraseClip(text, at, pace), signal);
+      if (!clip || signal.aborted) return;
+      const url = URL.createObjectURL(clip.blob);
+      if (clip.playbackRate !== 1) rates.current.set(url, clip.playbackRate);
+      try {
+        await playUrl(url, signal);
+      } finally {
+        rates.current.delete(url);
+        URL.revokeObjectURL(url);
+      }
+    }, undefined, (e) => (failure.e = e));
+    if (failure.e) throw failure.e;
+  }
+
+  async function borrowFloor(play: (signal: AbortSignal) => Promise<unknown>, heard?: () => void, failed: (e: unknown) => void = (e) => setError(isAbort(e) ? CUT_OFF : errText(e))) {
     const p = phaseRef.current;
     const mic = p === "recording" || p === "opening";
     const reopen = mic && !directRef.current;
@@ -2228,18 +2301,16 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     setReplaying(true);
     setVoice("audible");
     try {
-      await playLines(entryIdx, lines, { from: lineIdx, only: true, signal: turn.signal });
+      await play(turn.signal);
       if (turn.signal.aborted) return;
-      // Before the floor is given back: the reply goes on from here.
-      if (talk.delivery) talk.delivery.next = nextAfterReplay(talk.delivery, entryIdx, lineIdx);
-      setRest((was) => was && restOf({ idx: was.idx, next: nextAfterReplay({ idx: was.idx, next: was.line }, entryIdx, lineIdx) }, was.idx === entryIdx ? lines.length : Infinity, was.why));
+      heard?.();
     } catch (e) {
-      if (!turn.signal.aborted) setError(isAbort(e) ? CUT_OFF : errText(e));
+      if (!turn.signal.aborted) failed(e);
     } finally {
       if (turn.release()) {
         setReplaying(false);
         setPlaying(null);
-        if (reopen && gen === genRef.current && phaseRef.current === "idle") listenAgain();
+        if ((reopen || micHold.current.want) && gen === genRef.current && phaseRef.current === "idle") listenAgain();
       }
     }
   }
@@ -2452,6 +2523,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   return (
     // Before Start there is only a button and settings: they keep the page's
     // reading width rather than stretching across a wide screen.
+    <HoldMicContext.Provider value={onHoldMic}>
+    <SayContext.Provider value={onSay}>
     <div className={`flex flex-col gap-3 lg:flex-row lg:items-start ${started ? "" : "mx-auto w-full max-w-3xl"}`}>
     {started && plan.length > 0 && (
       // Sticky only works within the session's row. The column is kept
@@ -2973,6 +3046,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       </aside>
     )}
     </div>
+    </SayContext.Provider>
+    </HoldMicContext.Provider>
   );
 }
 

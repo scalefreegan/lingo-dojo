@@ -639,7 +639,8 @@ export const phrases = pgTable(
      *  meaning) never captures the later gloss of the target word "taxi". */
     meaningNorm: text("meaning_norm"),
     note: text("note"),
-    /** Mandarin only (migration 0014, ld-op2): the dojo master's reading
+    /** In a language with a Roman spelling (web/shared/roman.ts, ld-o7tv),
+     *  that spelling. In Mandarin (migration 0014, ld-op2): the dojo master's reading
      *  for `text`, one tone-marked syllable per Chinese character ("yín
      *  háng"), kept only when the server accepted it and the app's reader
      *  reads the phrase otherwise (web/server/hints.ts). Null for almost

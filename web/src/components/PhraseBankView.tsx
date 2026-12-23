@@ -5,6 +5,8 @@ import { ReadingFix } from "./ReadingFix";
 import type { MasteryBand, PhraseDetail, PhraseShow, PhraseSort, PhraseSummary, PhrasesReply } from "../types";
 import { hanChars, scriptFor } from "../script/script.ts";
 import { ScriptContext, reloadMyReadings, useScript } from "../script/ruby.tsx";
+import { dirOf, romanFor } from "../../shared/roman.ts";
+import { RomanLine } from "./Roman";
 import { CharTerm, RubyText, RubyToggle } from "./Ruby";
 import { Badge, Button, inputClass } from "./ui";
 import { PictureSection, PicturesBar } from "./WordPictures";
@@ -509,12 +511,13 @@ function PhraseRow({
         <button type="button" className="min-w-0 flex-1 text-left" onClick={onToggle} aria-expanded={open}>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {p.text ? (
-              <span className="font-medium text-accent" lang={locale}>
+              <span className="font-medium text-accent" lang={locale} dir={dirOf(locale)}>
                 <RubyText text={p.text} locale={locale} reading={p.reading} />
               </span>
             ) : (
               <span className="text-fg-3 italic">no words yet</span>
             )}
+            {romanFor(locale) && <RomanLine reading={p.reading} locale={locale} className="text-sm" />}
             {p.meaning && <span className="text-sm text-fg-2">{p.meaning}</span>}
             {!p.pending && (
               <Badge tone={BAND_TONE[p.mastery]} title={BAND_HINT[p.mastery]}>

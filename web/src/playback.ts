@@ -231,7 +231,7 @@ export function sessionStatus({ phase, voice, replaying, kids, secs, ends = "", 
         return { icon: "🔇", text: kids ? "The sound is waiting for you." : "Your browser is holding the sound.", say: "The sound is held. Press Play to hear it.", mood: "idle", waiting: false, resume: "▶ Play" };
       case "audible":
         return replaying
-          ? { icon: "🔁", text: `Playing that line again.${back}`, say: "", mood: "talking", waiting: false }
+          ? { icon: "🔁", text: `Playing that again.${back}`, say: "", mood: "talking", waiting: false }
           : { icon: "🔊", text: `${who} is talking. Listen!`, say: "", mood: "talking", waiting: false };
       case "more":
         return wait("💭", `${who} is thinking of what comes next`);

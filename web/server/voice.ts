@@ -33,7 +33,8 @@ import { readAsk } from "../../scripts/drill-hearing.mjs";
 import { hearingNote, isAsking, noteAsked, settleHeard } from "./drillHearing.ts";
 import { LIVE, dropClip, offerClip, requestCoaching, startLive, takeLive, transcribeCoaching } from "./livePronunciation.ts";
 import { bankLocaleOf, runLookup, turnRecall } from "./recall.ts";
-import { logHints, readsHints, settleHints, wantsReadings } from "./hints.ts";
+import { logHints, readsHints, settleHints, settleRoman, wantsReadings } from "./hints.ts";
+import { romanFor, romanRule } from "../shared/roman.ts";
 import { goFurtherBlock, revisitBlock, storedRevisit, storedTaught } from "../../scripts/revisit.mjs";
 import { audioKey, cachedAudio } from "../../scripts/audio-cache.mjs";
 import { paidSlot } from "./paid.ts";
@@ -518,7 +519,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // A session that builds on an earlier attempt of this scene (docs/DATA.md
     // §Revisit) carries a briefing on it, frozen when it began; adults only.
     const systemPrompt =
-      voiceSystemPrompt(markdown, mode, { drill, readings: wantsReadings(targetLocale) }) +
+      voiceSystemPrompt(markdown, mode, { drill, readings: wantsReadings(targetLocale), roman: romanRule(targetLocale) }) +
       (pinnedNarratorGender(pack.units) ? "" : narratorDirective(body.narratorGender)) +
       planDirective(plan, { drill }) +
       (conversation ? revisitBlock(storedRevisit(conversation.packSnapshot)) : "") +
@@ -620,8 +621,11 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // Nothing below may carry the word asked for: it goes to the page.
     const said = drill ? stripAsk(run.text) : run.text;
     // Every reading hint is checked before anything keeps it (hints.ts).
-    const hinted = settleHints(parseGlosses(said, { readings: readsHints(targetLocale) }), lines, targetLocale);
-    logHints(hinted.stats);
+    // Another script's Roman spelling is only checked for being one.
+    const roman = !!romanFor(targetLocale);
+    const parsed = parseGlosses(said, { readings: readsHints(targetLocale), roman });
+    const hinted = roman ? { glosses: settleRoman(parsed, targetLocale) } : settleHints(parsed, lines, targetLocale);
+    if ("stats" in hinted) logHints(hinted.stats);
     const reply: VoiceTurnReply = { lines, glosses: hinted.glosses, choices: parseChoices(said), plan, stage: parseStage(said, plan.map((p) => p.id)), castNotes: parseCast(said, mode, { drill }), model: settings.model, durationMs: run.durationMs, costUsd: run.costUsd, warnings, review: { items: recall.review, locale: bankLocaleOf(ctx.language) } };
     // The learner line's tone or word marks (adults only:
     // livePronunciation.ts gives kids none).
@@ -1047,11 +1051,12 @@ export function modelPaceOf(v: unknown): ModelPace {
  * later one is read from disk. If ElevenLabs refuses the native library
  * voice (retryInOtherVoice's statuses: a plan without library access), the
  * clip is made in the premade voice instead and stored under that voice's
- * key. The refusal is remembered for ten minutes (per key and voice), so
+ * key. `slowed`: whether a careful clip was made slow (not where the voice
+ * can't). The refusal is remembered for ten minutes (per key and voice), so
  * replays and preloads go straight to the premade clip, and a plan that
  * gains access is heard after that. Logged with no text.
  */
-export async function outsideClip(userId: string, settings: VoiceSettings, locale: string, text: string, signal: AbortSignal, profile: LanguageProfileRef | null = null, pace: ModelPace = "natural"): Promise<{ key: string; audio: Buffer; type: string; cached: boolean }> {
+export async function outsideClip(userId: string, settings: VoiceSettings, locale: string, text: string, signal: AbortSignal, profile: LanguageProfileRef | null = null, pace: ModelPace = "natural"): Promise<{ key: string; audio: Buffer; type: string; cached: boolean; slowed: boolean }> {
   const { provider, voice, model, fallback } = await practiceVoice(settings, locale);
   // A careful model (ld-ne0.27) is its own file: its speed is in the key.
   // Where the voice can't slow down itself, it is the natural clip, the
@@ -1075,11 +1080,12 @@ export async function outsideClip(userId: string, settings: VoiceSettings, local
     const key = keyFor(v);
     const plain = keyAt(v, 1);
     const naturally = () => paidSlot(userId, () => synthesize({ provider, voice: v, text: said, locale, model }, signal));
-    if (speedOf(v) === 1) return { key, ...(await cachedAudio(key, () => say(v))) };
-    if (unslowedNow(key)) return { key: plain, ...(await cachedAudio(plain, naturally)) };
+    if (speedOf(v) === 1) return { key, slowed: false, ...(await cachedAudio(key, () => say(v))) };
+    if (unslowedNow(key)) return { key: plain, slowed: false, ...(await cachedAudio(plain, naturally)) };
     try {
       return {
         key,
+        slowed: true,
         ...(await cachedAudio(key, async () => {
           const s = await say(v);
           if ((s.playbackRate ?? 1) !== 1) throw new Unslowed(s);
@@ -1093,7 +1099,7 @@ export async function outsideClip(userId: string, settings: VoiceSettings, local
       if (!(e instanceof Unslowed)) throw e;
       rememberUnslowed(key);
       const natural = e.speech;
-      return { key: plain, ...(await cachedAudio(plain, async () => natural)) };
+      return { key: plain, slowed: false, ...(await cachedAudio(plain, async () => natural)) };
     }
   };
   const viaFallback = () => clipIn(fallback);
@@ -1236,6 +1242,54 @@ export async function handleVoiceSound(req: IncomingMessage, res: ServerResponse
   try {
     const out = await soundClip(ctx, text, locale, ctrl.signal, pace);
     res.writeHead(200, { "Content-Type": out.type, "Content-Length": out.audio.length, "Cache-Control": "private, no-store" });
+    res.end(out.audio);
+  } finally {
+    res.off("close", onClose);
+  }
+}
+
+/** The longest phrase /api/voice/phrase says: a gloss's term (parseGlosses). */
+export const MAX_PHRASE_CHARS = 200;
+
+/** A phrase as it is said: one line, without a closing note in brackets ("la
+ *  vuelta (el cambio)"), or "" when nothing is left to say. */
+export function phraseToSay(text: unknown): string {
+  if (typeof text !== "string" || text.length > MAX_PHRASE_CHARS) return "";
+  const t = oneLine(text).replace(/\s*[(（][^()（）]*[)）]\s*$/u, "").trim();
+  return /\p{L}/u.test(t) ? t : "";
+}
+
+/**
+ * POST /api/voice/phrase {text, locale, pace?} → one phrase said again
+ * (ld-o7tv): ▶ and Slow in the phrase list, the definition box and the sound
+ * guide. The narrator's voice as Practice has it (outsideClip), so the first
+ * play pays the provider and every later one is read from disk. `pace:
+ * "careful"` is Slow; where the voice can't slow down, the reply's
+ * X-Lingo-Playback-Rate has the page do it, as /speak's does.
+ */
+export async function handleVoicePhrase(req: IncomingMessage, res: ServerResponse, ctx: LearnerCtx): Promise<void> {
+  if (subPath(req)) return sendJson(res, 404, { error: "no such route" });
+  if (req.method !== "POST") return methodNotAllowed(res, "POST");
+  const body = await readJsonBody<Partial<VoiceSoundRequest>>(req);
+  const text = phraseToSay(body?.text);
+  if (!text) throw new HttpError(400, `a phrase is up to ${MAX_PHRASE_CHARS} characters, with words in it`);
+  const locale = typeof body?.locale === "string" && LOCALE_RE.test(body.locale) ? body.locale : "";
+  if (!locale) throw new HttpError(400, "locale must look like es-MX");
+  const pace = modelPaceOf(body?.pace);
+  const ctrl = new AbortController();
+  const onClose = () => {
+    if (!res.writableEnded) ctrl.abort();
+  };
+  res.on("close", onClose);
+  try {
+    const out = await outsideClip(ctx.user.id, await readVoiceSettings(ctx.user.id), locale, text, ctrl.signal, ctx.language, pace);
+    console.log(`[lingo-dojo] phrase audio: ${out.cached ? "hit" : "miss"} ${out.key.slice(0, 12)}`);
+    res.writeHead(200, {
+      "Content-Type": out.type,
+      "Content-Length": out.audio.length,
+      "Cache-Control": "private, no-store",
+      ...(pace !== "natural" && !out.slowed ? { [PLAYBACK_RATE_HEADER]: String(CAREFUL_RATE) } : {}),
+    });
     res.end(out.audio);
   } finally {
     res.off("close", onClose);

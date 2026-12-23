@@ -164,6 +164,16 @@ warm-up unit with `practice:` is two plan parts; in the second (kind
 `practice`) the Go tab blurs what came before the question (reversible,
 remembered per language), and a CHOICES entry wholly in `<t>` is an answer: a tap sends
 `[pick] …` (`scripts/choices.mjs`), which the recap never counts as recalled.
+Roman spelling, the sound guide and hearing a phrase again (ld-o7tv,
+docs/VOICE.md §Roman spelling, §Sound guide, §Hearing a phrase again; no
+migration): Arabic, Hindi, Japanese, Korean, Russian and Greek
+(`web/shared/roman.ts`) carry a Roman spelling the dojo master writes in the
+GLOSS line's brackets (`romanRule`, checked for form only by `cleanRoman`),
+kept as the gloss's and bank phrase's `reading`; the `ruby` choice there is
+Off, Phrases (default) or Everywhere. **Sounds** opens the fixed guide and ear
+trainer (`roman-sounds.ts`). ▶ and Slow say one phrase through
+`/api/voice/phrase` (cached per user), in a scene through the session's own
+floor (`SayContext`). Mandarin keeps its own reader.
 Hearing a drill's words (ld-b0cv, docs/VOICE.md §Hearing a drill's words; no
 migration): a drill turn names the word it asked for on an `ASK:` line, kept
 in server memory only and never spoken, stored or sent to the page
