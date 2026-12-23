@@ -113,6 +113,8 @@ declare module "*/scripts/extraction.mjs" {
     lastTime?: string;
     /** Mandarin words to read (ld-4i2), each with the coach's line. */
     readings?: { word: string; sentence?: string }[];
+    /** A First steps drill: an accepted mishearing is no mistake. */
+    drill?: boolean;
   }): { system: string; user: string };
   export const MAX_RECAP_READINGS: number;
   export function parseRecapReadings(raw: unknown, asked: readonly string[]): { readings: { word: string; pinyin: string }[]; dropped: number };

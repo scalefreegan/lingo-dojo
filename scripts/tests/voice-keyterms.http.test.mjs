@@ -148,4 +148,21 @@ test("a First steps drill is hinted the words taught aloud so far, as one set: n
   forms.length = 0;
   await listen(sam, `&conversation=${id}&term=dos`);
   assert.deepEqual(forms[0].keyterms, ["dos", "uno"], "tres was glossed but never said");
+
+  // A long session: a word is glossed once, when taught, and stays in.
+  for (let idx = 4; idx < 150; idx += 2) await say(idx, ["dos."], []);
+  forms.length = 0;
+  await listen(sam, `&conversation=${id}&term=dos`);
+  assert.deepEqual(forms[0].keyterms, ["dos", "uno"], "the first word is still there 75 turns on");
+
+  // The turns can't be read: still a drill, so not even the page's term.
+  await testDb.query("alter table turns rename to turns_away");
+  try {
+    forms.length = 0;
+    const r = await listen(sam, `&conversation=${id}&term=dos`);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(forms[0].keyterms, []);
+  } finally {
+    await testDb.query("alter table turns_away rename to turns");
+  }
 });

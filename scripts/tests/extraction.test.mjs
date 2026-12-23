@@ -288,3 +288,10 @@ test("a tapped phrase reads as tapped, with what was on screen; a session withou
   const plain = sessionTranscript(turns.slice(2));
   assert.ok(!ask(plain).includes("tapped") && !ask(plain).includes("on screen"));
 });
+
+test("extractionPrompt: only a drill's recap is told an accepted mishearing is no mistake", () => {
+  const base = { transcript: "Learner: Euh", nativeLanguage: "English", targetVariant: "French" };
+  assert.match(extractionPrompt({ ...base, drill: true }).system, /it is a mishearing: judge it as if they had said the word, never as corrected/);
+  assert.equal(extractionPrompt({ ...base, drill: false }).system, extractionPrompt(base).system);
+  assert.doesNotMatch(extractionPrompt(base).system, /mishearing/);
+});

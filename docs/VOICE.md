@@ -202,11 +202,15 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   steps drill, whose words are short, said alone and so the easiest to
   mishear ("un" came back as "Euh"), sends one list only: every word the
   narrator has taught aloud so far this session, both glossed and spoken
-  (`drillKeyterms`), read from the stored turns. The whole set says "one of
-  these", never which, so it doesn't answer a recall question; the page's
-  own terms, which could name just one, are ignored. The drill's prompt
-  also has the narrator take a plausible mishearing as the word, and
-  correct a sound only on a [PRONUNCIATION CHECK] (`DRILL_HEARING_RULE`).
+  (`drillKeyterms`), read from all of its stored turns. The whole set says
+  "one of these", never which, so it doesn't answer a recall question; that
+  is why a repeated drill's review words are in it too, once taught aloud.
+  The page's own terms, which could name just one, are ignored, also when
+  the turns can't be read (then no hints). The drill's prompt has the
+  narrator take a plausible mishearing as the word, never another word of
+  the drill (馬 for 媽), and correct a sound only on a
+  [PRONUNCIATION CHECK] (`drillHearingRule`); the recap is told the same
+  (`extractionPrompt`'s `drill`).
   Only Scribe
   reads anything: other providers skip the reads. A direct request to
   the dojo master (native language) sends no id, so no hints. Scribe's

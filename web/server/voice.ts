@@ -245,9 +245,10 @@ export async function readAudio(req: IncomingMessage): Promise<Uint8Array> {
  * turn, never with a direct request to the dojo master, which is in the
  * native language) gets the last two. Hints must never help a recall: no
  * source may send a phrase of the conversation's frozen review or a
- * revisit's kept phrases, and a drill gets only
- * the whole set of words it has taught aloud so far (drillKeyterms), which
- * names no one answer. The conversation read is the gate: if it fails, only `heard`
+ * revisit's kept phrases, but a drill gets
+ * the whole set of words it has taught aloud so far, review words included
+ * (drillKeyterms: it names no one answer), and nothing if that can't be
+ * read. The conversation read is the gate: if it fails, only `heard`
  * goes. A failed bank read costs only the bank's hints. Nothing here costs
  * the transcription (failures are logged). Practice's speak-it doesn't come
  * here.

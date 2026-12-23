@@ -842,9 +842,17 @@ export async function conversationHints(
   const lang = conv ? bankLocale(ctx.language, conv) : null;
   if (!conv || lang == null) return null;
   const scenario = conv.scenarioId ? loadContent(modeRoot(mode)).scenarios.find((s) => s.id === conv.scenarioId) : undefined;
-  const drill = isDrill(scenario)
-    ? drillKeyterms(await profileRows(ctx.language).list(turns, and(eq(turns.conversationId, id), eq(turns.role, "master")) as SQL, { orderBy: desc(turns.idx), limit: 60 }))
-    : null;
+  let drill: string[] | null = null;
+  if (isDrill(scenario)) {
+    try {
+      // Every turn, no limit: part of the set would be worse than none.
+      drill = drillKeyterms(await profileRows(ctx.language).list(turns, and(eq(turns.conversationId, id), eq(turns.role, "master")) as SQL, { orderBy: desc(turns.idx) }), lang || null);
+    } catch (e) {
+      // Still a drill, so no hints: the page's own could name the answer.
+      console.error("[lingo-dojo] transcribe: reading the drill's turns failed; going on without its keyterms:", e);
+      drill = [];
+    }
+  }
   return {
     vocab: scenarioKeyterms(scenario, lang || null),
     drill,

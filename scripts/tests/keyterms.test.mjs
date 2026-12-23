@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { REPO_ROOT, loadContent } from "../content.mjs";
 import { drillKeyterms, KEYTERM_SHARE, scenarioKeyterms, sessionKeyterms } from "../keyterms.mjs";
-import { keytermsFrom } from "../voice.mjs";
+import { keytermsFrom, localeFor } from "../voice.mjs";
 
 test("keytermsFrom drops the characters Scribe refuses and keeps every term within 50 characters and 5 words", () => {
   const terms = keytermsFrom(["hola <b>mundo</b> {x} [y] a\\b", "x".repeat(60), "uno dos tres cuatro cinco seis siete"]);
@@ -76,6 +76,25 @@ test("drillKeyterms: every library language's own script and punctuation", () =>
   assert.deepEqual(targets.filter((n) => !cases[n]), [], "a new language needs a case here");
   for (const [language, [spoken, words]] of Object.entries(cases)) {
     const turn = { role: "master", lines: [{ segments: spoken.map((text) => ({ lang: "target", text })) }], glosses: words.map((term) => ({ term, meaning: "x" })) };
-    assert.deepEqual(drillKeyterms([turn]), words, language);
+    assert.deepEqual(drillKeyterms([turn], localeFor(language)), words, language);
   }
+});
+
+test("drillKeyterms: matched as whole words, whatever way the narrator said or glossed them", () => {
+  const terms = (spoken, glossed, locale) => drillKeyterms([{ role: "master", lines: [{ segments: spoken.map((text) => ({ lang: "target", text })) }], glosses: glossed.map((term) => ({ term, meaning: "x" })) }], locale);
+  assert.deepEqual(terms(["le café"], ["café"], "fr-FR"), ["café"]);
+  assert.deepEqual(terms(["un deux trois"], ["un", "deux", "trois"], "fr-FR"), ["un", "deux", "trois"], "counting together");
+  assert.deepEqual(terms(["Apfel"], ["der Apfel"], "de-DE"), ["apfel"], "only the part said");
+  assert.deepEqual(terms(["trois", "o"], ["trois cafés", "o café"], "fr-FR"), ["trois"], "no lone sound, no word not said");
+  assert.deepEqual(terms(["uno — dos — tres"], ["uno", "dos", "tres"], "es-MX"), ["uno", "dos", "tres"]);
+  assert.deepEqual(terms(["mercado"], ["mar"], "es-MX"), [], "whole words only");
+  assert.deepEqual(terms(["一二三"], ["一", "二", "四"], "zh-CN"), ["一", "二"]);
+  assert.deepEqual(terms(["оди́н"], ["один"], "ru-RU"), ["один"]);
+  assert.deepEqual(terms(["πόσα\u037e"], ["πόσα\u037e"], "el-GR"), ["πόσα"]);
+  assert.deepEqual(terms(["هٰذا"], ["هذا"], "ar-SA"), ["هذا"]);
+});
+
+test("drillKeyterms: unspoken glosses don't use up the cap", () => {
+  const glosses = [...Array.from({ length: 150 }, (_, i) => `nope${i}`), "uno"].map((term) => ({ term, meaning: "x" }));
+  assert.deepEqual(drillKeyterms([{ role: "master", lines: [{ segments: [{ lang: "target", text: "uno" }] }], glosses }], "es-MX"), ["uno"]);
 });
