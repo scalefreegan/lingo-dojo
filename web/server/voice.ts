@@ -34,6 +34,7 @@ import { hearingNote, isAsking, noteAsked, settleHeard } from "./drillHearing.ts
 import { LIVE, dropClip, offerClip, requestCoaching, startLive, takeLive, transcribeCoaching } from "./livePronunciation.ts";
 import { bankLocaleOf, runLookup, turnRecall } from "./recall.ts";
 import { logHints, readsHints, settleHints, settleRoman, wantsReadings } from "./hints.ts";
+import { MAX_PHRASE_CHARS, phraseToSay } from "../shared/phrase.ts";
 import { romanFor, romanRule } from "../shared/roman.ts";
 import { goFurtherBlock, revisitBlock, storedRevisit, storedTaught } from "../../scripts/revisit.mjs";
 import { audioKey, cachedAudio } from "../../scripts/audio-cache.mjs";
@@ -1246,17 +1247,6 @@ export async function handleVoiceSound(req: IncomingMessage, res: ServerResponse
   } finally {
     res.off("close", onClose);
   }
-}
-
-/** The longest phrase /api/voice/phrase says: a gloss's term (parseGlosses). */
-export const MAX_PHRASE_CHARS = 200;
-
-/** A phrase as it is said: one line, without a closing note in brackets ("la
- *  vuelta (el cambio)"), or "" when nothing is left to say. */
-export function phraseToSay(text: unknown): string {
-  if (typeof text !== "string" || text.length > MAX_PHRASE_CHARS) return "";
-  const t = oneLine(text).replace(/\s*[(（][^()（）]*[)）]\s*$/u, "").trim();
-  return /\p{L}/u.test(t) ? t : "";
 }
 
 /**

@@ -26,6 +26,7 @@ import type {
 } from "../types";
 import { useCopyStatus } from "../useCopyStatus";
 import { MAX_MINUTES, validMinutes } from "../draft";
+import { takeFor, type HearWhat, type Take } from "../hearBack";
 import { HoldMicContext, phraseClip, SayContext, type SayFn } from "../say";
 import { clipKey, floor, nextAfterReplay, restOf, sessionStatus, tellWhile, until, within, type Delivery, type Phase, type Rest, type Status, type Voice } from "../playback";
 import { conversationFate, redrawAdopted, turnsSettled } from "../conversationLife";
@@ -385,12 +386,15 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // Replay reads the session's latest state; the transcript gets a stable
   // handle to it so its memo holds.
   const sayRef = useRef<SayFn>(async () => {});
+  const hearRef = useRef<(take: Take | null, what: HearWhat, say: string | null) => Promise<void>>(async () => {});
   const replayRef = useRef<(i: number, j: number, lines: VoiceLine[]) => Promise<unknown>>(async () => {});
   useEffect(() => {
     replayRef.current = replay;
     sayRef.current = sayPhrase;
+    hearRef.current = hearBack;
   });
   const onSay = useCallback<SayFn>((text, at, pace) => sayRef.current(text, at, pace), []);
+  const onHear = useCallback((take: Take | null, what: HearWhat, say: string | null) => hearRef.current(take, what, say), []);
   // The mic while the sound guide is open (say.ts HoldMicContext): `want` is
   // a hands-free opening that came meanwhile, made good when it closes.
   const micHold = useRef({ held: false, want: false });
@@ -673,11 +677,13 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     speedRef.current = s;
     setSpeedState(s);
     keepPref(languageId, "scene-speed", String(s));
-    for (const a of audiosRef.current) a.playbackRate = clipRate(s, ownRates.current.get(a));
+    for (const a of audiosRef.current) if (!recorded.current.has(a)) a.playbackRate = clipRate(s, ownRates.current.get(a));
   };
   // Each playing clip's own rate (a slow piece's stretch), so a speed change
   // mid-line keeps it.
   const ownRates = useRef(new WeakMap<HTMLAudioElement, number>());
+  // The learner's own recordings, which no speed setting touches.
+  const recorded = useRef(new WeakSet<HTMLAudioElement>());
   // Segment keys already counted in "characters spoken".
   const counted = useRef(new Set<string>());
   const settingsRef = useRef<VoiceSettings | null>(null);
@@ -877,6 +883,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // Back from a reload the marks are there, without the recordings.
   const [tones, setTones] = useState<ReadonlyMap<number, LineTones>>(() => new Map(restored?.tones.map(([i, reply]) => [i, { reply: reply as LineTones["reply"], take: null }])));
   const takeRef = useRef<{ text: string; wav: Blob } | null>(null);
+  // The learner's recordings by transcript entry (src/hearBack.ts), in this
+  // page's memory only: a reload or the next session forgets them. `spoken`
+  // is the last one, until a message goes out.
+  const [takes, setTakes] = useState<ReadonlyMap<number, Take>>(new Map());
+  const spoken = useRef<Take | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -1356,7 +1367,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  media key, a headset, a call) or that the browser won't start by itself
    *  is neither over nor failed: it is held, the status says so, and it goes
    *  on with `resumeAudio` or the same key. */
-  function playUrl(url: string, signal: AbortSignal, leadMs = 0): Promise<void> {
+  function playUrl(url: string, signal: AbortSignal, leadMs = 0, asRecorded = false): Promise<void> {
     return new Promise((resolve, reject) => {
       if (signal.aborted) return resolve();
       const a = new Audio(url);
@@ -1367,7 +1378,10 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const own = rates.current.get(url);
       if (own) ownRates.current.set(a, own);
       a.preservesPitch = true;
-      a.playbackRate = clipRate(speedRef.current, own);
+      // The learner's own recording is never sped up or slowed: it is there
+      // to be judged as it was said.
+      if (asRecorded) recorded.current.add(a);
+      a.playbackRate = asRecorded ? 1 : clipRate(speedRef.current, own);
       audiosRef.current.add(a);
       let poll = 0;
       const gone = () => {
@@ -1616,6 +1630,10 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const life = closes.current;
     const history = message ? [...before, { role: "learner" as const, text: message }] : before;
     setSession(history);
+    const take = takeFor(spoken.current, message);
+    if (take) setTakes((was) => new Map(was).set(before.length, take));
+    // Used or not: the same words typed later weren't said.
+    if (message) spoken.current = null;
     const ctrl = freshCtrl();
     setPhase("thinking");
     const turn = { silence: () => {} };
@@ -2159,6 +2177,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       if (ctrl.signal.aborted || gen !== genRef.current) return;
       // The take this transcript came from: its line's tone marks play it.
       takeRef.current = toMaster || !text ? null : { text, wav };
+      spoken.current = text ? { text: toMaster ? `${DIRECT} ${text}` : text, wav } : null;
       if (!text) {
         setPhase("idle");
         setNotice("Couldn't make out any words — try again.");
@@ -2298,22 +2317,56 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  guide (ld-o7tv, src/say.ts): it borrows the floor as a line does. */
   async function sayPhrase(text: string, at: string, pace: ModelPace) {
     // Said where it was pressed (SayButtons), which may be over this panel.
-    const failure: { e?: unknown } = {};
-    await borrowFloor(async (signal) => {
-      setVoice("making");
-      // The line it interrupts is not the one being said now.
-      setPlaying(null);
-      const clip = await until(phraseClip(text, at, pace), signal);
-      if (!clip || signal.aborted) return;
-      const url = URL.createObjectURL(clip.blob);
-      if (clip.playbackRate !== 1) rates.current.set(url, clip.playbackRate);
-      try {
-        await playUrl(url, signal);
-      } finally {
-        rates.current.delete(url);
-        URL.revokeObjectURL(url);
+    await borrowAside((signal) => playPhrase(phraseClip(text, at, pace), signal));
+  }
+
+  /** The learner's own line again (HearBack): their recording, the narrator
+   *  saying its words, or one and then the other. */
+  async function hearBack(take: Take | null, what: HearWhat, say: string | null) {
+    const mine = what === "me" || what === "both" ? take : null;
+    // Asked for at once, so that Both goes on without a wait.
+    const clip = what !== "me" && say && locale ? phraseClip(say, locale, what === "slow" ? "careful" : "natural") : null;
+    await borrowAside(async (signal) => {
+      if (mine) {
+        const url = URL.createObjectURL(mine.wav);
+        try {
+          await playUrl(url, signal, 0, true);
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+        if (clip) await until(new Promise((r) => window.setTimeout(r, 300)), signal);
       }
-    }, undefined, (e) => (failure.e = e));
+      if (clip && !signal.aborted) await playPhrase(clip, signal);
+    });
+  }
+
+  async function playPhrase(asked: ReturnType<typeof phraseClip>, signal: AbortSignal) {
+    setVoice("making");
+    const clip = await until(asked, signal);
+    if (!clip || signal.aborted) return;
+    const url = URL.createObjectURL(clip.blob);
+    if (clip.playbackRate !== 1) rates.current.set(url, clip.playbackRate);
+    try {
+      await playUrl(url, signal);
+    } finally {
+      rates.current.delete(url);
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /** Borrow the floor for something that is no line of the reply; a failure
+   *  is the presser's to show. */
+  async function borrowAside(play: (signal: AbortSignal) => Promise<void>) {
+    const failure: { e?: unknown } = {};
+    await borrowFloor(
+      (signal) => {
+        // The line it interrupts is not the one being said now.
+        setPlaying(null);
+        return play(signal);
+      },
+      undefined,
+      (e) => (failure.e = e),
+    );
     if (failure.e) throw failure.e;
   }
 
@@ -2383,6 +2436,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     setSession([]);
     setTones(new Map());
     takeRef.current = null;
+    setTakes(new Map());
+    spoken.current = null;
     setPicked(null);
     setPlan([]);
     startedAtRef.current = null;
@@ -2775,6 +2830,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       {started && (
         <Transcript
           tones={tones}
+          takes={takes}
+          onHear={onHear}
+          kids={mode === "kids"}
           entries={entries}
           plan={plan}
           playing={playing}
@@ -3061,7 +3119,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                 onChange={(e) => {
                   setComposer(e.target.value);
                   // An emptied box is no longer a message to the dojo master.
-                  if (!e.target.value.trim()) setDirect(false);
+                  // What was recorded went with it.
+                  if (!e.target.value.trim()) {
+                    setDirect(false);
+                    spoken.current = null;
+                  }
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {

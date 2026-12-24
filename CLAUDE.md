@@ -174,6 +174,11 @@ Off, Phrases (default) or Everywhere. **Sounds** opens the fixed guide and ear
 trainer (`roman-sounds.ts`). ▶ and Slow say one phrase through
 `/api/voice/phrase` (cached per user), in a scene through the session's own
 floor (`SayContext`). Mandarin keeps its own reader.
+Hearing yourself (ld-q15d, docs/VOICE.md §Hearing yourself; no migration): a
+learner's own line in a live scene has ▶ Me (their recording, in the page's
+memory only, never stored), ▶ Heard (the narrator says the transcript, through
+`/api/voice/phrase`), Slow and Both; a line not exactly what was recorded has
+only ▶ Hear it (`web/src/hearBack.ts`, `HearBack.tsx`).
 Hearing a drill's words (ld-b0cv, docs/VOICE.md §Hearing a drill's words; no
 migration): a drill turn names the word it asked for on an `ASK:` line, kept
 in server memory only and never spoken, stored or sent to the page
