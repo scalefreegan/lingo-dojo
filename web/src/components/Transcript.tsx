@@ -10,6 +10,8 @@ import { SpeakerCritter } from "./Mascots";
 import { haystack, layout, mightMatch } from "../gloss";
 import { CONTROL_LABEL, directText, jumpTarget, pickText, lineLabel, planTitle, type LineTranslation } from "../transcript";
 import type { LivePronunciation, PronunciationWordsReply, VoiceGloss, VoiceHistoryItem, VoiceLine, VoicePlanItem } from "../types";
+import { takeFor, type HearWhat, type Take } from "../hearBack";
+import { HearBack } from "./HearBack";
 import { ToneCheck } from "./ToneCheck";
 import { WordCheck } from "./WordCheck";
 
@@ -56,6 +58,9 @@ export const Transcript = memo(function Transcript({
   follow = true,
   canStar = false,
   tones,
+  takes,
+  onHear,
+  kids = false,
   veiled = 0,
   onLift,
 }: {
@@ -84,6 +89,12 @@ export const Transcript = memo(function Transcript({
   /** Tone or word marks under the learner's own lines, by entry index (a
    *  live adult session with the coaching dial on). */
   tones?: ReadonlyMap<number, LineTones>;
+  /** The learner's own recordings, by entry index (a live session). */
+  takes?: ReadonlyMap<number, Take>;
+  /** Hear a learner's line back (HearBack); left out for a saved
+   *  conversation, which has no recordings. */
+  onHear?: (take: Take | null, what: HearWhat, say: string | null) => Promise<void>;
+  kids?: boolean;
   /** How many entries from the top are veiled while the learner practises
    *  from memory (0: none): blurred, out of the keyboard's and a screen
    *  reader's way, and never text the eye can make out. */
@@ -248,6 +259,9 @@ export const Transcript = memo(function Transcript({
         onReplay={canReplay ? replayLine : undefined}
         canStar={canStar}
         tones={tones?.get(i)}
+        take={m.role === "learner" ? takeFor(takes?.get(i), m.text) : null}
+        onHear={onHear}
+        kids={kids}
         veiled={i < veiled}
       />
     );
@@ -280,6 +294,9 @@ const TranscriptRow = memo(function TranscriptRow({
   onReplay,
   canStar,
   tones,
+  take,
+  onHear,
+  kids,
   veiled,
 }: {
   m: VoiceHistoryItem;
@@ -300,6 +317,9 @@ const TranscriptRow = memo(function TranscriptRow({
   onReplay?: (i: number, j: number, lines: VoiceLine[]) => void;
   canStar?: boolean;
   tones?: LineTones;
+  take: Take | null;
+  onHear?: (take: Take | null, what: HearWhat, say: string | null) => Promise<void>;
+  kids: boolean;
   veiled: boolean;
 }) {
   if (m.role === "learner") {
@@ -328,6 +348,9 @@ const TranscriptRow = memo(function TranscriptRow({
     return (
       <li className={`flex max-w-[85%] flex-col items-end gap-1 self-end ${veiled ? VEIL : ""}`} inert={veiled} data-veiled={veiled || undefined}>
         {bubble}
+        {onHear && !CONTROL_LABEL[m.text] && jumpTitle == null && (
+          <HearBack said={directText(m.text) ?? pickText(m.text) ?? m.text} direct={directText(m.text) != null} recorded={!!take} kids={kids} onHear={(what, say) => onHear(take, what, say)} />
+        )}
         {tones && (
           <div className="w-full rounded-xl border border-line bg-raised px-2.5 py-2" data-testid="voice-learner-tones">
             {"kind" in tones.reply ? <WordCheck reply={tones.reply} take={tones.take} kids={false} live /> : <ToneCheck reply={tones.reply} take={tones.take} kids={false} />}

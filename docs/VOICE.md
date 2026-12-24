@@ -783,6 +783,32 @@ careful pace; a voice that can't slow down is slowed by the page
 (`X-Lingo-Playback-Rate`). In a scene it borrows the floor as ▶ on a line
 does (§Playback): the narrator waits and goes on, a recording is dropped.
 
+### Hearing yourself (ld-q15d)
+
+Under each line the learner said in a live scene (`HearBack.tsx`; pure rules
+`web/src/hearBack.ts`):
+
+- **▶ Me** plays their recording, always at the speed it was said. **▶
+  Heard** has the narrator say the transcript, **Slow** says it slowly, and
+  **Both** plays the recording and then the narrator. Kids read "Hear me"
+  and "Hear Mochi".
+- **A line that isn't what was recorded** (typed, tapped, or edited or joined
+  in the box before sending) offers only **▶ Hear it** and Slow. A spoken
+  request to the dojo master offers only ▶ Me. Words waiting to be sent keep
+  their recording whatever is pressed or said meanwhile (`WaitingTake`). A line over 200 characters has
+  no narrator (`phraseToSay` in `web/shared/phrase.ts`, the route's own rule).
+- **Recordings stay in the page's memory** (`takes` in `VoicePanel`): never
+  stored. A reload or the next session forgets them; after End they stay
+  while the transcript is on screen. History has no buttons.
+- **The narrator's half is `/api/voice/phrase`** (§Hearing a phrase again):
+  asked for only on a press, cached per user, and it borrows the floor.
+- **"Heard" is not a pronunciation score.** Transcription is forgiving, is
+  given the expected words as hints by some providers, and a drill's matched
+  word replaces what was transcribed (§Hearing a drill's words). The tone and
+  word marks are the judge.
+
+Tests: `scripts/tests/hear-back.test.mjs`.
+
 ### Reading hints (ld-op2)
 
 The reader guesses a reading from the text; the dojo master wrote the line
