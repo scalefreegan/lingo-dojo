@@ -29,7 +29,11 @@ export function HearBack({ said, direct, recorded, kids, onHear }: { said: strin
       if (mine === press.current) setBusy(null);
     }
   };
-  const button = (what: HearWhat, text: string, label: string) => (
+  // Each name begins with the words on the button, so "click Both" works for
+  // voice control.
+  const button = (what: HearWhat, text: string, does: string) => {
+    const label = `${text.replace("▶ ", "")}: ${does}`;
+    return (
     <button
       type="button"
       className="min-h-7 rounded-full border border-line px-2.5 text-xs text-fg-2 hover:bg-raised hover:text-fg data-[playing]:border-accent data-[playing]:text-accent"
@@ -41,14 +45,15 @@ export function HearBack({ said, direct, recorded, kids, onHear }: { said: strin
     >
       {text}
     </button>
-  );
+    );
+  };
   const voice = kids ? "Mochi" : "the narrator";
   return (
     <div className="flex flex-wrap items-center justify-end gap-1" role="group" aria-label="Hear this line" data-testid="hear-back">
-      {me && button("me", kids ? "▶ Hear me" : "▶ Me", "Hear my recording")}
-      {say && button("heard", kids ? "▶ Hear Mochi" : me ? "▶ Heard" : "▶ Hear it", me ? `Hear ${voice} say what was heard: ${say}` : `Hear ${voice} say: ${say}`)}
-      {say && button("slow", "Slow", `Hear ${voice} say it slowly: ${say}`)}
-      {both && button("both", "Both", `Hear my recording, then ${voice}`)}
+      {me && button("me", kids ? "▶ Hear me" : "▶ Me", "my recording")}
+      {say && button("heard", kids ? "▶ Hear Mochi" : me ? "▶ Heard" : "▶ Hear it", me ? `${voice} says what was heard, ${say}` : `${voice} says ${say}`)}
+      {say && button("slow", "Slow", `${voice} says it slowly, ${say}`)}
+      {both && button("both", "Both", `my recording, then ${voice}`)}
       {error && (
         <span role="alert" className="text-xs text-err" title={error}>
           Couldn't play it

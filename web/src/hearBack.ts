@@ -21,6 +21,29 @@ export function takeFor(take: Take | null | undefined, message: string): Take | 
   return take && take.text === message ? take : null;
 }
 
+/** The recording behind words that wait to be sent (the box, a held request).
+ *  It stays with them until they are sent or dropped, whatever else is said
+ *  or pressed meanwhile, and is given only for exactly its own words. */
+export class WaitingTake {
+  #take: Take | null = null;
+  /** `text` was recorded and added to what waits. The first one is kept
+   *  until `send` or `clear`: its words are its own again if the rest is
+   *  deleted. */
+  add(text: string, wav: Blob): void {
+    this.#take ??= { text, wav };
+  }
+  /** The words are sent: their recording, or null; either way it is let go. */
+  send(text: string): Blob | null {
+    const wav = takeFor(this.#take, text)?.wav ?? null;
+    this.#take = null;
+    return wav;
+  }
+  /** The words are dropped. */
+  clear(): void {
+    this.#take = null;
+  }
+}
+
 /** What a learner's line offers. `said` is its words without any tag;
  *  `direct`, that it was a request to the dojo master in the learner's own
  *  language, which the narrator has no reason to say back. */

@@ -26,7 +26,7 @@ import type {
 } from "../types";
 import { useCopyStatus } from "../useCopyStatus";
 import { MAX_MINUTES, validMinutes } from "../draft";
-import { takeFor, type HearWhat, type Take } from "../hearBack";
+import { WaitingTake, type HearWhat, type Take } from "../hearBack";
 import { HoldMicContext, phraseClip, SayContext, type SayFn } from "../say";
 import { clipKey, floor, nextAfterReplay, restOf, sessionStatus, tellWhile, until, within, type Delivery, type Phase, type Rest, type Status, type Voice } from "../playback";
 import { conversationFate, redrawAdopted, turnsSettled } from "../conversationLife";
@@ -884,10 +884,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const [tones, setTones] = useState<ReadonlyMap<number, LineTones>>(() => new Map(restored?.tones.map(([i, reply]) => [i, { reply: reply as LineTones["reply"], take: null }])));
   const takeRef = useRef<{ text: string; wav: Blob } | null>(null);
   // The learner's recordings by transcript entry (src/hearBack.ts), in this
-  // page's memory only: a reload or the next session forgets them. `spoken`
-  // is the last one, until a message goes out.
+  // page's memory only: a reload or the next session forgets them. Words
+  // still waiting to be sent keep theirs beside them.
   const [takes, setTakes] = useState<ReadonlyMap<number, Take>>(new Map());
-  const spoken = useRef<Take | null>(null);
+  const boxTake = useRef(new WaitingTake());
+  const heldTake = useRef(new WaitingTake());
 
   useEffect(() => {
     let live = true;
@@ -1618,7 +1619,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     }
   }
 
-  async function runTurn(message: string, gen = genRef.current) {
+  /** One turn. `wav`: the recording `message` is the transcript of. */
+  async function runTurn(message: string, gen = genRef.current, wav: Blob | null = null) {
     if (!settingsRef.current || gen !== genRef.current) return;
     dropped.current = false;
     setError(null);
@@ -1630,10 +1632,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const life = closes.current;
     const history = message ? [...before, { role: "learner" as const, text: message }] : before;
     setSession(history);
-    const take = takeFor(spoken.current, message);
-    if (take) setTakes((was) => new Map(was).set(before.length, take));
-    // Used or not: the same words typed later weren't said.
-    if (message) spoken.current = null;
+    if (wav) setTakes((was) => new Map(was).set(before.length, { text: message, wav }));
     const ctrl = freshCtrl();
     setPhase("thinking");
     const turn = { silence: () => {} };
@@ -2177,7 +2176,6 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       if (ctrl.signal.aborted || gen !== genRef.current) return;
       // The take this transcript came from: its line's tone marks play it.
       takeRef.current = toMaster || !text ? null : { text, wav };
-      spoken.current = text ? { text: toMaster ? `${DIRECT} ${text}` : text, wav } : null;
       if (!text) {
         setPhase("idle");
         setNotice("Couldn't make out any words — try again.");
@@ -2195,12 +2193,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       // own, one tap to send.
       if (away && toMaster && draft && !directTagRef.current) {
         setPhase("idle");
+        heldTake.current.add(text, wav);
         setHeldRequest((was) => (was ? `${was} ${text}` : text));
         setNotice(HELD_NOTICE);
         return;
       }
       const intoBox = away || (settingsRef.current?.review && !(toMaster && draft && !directTagRef.current));
       if (intoBox) {
+        boxTake.current.add(text, wav);
         setComposer((c) => (c.trim() ? `${c.trim()} ${text}` : text));
         if (toMaster) setDirect(true);
         setPhase("idle");
@@ -2209,7 +2209,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         return;
       }
       if (!draft || !toMaster) setDirect(false);
-      await runTurn(toMaster ? `${DIRECT} ${text}` : text, gen);
+      await runTurn(toMaster ? `${DIRECT} ${text}` : text, gen, wav);
     } catch (e) {
       if (gen !== genRef.current) return;
       setPhase("idle");
@@ -2235,7 +2235,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     stopAll();
     setComposer("");
     setDirect(false);
-    void runTurn(direct ? `${DIRECT} ${text}` : text);
+    void runTurn(direct ? `${DIRECT} ${text}` : text, genRef.current, boxTake.current.send(text));
   }
 
   /** A tapped check-in answer ("Keep going") goes to the dojo master as a
@@ -2437,7 +2437,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     setTones(new Map());
     takeRef.current = null;
     setTakes(new Map());
-    spoken.current = null;
+    boxTake.current.clear();
+    heldTake.current.clear();
     setPicked(null);
     setPlan([]);
     startedAtRef.current = null;
@@ -2511,6 +2512,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     closeConversation();
     setHeldRequest(null);
     setComposer("");
+    boxTake.current.clear();
+    heldTake.current.clear();
     setDirect(false);
     setNotice(null);
     setRest(null);
@@ -2978,7 +2981,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                   if (!text || !canAct) return;
                   stopAll();
                   setHeldRequest(null);
-                  void runTurn(`${DIRECT} ${text}`);
+                  void runTurn(`${DIRECT} ${text}`, genRef.current, heldTake.current.send(text));
                   // The chip goes: focus to Stop while the turn runs.
                   focusAfterAction();
                 }}
@@ -2992,6 +2995,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                 className="rounded-full px-1.5 text-fg-3 hover:bg-raised hover:text-fg"
                 onClick={(e) => {
                   setHeldRequest(null);
+                  heldTake.current.clear();
                   setNotice((was) => (was === HELD_NOTICE ? null : was));
                   // A keyboard user's focus goes to the box (the chip is
                   // gone); a tap moves none, so a phone's keyboard doesn't
@@ -3122,7 +3126,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                   // What was recorded went with it.
                   if (!e.target.value.trim()) {
                     setDirect(false);
-                    spoken.current = null;
+                    boxTake.current.clear();
                   }
                 }}
                 onKeyDown={(e) => {

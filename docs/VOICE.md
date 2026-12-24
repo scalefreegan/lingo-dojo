@@ -794,7 +794,8 @@ Under each line the learner said in a live scene (`HearBack.tsx`; pure rules
   and "Hear Mochi".
 - **A line that isn't what was recorded** (typed, tapped, or edited or joined
   in the box before sending) offers only **▶ Hear it** and Slow. A spoken
-  request to the dojo master offers only ▶ Me. A line over 200 characters has
+  request to the dojo master offers only ▶ Me. Words waiting to be sent keep
+  their recording whatever is pressed or said meanwhile (`WaitingTake`). A line over 200 characters has
   no narrator (`phraseToSay` in `web/shared/phrase.ts`, the route's own rule).
 - **Recordings stay in the page's memory** (`takes` in `VoicePanel`): never
   stored. A reload or the next session forgets them; after End they stay
