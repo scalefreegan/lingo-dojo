@@ -1,7 +1,7 @@
 /* The Go tab's session, kept so a reload brings it back (docs/VOICE.md
  * §Reload). What is on screen is this browser's, so it is kept here, under
  * the language profile's own key: written as the session goes, dropped when
- * it is over (New session, Close, a switch of learner or language, two idle
+ * it is over (Play it again, Close, a switch of learner or language, two idle
  * hours), read once when the Go tab is drawn.
  *
  * Pure but for the storage and the lock at the end, so `node --test` covers
@@ -45,6 +45,10 @@ export interface LiveSession {
   drawn: string | null;
   /** The session's latest conversation, ended or not (VoicePanel). */
   continues: string | null;
+  /** The latest one that stored something the learner said (End's recap). */
+  answered: string | null;
+  /** The scene last played (endScene.ts packScene). */
+  scene: string | null;
   buildsOn: ConversationSummary["buildsOn"];
   cast: VoiceCastReply | null;
   held: [string, unknown][];
@@ -105,6 +109,8 @@ export function parseLive(raw: string | null, languageId: string, now: number): 
       extraMinutes: num(d.extraMinutes) ?? 0,
       drawn: str(d.drawn),
       continues: str(d.continues) ?? conversation?.id ?? null,
+      answered: str(d.answered),
+      scene: str(d.scene),
       buildsOn,
       cast,
       held: pairs(d.held, "string"),

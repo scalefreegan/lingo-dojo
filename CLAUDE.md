@@ -200,6 +200,12 @@ The top bar's **Scene** (ld-00y): Home with this scene's setup open
 `openHome`, whose `panelFocus` has Home scroll to and focus the panel even
 when already open, as New pack and a loaded pack do), in the slot
 Back to the scene takes while one is going.
+Ending a scene (ld-1rx4, docs/VOICE.md §End; no migration): **End scene** is
+always out in the talk dock (never behind ⋯), and the closing part
+(`inClosingPart` in `web/src/home.ts`) also offers it; nothing ends by itself.
+After it: Pick another scene (Home's picker) or Play it again. Home's **End it
+and pick another** bumps App's `endSeq`; Close shows only while no scene is
+going.
 Reload and kept choices (ld-ch4, migration 0023, docs/VOICE.md §Reload,
 docs/DATA.md §Kept choices): a reload goes on with the Go tab's session,
 kept in the browser per language profile (`web/src/liveSession.ts`, one tab

@@ -45,8 +45,8 @@ const KIND: Record<RecapEvent["kind"], string> = {
  *  about to start, so "open" and "none" wait instead of offering a button). */
 /** `locale`: the session's target language, the transcript's: the card's
  *  phrases take the same readings (the transcript's Readings switch; no
- *  switch of its own). */
-export function SessionRecap({ id, justEnded = false, locale = null }: { id: string; justEnded?: boolean; locale?: string | null }) {
+ *  switch of its own). `onGone`: the session was deleted; must be stable. */
+export function SessionRecap({ id, justEnded = false, locale = null, onGone }: { id: string; justEnded?: boolean; locale?: string | null; onGone?: () => void }) {
   const [recap, setRecap] = useState<Recap | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -99,7 +99,11 @@ export function SessionRecap({ id, justEnded = false, locale = null }: { id: str
           // A dropped request (the network, a server restart) isn't the
           // recap's fate: say so and keep asking, more slowly.
           setError(errText(e));
-          next(RETRY_MS);
+          // Deleted: asking again won't bring it back.
+          if (e instanceof ApiError && e.code === "no_conversation") {
+            stop();
+            onGone?.();
+          } else next(RETRY_MS);
         },
       );
     }
@@ -116,7 +120,7 @@ export function SessionRecap({ id, justEnded = false, locale = null }: { id: str
       clearTimeout(grace);
       document.removeEventListener("visibilitychange", onShow);
     };
-  }, [id, justEnded, key]);
+  }, [id, justEnded, key, onGone]);
 
   async function retry() {
     setBusy(true);

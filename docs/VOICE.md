@@ -55,8 +55,8 @@ opening as soon as the voice settings are in.
   (ld-8fh, in place of the strip that sat under the tabs). The session reports which it is
   (`SceneStatus`: `idle`, `live`, `ended`).
 - **After one has ended** the press makes way for the next as Restart does
-  (the ended one is in History) and starts it. The recap card's **New
-  session** is the same press.
+  (the ended one is in History) and starts it. **Play it again**, above the
+  recap, is the same press.
 - **A reload's session** is gone on with, not started over: a press waits
   until it is known whether one was kept.
 - **A session open in another tab** of this browser: a press on Home or in
@@ -87,7 +87,8 @@ active language, then two cards.
 
 - **Jump into a scene** (kids: Play a scene): the scene the draft holds, and
   **Start the scene**, the same one press as everywhere else (above). While a
-  session is going the card says so and its button is **Back to the scene**.
+  session is going the card says so and its buttons are **Back to the scene**
+  and **End it and pick another** (ld-1rx4).
   With no scene picked the button is **Pick a scene**; with an empty random
   pool it is off and the card says why. After a scene has ended **See your
   last recap** leads to Go, where its recap stays until the next one starts.
@@ -266,8 +267,8 @@ browser mic ─▶ 16 kHz WAV ─▶ POST /api/voice/transcribe ─▶ ElevenLab
   pads by it and the transcript's height is worked out from it. On a phone
   the page moves to the transcript once at Start and once when the session's
   parts arrive, and never again by itself. Below 40rem it is mic first: Help,
-  Stop and a big Talk button; ⋯ opens the rest (Dojo master, Explain, Skip,
-  Copy, Restart, End) and ⌨ the box, which also opens by itself when there
+  Stop, End and a big Talk button; ⋯ opens the rest (Dojo master, Explain,
+  Skip, Copy, Restart) and ⌨ the box, which also opens by itself when there
   is something in it.
 - **The composer**: a text box that grows with its text, then the Talk
   button (a sound wave, ■ while recording) and ▶ Send. A spoken answer is
@@ -1743,8 +1744,20 @@ pack, as played, into the Go tab.
   reply had them. Turns are numbered by their place on screen, so `idx`
   stays gap-free and in order. A session is capped at 2000 history entries
   (a 413 past that; Restart starts a new one).
-- **End.** End (beside Restart) finishes the session: the transcript stays
-  to read and copy, and New session starts the next. Restart, Close,
+- **End.** **End scene** (always out in the talk dock, on a phone too;
+  ld-1rx4) finishes the session: the transcript stays to read and copy, and
+  **Pick another scene** (Home's picker) or **Play it again** (a random
+  scene's Draw another scene) comes next. In the closing part (a debrief, a
+  kids ending: `inClosingPart`) the dock also asks whether you are finished,
+  with the same button; the app never ends a scene by itself. Home's scene
+  card has **End it and pick another** while one is going: it ends the
+  session (`endSeq`) and opens the picker. The rules are `web/src/endScene.ts`:
+  with nothing whole said yet (the opening still coming, or Draw another
+  swapping) End goes back to Start; the recap is that of the latest
+  conversation that stored something the learner said, one leaving Go had
+  already closed included; and Play it again reads Start the scene once the
+  draft holds another scene. A session deleted meanwhile has no recap. Close shows
+  only while no scene is going. Restart, Close,
   leaving the Go tab and a learner or language switch (or logging out) end
   the conversation too. The page going does not (§Reload): a session nobody
   comes back to ends with its two idle hours, below.
@@ -1784,8 +1797,8 @@ A reload, planned or not, goes on with the session (ld-ch4).
   the cast and who holds which voice, the conversation's id, the tone and
   word marks (not the recordings), what is typed in the box, and the recap
   card's conversation after End. Written as each thing lands; a reply still
-  streaming isn't part of it, as nothing of it is stored yet. Restart, New
-  session, Close, a learner or language switch and logging out drop it.
+  streaming isn't part of it, as nothing of it is stored yet. Restart, Play
+  it again, Close, a learner or language switch and logging out drop it.
   Logging out drops every language's. Opening the learner list doesn't:
   the session goes on if the same learner comes back, and ends when another
   is picked there (`endLeftSession`).

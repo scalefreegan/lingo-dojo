@@ -38,6 +38,8 @@ import { keepDrawn, unsavedTurnPack } from "../../shared/scenes.ts";
 import { deferredVoiceTaken } from "../../shared/voice-cast.ts";
 import { Button, Card, Chevron, inputClass } from "./ui";
 import type { SceneStatus } from "./shared";
+import { againLabel, endAction, packScene, recapConversation } from "../endScene";
+import { inClosingPart } from "../home";
 
 /* Voice practice on the Go tab: run the pack as a spoken session right here.
  * Each turn is record → transcribe → one dojo-master reply → speak each line
@@ -106,6 +108,8 @@ export default function VoicePanel({
   langs,
   startSeq = 0,
   settingsSeq = 0,
+  endSeq = 0,
+  onPickScene,
   onStatus,
   active = true,
   minutesPick = 0,
@@ -156,6 +160,11 @@ export default function VoicePanel({
    *  the settings showing and nothing started, as the card's own Voice
    *  settings button does (ld-8fh: Go has no tab to reach it by). */
   settingsSeq?: number;
+  /** End the session that is going: bumped by Home's End it and pick
+   *  another (ld-1rx4). */
+  endSeq?: number;
+  /** Pick another scene, after End: Home with the picker open. */
+  onPickScene?: () => void;
   /** Whether a session is going, over, or not begun, for those buttons. A
    *  state setter: stable. */
   onStatus?: (status: SceneStatus) => void;
@@ -305,6 +314,8 @@ export default function VoicePanel({
       onBuildsOn={onBuildsOn}
       drill={drill}
       startRequest={starting}
+      endSeq={endSeq}
+      onPickScene={onPickScene}
       onStartRequest={startAgain}
       onStartHandled={startHandled}
       settingsFirst={settingsFirst}
@@ -324,7 +335,7 @@ export default function VoicePanel({
  *  Go, two idle hours), and the learner and language it was started for. */
 type SavedConversation = LiveConversation;
 
-function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutesPick, title, canStar, onReview, blocked, onDrawn, previous, onBuildsOn: showBuildsOn, drill, startRequest, onStartRequest, onStartHandled, settingsFirst, onStatus, onClose }: { startRequest: boolean; onStartRequest: () => void; onStartHandled: () => void; settingsFirst: boolean; onStatus?: (status: SceneStatus) => void; keeper: LiveKeeper; minutesReady: boolean; mode: Mode; drill: boolean; pack: PackInput; langs: VoiceLanguages; active: boolean; minutesPick: number; title: string; canStar: boolean; onReview?: (review: RecallReview) => void; blocked: string | null; onDrawn?: (scenarioId: string | null) => void; previous: string | null; onBuildsOn?: (b: ConversationSummary["buildsOn"], made?: boolean) => void; onClose: () => void }) {
+function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutesPick, title, canStar, onReview, blocked, onDrawn, previous, onBuildsOn: showBuildsOn, drill, startRequest, endSeq, onPickScene, onStartRequest, onStartHandled, settingsFirst, onStatus, onClose }: { startRequest: boolean; endSeq: number; onPickScene?: () => void; onStartRequest: () => void; onStartHandled: () => void; settingsFirst: boolean; onStatus?: (status: SceneStatus) => void; keeper: LiveKeeper; minutesReady: boolean; mode: Mode; drill: boolean; pack: PackInput; langs: VoiceLanguages; active: boolean; minutesPick: number; title: string; canStar: boolean; onReview?: (review: RecallReview) => void; blocked: string | null; onDrawn?: (scenarioId: string | null) => void; previous: string | null; onBuildsOn?: (b: ConversationSummary["buildsOn"], made?: boolean) => void; onClose: () => void }) {
   const [reply, setReply] = useState<VoiceSettingsReply | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The session a reload left, if this tab has it: where everything below
@@ -596,6 +607,10 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   // The session's latest conversation, kept when it ends: the next one this
   // session makes names it (ConversationCreateRequest.continues).
   const continuesRef = useRef<string | null>(restored?.continues ?? null);
+  // The latest that stored something the learner said: End's recap is its.
+  const answeredRef = useRef<string | null>(restored?.answered ?? null);
+  // The scene the last turn played: the draft may hold another by now.
+  const [playedScene, setPlayedScene] = useState<string | null>(restored?.scene ?? null);
   const sessionEpoch = useRef(0);
   const unsavedFrom = useRef<number | null>(restored?.unsavedFrom ?? null);
   const inFlight = useRef(new Map<string, Promise<unknown>>());
@@ -960,6 +975,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         extraMinutes,
         drawn: drawnRef.current,
         continues: continuesRef.current,
+        answered: answeredRef.current,
+        scene: playedScene,
         buildsOn: buildsOnRef.current,
         cast: castRef.current,
         held: [...heldBy.current],
@@ -974,7 +991,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       });
     };
   });
-  useEffect(() => keepNow.current(), [entries, plan, cast, startedAt, extraMinutes, saving, tones, direct, heldRequest, ended, recapId, chars]);
+  useEffect(() => keepNow.current(), [entries, plan, cast, startedAt, extraMinutes, saving, tones, direct, heldRequest, ended, recapId, chars, playedScene]);
   useEffect(() => {
     const t = window.setTimeout(() => keepNow.current(), 500);
     return () => window.clearTimeout(t);
@@ -997,6 +1014,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     return () => keepPage("go", false);
   }, [hasEntries, ended]);
 
+  /** A conversation deleted on the server: End must not offer its recap. */
+  function forget(id: string) {
+    if (continuesRef.current === id) continuesRef.current = null;
+    if (answeredRef.current === id) answeredRef.current = null;
+  }
+
   /** Bring `shown` up to date with the conversation the server has: a reply
    *  it stored that this page never got (the page went, or the phone slept,
    *  as it landed). True when one was added. A conversation that has ended
@@ -1017,8 +1040,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
       over = true;
+      forget(c.id);
     }
     if (convRef.current?.id !== c.id) return false;
+    // A turn stored as the page went counts for End's recap like any other.
+    if (stored.some((t) => t.role === "learner" && t.text.trim())) answeredRef.current = c.id;
     if (over) {
       convRef.current = null;
       setSaving((s) => (s?.on ? null : s));
@@ -1641,6 +1667,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       }
       const cur = packRef.current;
       const turnBudget = budgetRef.current;
+      setPlayedScene(packScene(cur));
       const turnPack = turnBudget == null ? cur : { ...cur, overrides: { ...cur.overrides, minutes: turnBudget } };
       // The conversation this turn is saved in; it begins at this turn when
       // there was none (the first turn, or the first after one ended).
@@ -1729,6 +1756,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         const over = e instanceof ApiError && (e.code === "conversation_ended" || e.code === "no_conversation");
         if (!conv || !over) throw e;
         if (convRef.current?.id === conv.id) convRef.current = null;
+        if (e.code === "no_conversation") forget(conv.id);
         sent = activeRef.current ? await conversationFor(turnPack, before.length, life) : null;
         if (ctrl.signal.aborted || gen !== genRef.current) return;
         if (!sent && unsavedFrom.current == null) {
@@ -1748,6 +1776,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         setSaving({ on: false, why: "the server could not store the last turn" });
       } else if (sent && r.saved) {
         unsavedFrom.current = null;
+        if (message) answeredRef.current = sent.id;
         // Stored; but if its conversation was closed meanwhile (Go left
         // while it was on its way), nothing is being saved now.
         if (convRef.current?.id === sent.id) setSaving({ on: true });
@@ -2325,6 +2354,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     // A random scene is drawn again for the next session.
     drawnRef.current = null;
     continuesRef.current = null;
+    answeredRef.current = null;
+    setPlayedScene(null);
+    setOpenAgain(false);
     onDrawn?.(null);
     onBuildsOn?.(null);
     setSaving(null);
@@ -2380,6 +2412,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const life = closes.current;
     try {
       const { conversation } = await redrawConversation(c.id, { mode, pack, title: titleRef.current });
+      forget(c.id);
       if (!redrawAdopted({ madeInEpoch: epoch, epochNow: sessionEpoch.current, live: activeRef.current && closes.current === life })) {
         // Left Go, switched learner or language, Restart or End came first:
         // the old conversation is already gone and nothing will use the new.
@@ -2397,7 +2430,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       setSaving({ on: true });
       setOpenAgain(true);
     } catch (e) {
-      setError(errText(e));
+      // Ended or restarted meanwhile: the failed swap is no longer news.
+      if (sessionEpoch.current === epoch) setError(errText(e));
     } finally {
       setRedrawing(false);
     }
@@ -2405,11 +2439,20 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
 
   /** End: the session is over. The conversation is ended (and so listed in
    *  History as finished); the transcript stays on screen to read and copy
-   *  until Restart starts the next session. */
-  function endSession() {
+   *  until the next session starts. */
+  function endSession(): "end" | "restart" {
+    const action = endAction({ shown: entriesRef.current, partial: partial.current, redrawing });
+    if (action === "restart") {
+      restart();
+      return action;
+    }
     stopAll();
     sessionEpoch.current += 1;
-    setRecapId(convRef.current?.id ?? null);
+    // Leaving Go has already closed the conversation (End from Home, or on
+    // coming back without another turn): the recap is that one's.
+    const id = recapConversation({ answered: answeredRef.current, open: convRef.current?.id ?? null, latest: continuesRef.current });
+    setRecapId(id);
+    if (id) setSaving((s) => s ?? { on: true });
     closeConversation();
     setHeldRequest(null);
     setComposer("");
@@ -2417,6 +2460,38 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     setNotice(null);
     setRest(null);
     setEnded(true);
+    return action;
+  }
+  // Its conversation was deleted (in History, on another device): there is
+  // no recap to wait for, and it isn't in History.
+  const recapGone = useCallback(() => {
+    setRecapId(null);
+    setSaving((s) => (s?.on ? null : s));
+  }, []);
+
+  // End it and pick another, from Home (ld-1rx4): each press ends once.
+  const endSeen = useRef(endSeq);
+  useEffect(() => {
+    if (endSeq === endSeen.current) return;
+    endSeen.current = endSeq;
+    if (!ended) endSession();
+    // endSession is this render's; the bump makes it run once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endSeq]);
+  // End on Go: the dock it was pressed in is gone, so what comes next is
+  // brought into view, with focus on it.
+  const endedRef = useRef<HTMLDivElement>(null);
+  const showEnded = useRef(false);
+  useEffect(() => {
+    if (!ended || !showEnded.current) return;
+    showEnded.current = false;
+    endedRef.current?.scrollIntoView({ block: "center" });
+    endedRef.current?.focus({ preventScroll: true });
+  }, [ended]);
+  function endHere() {
+    showEnded.current = endSession() === "end";
+    // Back at Start: the pressed button is gone, so focus goes to that one.
+    if (!showEnded.current) window.setTimeout(() => document.querySelector<HTMLElement>('[data-testid="voice-start"]')?.focus(), 0);
   }
 
   const provider = settings?.tts ?? "elevenlabs";
@@ -2507,6 +2582,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const veiled = practising && hideOn && !ended && liftedIn !== stage ? Math.max(0, lastMaster) : 0;
   const hasPractice = plan.some((p) => p.kind === PRACTICE_KIND);
   const live = started && !ended;
+  // The closing part (a debrief, a kids ending) is the last there is: the
+  // way out is offered where the eyes are. Never sooner, and never by
+  // itself: the dojo master may still have more to say in it.
+  // With the mic open too: hands-free opens it as soon as the goodbye ends.
+  const offerEnd = live && !redrawing && !replaying && (phase === "idle" || phase === "opening" || phase === "recording") && lastEntry?.role === "master" && inClosingPart(plan, stage);
   // With nothing going on: what is left to hear of the last reply, or that
   // it is the learner's turn.
   const quiet = live && !now && !redrawing;
@@ -2589,7 +2669,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         >
           Voice settings <Chevron open={showSettings} />
         </button>
-        <Button
+        {/* Not while a scene is going: End is the one way out of it then,
+            with its recap and what to do next (ld-1rx4). */}
+        {!live && <Button
           variant="ghost"
           onClick={() => {
             stopAll();
@@ -2600,7 +2682,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           }}
         >
           Close
-        </Button>
+        </Button>}
         </div>
       </div>
 
@@ -2772,6 +2854,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           )}
         </p>
       )}
+      {offerEnd && !left && (
+        <p className="flex flex-wrap items-center gap-2 text-sm text-fg-2" data-testid="voice-last-part">
+          {mode === "kids" ? "That's the last part! All done?" : "This is the last part. Finished?"}
+          <QuickButton variant="choice" onClick={endHere} testid="voice-end-now">
+            End the scene
+          </QuickButton>
+        </p>
+      )}
       {!now && notice && (
         <p className="text-sm text-fg-2" data-testid="voice-notice">
           {notice}
@@ -2813,7 +2903,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           </QuickButton>
         </p>
       )}
-      {saving && !saving.on && (
+      {saving && !saving.on && !ended && (
         <p className="rounded-md bg-warn-soft p-3 text-sm text-warn" data-testid="voice-unsaved">
           This session isn't being saved ({saving.why}). The scene goes on; the next turn tries again. Copy transcript keeps it.
         </p>
@@ -2875,7 +2965,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
           )}
           {/* Quick requests: one tap each, no recording needed (except the
               dojo master, which opens the mic after its "yes?"). On a phone
-              only Help and Stop are always out; ⋯ opens the rest. */}
+              only Help, Stop and End are always out; ⋯ opens the rest. */}
           <div ref={toolbarRef} className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Quick requests">
             <QuickButton onClick={() => control(HELP)} disabled={!canAct} title="What am I being asked? Get a hint — ask again for a bigger one" testid="voice-help">
               💡 Help
@@ -2885,6 +2975,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
                 button that vanished once used would drop keyboard focus. */}
             <QuickButton onClick={stopAll} disabled={!replaying && (phase === "idle" || phase === "recording")} title="Stop what's playing or on its way" testid="voice-stop">
               ✋ Stop
+            </QuickButton>
+            {/* Always out, on a phone too (ld-1rx4): the way to be done with
+                a scene must not have to be looked for. */}
+            <QuickButton onClick={endHere} title="Finish this scene; it stays in History" testid="voice-end" label="End scene">
+              🏁
+              <span>
+                End<span className="hidden sm:inline"> scene</span>
+              </span>
             </QuickButton>
             <button
               type="button"
@@ -2936,9 +3034,6 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
               )}
               <Button variant="ghost" className="px-2 py-1" onClick={restart} title="Start over: this session ends and is kept in History">
                 Restart
-              </Button>
-              <Button variant="ghost" className="px-2 py-1" onClick={endSession} title="Finish this session; it stays in History" data-testid="voice-end">
-                End
               </Button>
             </div>
           </div>
@@ -3017,9 +3112,9 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
 
       {started && ended && (
         // After End: the transcript stays to read; the session is over.
-        <div className="flex flex-wrap items-center gap-2" data-testid="voice-ended">
+        <div ref={endedRef} tabIndex={-1} className="flex flex-wrap items-center gap-2 focus:outline-none" data-testid="voice-ended">
           <span className="text-sm text-fg-2">
-            Session ended.{saving?.on ? " It's in your History, on the Library tab." : ""}
+            Scene ended.{saving?.on ? " It's in your History, on the Library tab." : saving ? ` Some of it wasn't saved (${saving.why}). Copy transcript keeps it.` : ""}
           </span>
           <span className="flex-1" />
           <Button variant="ghost" className="px-2 py-1" onClick={() => copy(transcriptText(entries))}>
@@ -3029,14 +3124,19 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
               and the next one's opening is asked for (the start request).
               With an empty pool it still clears the recap, as it always
               did, and the card's Start then says why it can't go on. */}
-          <Button variant="primary" className="px-3 py-1" onClick={onStartRequest} data-testid="voice-new-session">
-            New session
+          <Button variant={onPickScene ? "ghost" : "primary"} className="px-3 py-1" onClick={onStartRequest} data-testid="voice-new-session">
+            {againLabel(playedScene, packScene(pack))}
           </Button>
+          {onPickScene && (
+            <Button variant="primary" className="px-3 py-1" onClick={onPickScene} data-testid="voice-pick-another">
+              Pick another scene
+            </Button>
+          )}
         </div>
       )}
       {/* A kids session's stickers, to place, ahead of its recap (ld-j09.2). */}
       {started && ended && recapId && mode === "kids" && <SessionStickers conversationId={recapId} />}
-      {started && ended && recapId && <SessionRecap id={recapId} justEnded locale={locale} />}
+      {started && ended && recapId && <SessionRecap id={recapId} justEnded locale={locale} onGone={recapGone} />}
     </Card>
     {live && showHints && (
       // Its own column, as the timeline's, only where a screen has the room
@@ -3679,7 +3779,7 @@ function CoachingDial({ value, onChange, words = false }: { value: Coaching; onC
 }
 
 /** A quick-request chip above the composer, or a check-in answer. */
-function QuickButton({ onClick, disabled, title, testid, variant = "quick", children }: { onClick: (e: MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; title?: string; testid?: string; variant?: "quick" | "choice"; children: ReactNode }) {
+function QuickButton({ onClick, disabled, title, testid, label, variant = "quick", children }: { label?: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; title?: string; testid?: string; variant?: "quick" | "choice"; children: ReactNode }) {
   const look = variant === "choice"
     ? "border-accent bg-accent-soft text-fg hover:bg-accent hover:text-accent-ink"
     : "border-line bg-panel text-fg-2 hover:bg-raised hover:text-fg";
@@ -3694,6 +3794,7 @@ function QuickButton({ onClick, disabled, title, testid, variant = "quick", chil
       }}
       aria-disabled={disabled || undefined}
       title={title}
+      aria-label={label}
       data-testid={testid}
     >
       {children}
