@@ -1947,6 +1947,18 @@ and lines stored before names take theirs from their CAST lines
 (`peopleIn`). Someone only described keeps the description ("Customs
 agent"). The narrator and the kids' sidekick are one person each.
 
+Each character also has a face of their own: the scene's people are numbered
+as they first speak (`whoIsWho`) and take the critters of `Mascots.tsx` in
+that order, eight before one repeats, the same after a reload and in History.
+
+In a scene where asking for names is the point (a scenario's `names: ask`;
+the party), the adapter has the dojo master put a `?` after the name of
+anyone the learner hasn't been told ("CHARACTER-F Rosa?:"). It is the line's
+`unmet`, and the label, the header and Copy transcript say **Guest** until a
+line of theirs comes without it or the name is said aloud (`unmetIn`); then
+all their lines show the name. A tag with no name keeps what it was. In any
+other scene the rule isn't in the prompt and a `?` is dropped.
+
 Each person has a voice of their own for the whole session (`recast` in
 `VoicePanel.tsx`, `sceneCast`, `tagVoiceFits`). The voice drawn for a tag at
 Start goes to the first person on it whose age it fits; anyone else is drawn

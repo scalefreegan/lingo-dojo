@@ -66,7 +66,7 @@ slots:
     pick: any
     required: false
     scene_only: true
-    description: Mid-stream mini-lessons, breaks between scene sections, and vocabulary spotlights.
+    description: Mid-stream mini-lessons, breaks between scene sections, vocabulary spotlights, and someone in the scene cutting in.
   - id: variation
     group: Variation
     title: Variation

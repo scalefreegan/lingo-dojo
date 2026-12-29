@@ -34,7 +34,7 @@ import { hearingNote, isAsking, noteAsked, settleHeard } from "./drillHearing.ts
 import { LIVE, dropClip, offerClip, requestCoaching, startLive, takeLive, transcribeCoaching } from "./livePronunciation.ts";
 import { bankLocaleOf, runLookup, turnRecall } from "./recall.ts";
 import { logHints, readsHints, settleHints, settleRoman, wantsReadings } from "./hints.ts";
-import { peopleIn } from "../shared/voice-cast.ts";
+import { peopleIn, unmetIn } from "../shared/voice-cast.ts";
 import { MAX_PHRASE_CHARS, phraseToSay } from "../shared/phrase.ts";
 import { romanFor, romanRule } from "../shared/roman.ts";
 import { goFurtherBlock, revisitBlock, storedRevisit, storedTaught } from "../../scripts/revisit.mjs";
@@ -400,6 +400,7 @@ function cleanHistory(raw: unknown): VoiceHistoryItem[] {
           // One line each: a newline in a replayed line would start a new,
           // untagged line (or a fake GLOSS/STAGE line) in the transcript.
           ...(tagName((line as { name?: unknown }).name) ? { name: tagName((line as { name?: unknown }).name) } : {}),
+          ...((line as { unmet?: unknown }).unmet === true ? { unmet: true } : {}),
           text: replayLine(line.text),
           segments,
           ...(typeof gap === "number" && Number.isFinite(gap) ? { gap: Math.max(-1.5, Math.min(4, gap)) } : {}),
@@ -509,7 +510,9 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     const plan = sessionPlan(content, pack, mode);
     // A drill (First steps) is the narrator alone: the adapter allows only
     // its tag, and any other tag in the reply is voiced as the narrator.
-    const drill = isDrill(content.scenarios.find((s) => s.id === pack.scenario));
+    const scenario = content.scenarios.find((s) => s.id === pack.scenario);
+    const drill = isDrill(scenario);
+    const names = scenario?.names ?? "";
     const settings = await readVoiceSettings(ctx.user.id);
     // With a time budget (the pack's minutes, plus any +5 min the browser
     // added), one clock line: the browser's elapsed time since the first
@@ -517,6 +520,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // Who has been in the scene, so a tag without its name is still someone:
     // from the whole session, as the page keeps their voices for all of it.
     const { people } = peopleIn(all);
+    const unmet = names === "ask" ? unmetIn(all) : undefined;
     let lastStage: string | null = null;
     for (const m of history) if (m.role === "master" && m.stage) lastStage = m.stage;
     const clock = clockLine({ minutes: pack.overrides?.minutes, elapsedMs: body.elapsedMs, plan, stage: lastStage, mode });
@@ -525,7 +529,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // A session that builds on an earlier attempt of this scene (docs/DATA.md
     // §Revisit) carries a briefing on it, frozen when it began; adults only.
     const systemPrompt =
-      voiceSystemPrompt(markdown, mode, { drill, readings: wantsReadings(targetLocale), roman: romanRule(targetLocale) }) +
+      voiceSystemPrompt(markdown, mode, { drill, readings: wantsReadings(targetLocale), roman: romanRule(targetLocale), names }) +
       (pinnedNarratorGender(pack.units) ? "" : narratorDirective(body.narratorGender)) +
       planDirective(plan, { drill }) +
       (conversation ? revisitBlock(storedRevisit(conversation.packSnapshot)) : "") +
@@ -535,7 +539,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     const ask = async (notes: string[], timeoutSec = TURN_TIMEOUT_SEC) => {
       // Each run reads its own reply; only one run's lines are ever streamed
       // (a rerun happens only when the first sent none: replyStream).
-      const reader = replyStream(mode, { drill, people });
+      const reader = replyStream(mode, { drill, people, unmet });
       const onText = streaming
         ? (delta: string) => {
             const { lines, castNotes } = reader.push(delta);
@@ -610,7 +614,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
         // a short line from the narrator when it had nothing else to say.
         console.warn(`[lingo-dojo] voice turn: the rerun after a LOOKUP failed; using the first reply: ${(e as Error)?.message ?? e}`);
         failed = true;
-        run = parseVoiceReply(first.text, mode, { drill, people }).length ? first : { ...first, text: `${first.text}\n${LOOKUP_FAILED_LINE}`, streamed: 0 };
+        run = parseVoiceReply(first.text, mode, { drill, people, unmet }).length ? first : { ...first, text: `${first.text}\n${LOOKUP_FAILED_LINE}`, streamed: 0 };
       }
       if (!failed) {
         run = {
@@ -621,7 +625,7 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
       }
       lookup = { ...found.record, ...(failed ? { failed: true } : parseLookup(run.text) ? { repeated: true } : {}) };
     }
-    const lines = parseVoiceReply(run.text, mode, { drill, people });
+    const lines = parseVoiceReply(run.text, mode, { drill, people, unmet });
     if (!lines.length) throw new HttpError(502, "the dojo master's reply had nothing to say aloud");
     if (drill && conversation) noteAsked(ctx, conversation.id, readAsk(parseAsk(run.text)));
     // Nothing below may carry the word asked for: it goes to the page.

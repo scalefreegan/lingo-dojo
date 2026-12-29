@@ -267,11 +267,14 @@ export function configuredProviders(keys, platform = process.platform) {
 
 const TAG = { narrator: "NARRATOR", character: "CHARACTER", sidekick: "SIDEKICK" };
 
+/** Only in a scene with `names: ask` (docs/CONTENT.md). */
+const UNMET_RULE = `- In this scene, finding out people's names is the learner's job, and the app shows the name on the tag. So put a question mark right after the name on every line of someone whose name the learner hasn't been told yet: CHARACTER-F Rosa?: <t>…</t>. The app then calls them Guest. From the line in which they say their name, or someone else says it aloud, leave the question mark off for good. Someone the learner already knows (the host) never has one. Don't give a name away before it is asked for or offered in the scene, as the narrator least of all.`;
+
 /** What the dojo master is told about this delivery, appended after the
  *  assembled pack. It is transport, not teaching: the pack still decides what
  *  happens in the session; this only fixes the shape of the text so each line
  *  can go to the right voice. */
-export function voiceAdapter(mode = "adult", { drill = false, readings = false, roman = "" } = {}) {
+export function voiceAdapter(mode = "adult", { drill = false, readings = false, roman = "", names = "" } = {}) {
   const speakers = speakersFor(mode, { drill });
   const tags = speakers.map((s) => ({ narrator: "NARRATOR-F:", character: "CHARACTER-F Rosa:", sidekick: "SIDEKICK-M Beep:" })[s]).join(", ");
   const who = mode === "kids"
@@ -285,7 +288,8 @@ export function voiceAdapter(mode = "adult", { drill = false, readings = false, 
 - Timing between lines is yours to set. There is always a short pause between lines. To change it, start a line with <pause N> (wait N seconds first, e.g. <pause 1.5> to leave a moment after modelling a word, before you ask the learner to say it). Most lines need none.
   <pause 1.2> NARRATOR-F: Now you: <t>gracias</t>.`
     : `- Start every line with a speaker tag that also says whose voice it is: -F for a woman, -M for a man, and, for everyone but the narrator, their name: e.g. ${tags} (${who}). Take the gender from your instructions and the scenario's roles (a Señora is -F, a Don is -M), and keep each person's gender for the whole session.
-- Everyone who speaks in the scene has a name, a second or passing person too (the nephew, the next customer, the officer at the desk): the scenario's name for them, else one you give them that people have where the target language is spoken, and not always the most common one. The app shows the name beside their lines and gives each name a voice of its own, so never let two people share a name or a tag's name stand for someone else. Write the name in the learner's native alphabet, at most three words with any title (Doña Carmen, Officer Li), and exactly the same way on every one of their lines. The narrator has no name.
+- Everyone who speaks in the scene has a name, a second or passing person too (the nephew, the next customer, the officer at the desk): the scenario's name for them, else one you give them that people have where the target language is spoken, and not always the most common one. The app shows the name beside their lines and gives each name a voice of its own, so never let two people share a name or a tag's name stand for someone else. Write the name in the learner's native alphabet, at most three words with any title (Doña Carmen, Officer Li), and exactly the same way on every one of their lines. The narrator has no name.${names === "ask" ? `
+${UNMET_RULE}` : ""}
 - The tags are read by the app, not spoken: never say a tag out loud. One speaker per line; begin a new line whenever the speaker changes. Never put a tag in the middle of a line.
 - Timing between lines is yours to set. There is always a short pause between lines, and a longer one whenever the narrator and the scene hand over. To change it, start a line with <pause N> (wait N seconds first, e.g. <pause 1.5> for a beat before a reply, or while a vendor weighs the tomatoes) or <overlap N> (start N seconds before the previous line ends, for people talking over each other or cutting in, at most 1.5). Use them in the scene where the moment calls for it; most lines need neither. Never overlap the narrator.
   <pause 1.2> CHARACTER-M Don Beto: <t>Mmm… a ver, déjeme pesarlos.</t>
@@ -500,7 +504,7 @@ const TAG_HEAD = /^\s*(?:[-•*]\s+)?\*{0,2}\s*(NARRATOR|CHARACTER|SIDEKICK|HELP
 const TAG_TAIL = /^([^:：<>\n|]{0,80})[:：]\s*(?:\*\*)?\s*/u;
 
 /** The speaker tag a line starts with, or null: {tag, gender (a word), said
- *  (the person's name, "" for none), len}. `people` is the reply's so far. */
+ *  (the person's name, "" for none), unmet, len}. `people` is the reply's so far. */
 function tagAt(raw, people = {}) {
   const h = raw.match(TAG_HEAD);
   if (!h) return null;
@@ -509,15 +513,17 @@ function tagAt(raw, people = {}) {
   const upper = tag === tag.toUpperCase();
   const m = rest.match(TAG_TAIL);
   if (m) {
+    // "Rosa?": the learner hasn't been told the name yet (unmetIn).
+    const unmet = /[?？][\s*_)"”]*$/.test(m[1].replace(/\([^()]*\)\s*$/, (x) => (/[?？]/.test(x) ? x : "")));
     const mid = m[1].replace(/[*_\s]+/g, " ").trim();
     const len = head.length + m[0].length;
     if (!mid) return { tag, gender, said: "", len };
     // Words after a tag with neither a gender nor capitals are a sentence:
     // "Helper verbs: haber". So are letters right on it ("Characters:").
     if ((gender || upper) && !/^[\p{L}\p{N}]/u.test(m[1])) {
-      const bare = mid.replace(/\([^()]*\)?/g, " ").trim();
+      const bare = mid.replace(/\([^()]*\)?/g, " ").replace(/[?？]["”\s]*$/, "").trim();
       const count = bare ? bare.split(/\s+/).length : 0;
-      if (!/[!?¡¿…]/.test(bare) && count <= (/^narrator$/i.test(tag) ? 1 : 6)) return { tag, gender, said: tagPerson(m[1]), len };
+      if (!/[!?¡¿…]/.test(bare) && count <= (/^narrator$/i.test(tag) ? 1 : 6)) return { tag, gender, said: tagPerson(m[1]), unmet, len };
     }
   }
   // The colon left out ("CHARACTER-F Rosa <t>Hola</t>"), or what stands
@@ -644,7 +650,7 @@ const GENDER_OF = { f: "female", female: "female", woman: "female", m: "male", m
 function tagFor(line) {
   const base = TAG[line?.speaker] ?? "NARRATOR";
   const name = base === "NARRATOR" ? "" : tagName(line?.name);
-  return `${base}${line?.gender === "female" ? "-F" : line?.gender === "male" ? "-M" : ""}${name ? ` ${name}` : ""}`;
+  return `${base}${line?.gender === "female" ? "-F" : line?.gender === "male" ? "-M" : ""}${name ? ` ${name}${line.unmet === true ? "?" : ""}` : ""}`;
 }
 
 /** Strip what a voice would read out but a person would not say: markdown
@@ -1215,6 +1221,10 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
   // a tag without one is whoever had it last.
   const people = { ...(opts.people ?? {}) };
   let name = "";
+  // Who the learner has yet to be told the name of, in a scene that asks
+  // for it (`opts.unmet`, unmetIn); a tag without a name keeps what it was.
+  const strangers = opts.unmet ? new Set(opts.unmet) : null;
+  let unmet = false;
   let inside = false;
   let slow = false;
   // A timing mark waits for the next line that has words (it may sit on a
@@ -1276,6 +1286,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
       // keeps no gender of its own: the session's narrator voice says it.
       gender = m.gender && (allowed.has(tag) || !opts.drill) ? GENDER_OF[m.gender.toLowerCase()] : null;
       name = "";
+      unmet = false;
       if (current !== "narrator") {
         const said = m.said;
         // "CHARACTER Rosa:": the gender she came in with.
@@ -1284,6 +1295,12 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
           name = resolvePerson(people[`${current}:${gender}`], said);
           if (name) seat(people, `${current}:${gender}`, name);
         } else name = said;
+        if (strangers && name) {
+          const key = personKey(`${current}:${gender}`, name);
+          unmet = said ? !!m.unmet : strangers.has(key);
+          if (unmet) strangers.add(key);
+          else strangers.delete(key);
+        }
       }
       // "**NARRATOR-F:** Hola": the bold after the colon closes the tag's. In
       // "NARRATOR-F: **Hola**" it opens the text's, so it stays with the text.
@@ -1307,7 +1324,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
     // A timed or tagged line is its own line even from the same speaker:
     // the pause sits between the two.
     if (!target || target.speaker !== current || target.gender !== gender || gap != null || tagged) {
-      target = { speaker: current, gender, ...(name ? { name } : {}), text: "", segments: [] };
+      target = { speaker: current, gender, ...(name ? { name } : {}), ...(unmet ? { unmet } : {}), text: "", segments: [] };
       if (gap != null) target.gap = gap;
       gap = null;
       out.push(target);

@@ -5,8 +5,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCast, parseGlosses, parseVoiceReply, replyStream, speechVoices, tagName, voiceTurnPrompt } from "../voice.mjs";
-import { heldKey, peopleIn, peopleNow, personKey, personLabel, personName, resolvePerson, sceneCast, tagVoiceFits } from "../../web/shared/voice-cast.ts";
+import { parseCast, parseGlosses, parseVoiceReply, replyStream, speechVoices, tagName, voiceSystemPrompt, voiceTurnPrompt } from "../voice.mjs";
+import { heldKey, unmetIn, whoIsWho, peopleIn, peopleNow, personKey, personLabel, personName, resolvePerson, sceneCast, tagVoiceFits } from "../../web/shared/voice-cast.ts";
 
 const who = (text, opts, mode) => parseVoiceReply(text, mode, opts).map((l) => [l.speaker, l.gender, l.name ?? null, l.text]);
 
@@ -177,4 +177,34 @@ test("names cut where the description starts", () => {
 
 test("a fallback that is the refused voice itself leaves the learner's voice to retry in", () => {
   assert.equal(speechVoices({ set: { "character:female": "MINE" }, speaker: "character", gender: "female", cast: "ACC", fallback: "ACC" }).retry, "MINE");
+});
+
+test("a name not told yet: the ? is the line's `unmet`, only in a scene that asks", () => {
+  const met = (text, unmet = new Set(), people) => parseVoiceReply(text, "adult", { unmet, people }).map((l) => [l.name, !!l.unmet, l.text]);
+  for (const tag of ["CHARACTER-F Rosa?:", "**CHARACTER-F Rosa?:**", "CHARACTER-F (Rosa?):", "CHARACTER-F Rosa? (a guest):", "CHARACTER-F Rosa？："]) assert.deepEqual(met(`${tag} <t>Hola</t>`), [["Rosa", true, "Hola"]], tag);
+  assert.deepEqual(who("CHARACTER-F Rosa?: <t>Hola</t>")[0][2], "Rosa");
+  assert.equal(parseVoiceReply("CHARACTER-F Rosa?: <t>Hola</t>")[0].unmet, undefined);
+  // A bare tag keeps what its person was, from this reply or before it.
+  assert.deepEqual(met("CHARACTER-F Rosa?: <t>a</t>\nCHARACTER-F: <t>b</t>\nCHARACTER-F Rosa: <t>c</t>\nCHARACTER-F: <t>d</t>").map((l) => l[1]), [true, true, false, false]);
+  assert.deepEqual(met("CHARACTER-F: <t>a</t>", new Set(["character:female|rosa"]), { "character:female": ["Rosa"] }), [["Rosa", true, "a"]]);
+  // The replay keeps the mark.
+  assert.match(voiceTurnPrompt([{ role: "master", lines: parseVoiceReply("CHARACTER-F Rosa?: <t>Hola</t>", "adult", { unmet: new Set() }) }], "x"), /\nCHARACTER-F Rosa\?: <t>Hola/);
+  assert.match(voiceSystemPrompt("x", "adult", { names: "ask" }), /Rosa\?:/);
+  assert.equal(voiceSystemPrompt("x", "adult", { names: "" }), voiceSystemPrompt("x"));
+});
+
+test("Guest until the name is told, then the name everywhere; each person their own look", () => {
+  const line = (name, text, unmet = true, gender = "female") => ({ speaker: "character", gender, name, text, ...(unmet ? { unmet } : {}) });
+  const turn = (...lines) => ({ role: "master", lines });
+  const nar = { speaker: "narrator", gender: "female", text: "Two guests." };
+  const start = [turn(nar, line("Rosa", "Hola"), line("Beto", "Buenas", true, "male"), line("Lupe", "Pásale", false))];
+  assert.deepEqual(whoIsWho(start)[0], [{ label: "", look: 0 }, { label: "Guest", look: 0 }, { label: "Guest", look: 1 }, { label: "Lupe", look: 2 }]);
+  // Said aloud, though the tag still has its mark; the learner's own guess doesn't tell.
+  const labels = (entries) => whoIsWho(entries).flat().map((w) => w.label);
+  assert.deepEqual(labels([...start, { role: "learner", text: "¿Rosa?" }]).slice(1, 3), ["Guest", "Guest"]);
+  assert.deepEqual(labels([...start, turn(line("Rosa", "Me llamo Rosa."))]), ["", "Rosa", "Guest", "Lupe", "Rosa"]);
+  assert.deepEqual(labels([...start, turn(line("Beto", "Hola", false, "male"))]), ["", "Guest", "Beto", "Lupe", "Beto"]);
+  // A title isn't the name, and a common word isn't either.
+  assert.equal(unmetIn([turn(line("Doña Luz", "La luz, doña. Doña Ana."))]).size, 1);
+  assert.equal(unmetIn([turn(line("Rosa", "Hola", false))]).size, 0);
 });

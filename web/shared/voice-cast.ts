@@ -25,7 +25,7 @@ export function deferredVoiceTaken(o: { key: string; slot: string; voiceId: stri
 export type People = Record<string, string[]>;
 
 interface CastNoteLike { slot: string; who: string }
-interface LineLike { speaker: string; gender?: string | null; name?: string }
+interface LineLike { speaker: string; gender?: string | null; name?: string; unmet?: boolean; text?: string }
 interface EntryLike { role: string; lines?: LineLike[]; castNotes?: CastNoteLike[] }
 
 // Accents off Latin letters only (their marks are U+0300–036F), so "Dona
@@ -154,6 +154,52 @@ export function sceneCast<Age extends string>(entries: readonly (Omit<EntryLike,
     });
   });
   return [...out.values()];
+}
+
+/** The people whose names the learner hasn't been told yet, by key: their
+ *  tags came with a "?" (a scene with `names: ask`), none of their lines came
+ *  without one, and nobody has said the name aloud. Once told, always told. */
+export function unmetIn(entries: readonly EntryLike[]): Set<string> {
+  const out = new Map<string, string>();
+  const met = new Set<string>();
+  if (!entries.some((e) => e.lines?.some((l) => l.unmet))) return new Set();
+  const { names } = peopleIn(entries);
+  const said = new Set<string>();
+  entries.forEach((e, i) => {
+    if (e.role !== "master") return;
+    (e.lines ?? []).forEach((l, j) => {
+      for (const w of String(l.text ?? "").normalize("NFC").split(/[^\p{L}\p{M}\p{N}'’-]+/u)) said.add(w);
+      if (!names[i][j]) return;
+      const key = personKey(`${l.speaker}:${l.gender}`, names[i][j]);
+      if (l.unmet) out.set(key, names[i][j]);
+      else met.add(key);
+    });
+  });
+  for (const [key, name] of out) {
+    // The name itself, not its title; a described guest has no name to hear.
+    const own = name.normalize("NFC").split(/[\s.,]+/).find((w) => w && !TITLES.has(fold(w)) && /^\p{Lu}/u.test(w));
+    if (met.has(key) || (own && said.has(own))) out.delete(key);
+  }
+  return new Set(out.keys());
+}
+
+/** What someone unmet is called until they say their name. */
+export const GUEST = "Guest";
+
+/** Each line's label ("" for the narrator and for nobody known) and look:
+ *  the scene's characters numbered as they first speak, so each keeps a face
+ *  of their own (Mascots.tsx) for the session, after a reload and in
+ *  History too. */
+export function whoIsWho(entries: readonly EntryLike[]): { label: string; look: number }[][] {
+  const { names } = peopleIn(entries);
+  const unmet = unmetIn(entries);
+  const looks = new Map<string, number>();
+  return entries.map((e, i) =>
+    e.role !== "master" ? [] : (e.lines ?? []).map((l, j) => {
+      const key = personKey(`${l.speaker}:${l.gender}`, names[i][j]);
+      if (l.speaker === "character" && !looks.has(key)) looks.set(key, looks.size);
+      return { label: unmet.has(key) ? GUEST : names[i][j], look: looks.get(key) ?? 0 };
+    }));
 }
 
 /** The keys of who is in the last entry: the ones who need their voice now. */

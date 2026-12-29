@@ -681,6 +681,9 @@ function loadScenario(abs, report, read = readText) {
   let format = "scene";
   if (SCENARIO_FORMATS.includes(fm.format)) format = fm.format;
   else if (fm.format != null) report(abs, "warning", `format should be one of ${SCENARIO_FORMATS.join(", ")}, not ${JSON.stringify(fm.format)}; read as "scene"`);
+  // `names: ask`: the learner has to ask who people are, so their labels wait.
+  const names = fm.names === "ask" ? "ask" : null;
+  if (fm.names != null && !names) report(abs, "warning", `names should be ask, not ${JSON.stringify(fm.names)}; ignored`);
   const usesLocation = [body, ...Object.values(roles), ...twists].some((t) => LOCATION_RE.test(t));
   return {
     ...fm,
@@ -692,6 +695,7 @@ function loadScenario(abs, report, read = readText) {
     collection: typeof fm.collection === "string" && fm.collection.trim() ? fm.collection.trim() : null,
     category: typeof fm.category === "string" && fm.category.trim() ? fm.category.trim() : null,
     format,
+    names,
     roles,
     beats,
     vocab,

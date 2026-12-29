@@ -4,7 +4,7 @@
  * translation. Pure helpers plus one hook; the components are Transcript.tsx. */
 
 import { useMemo } from "react";
-import { peopleIn, personLabel } from "../shared/voice-cast.ts";
+import { personLabel, whoIsWho } from "../shared/voice-cast.ts";
 import { haystack, isSentence, mightMatch, sentenceGlosses } from "./gloss";
 import type { VoiceGender, VoiceGloss, VoiceHistoryItem, VoiceLine, VoicePlanItem, VoiceSpeaker } from "./types";
 
@@ -47,9 +47,9 @@ export function roleLabel(l: VoiceLine): string {
 }
 
 export function transcriptText(entries: VoiceHistoryItem[]): string {
-  const { names } = peopleIn(entries);
+  const who = whoIsWho(entries);
   return entries
-    .map((m, i) => (m.role === "learner" ? `Me: ${CONTROL_LABEL[m.text] ? `(${CONTROL_LABEL[m.text].toLowerCase()})` : jumpTarget(m.text) != null ? `(jumped to ${jumpTarget(m.text)})` : directText(m.text) != null ? `(to the dojo master) ${directText(m.text)}` : (pickText(m.text) ?? m.text)}` : m.lines.map((l, j) => `${lineLabel(l, names[i][j])}: ${l.text}`).join("\n") + (m.glosses?.length ? `\n${m.glosses.map((g) => `  ${g.term} = ${g.meaning}`).join("\n")}` : "")))
+    .map((m, i) => (m.role === "learner" ? `Me: ${CONTROL_LABEL[m.text] ? `(${CONTROL_LABEL[m.text].toLowerCase()})` : jumpTarget(m.text) != null ? `(jumped to ${jumpTarget(m.text)})` : directText(m.text) != null ? `(to the dojo master) ${directText(m.text)}` : (pickText(m.text) ?? m.text)}` : m.lines.map((l, j) => `${lineLabel(l, who[i][j].label)}: ${l.text}`).join("\n") + (m.glosses?.length ? `\n${m.glosses.map((g) => `  ${g.term} = ${g.meaning}`).join("\n")}` : "")))
     .join("\n\n");
 }
 

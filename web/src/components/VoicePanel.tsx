@@ -36,7 +36,7 @@ import { keepPref, readPref } from "../prefs";
 import { resendTurn } from "../turnResend";
 import { drawQueue, type DrawBatch, type DrawQueue } from "../drawQueue";
 import { keepDrawn, unsavedTurnPack } from "../../shared/scenes.ts";
-import { deferredVoiceTaken, heldKey, peopleIn, peopleNow, personKey, personLabel, sceneCast, tagVoiceFits, type Person } from "../../shared/voice-cast.ts";
+import { deferredVoiceTaken, heldKey, peopleIn, peopleNow, personKey, personLabel, sceneCast, tagVoiceFits, unmetIn, GUEST, type Person } from "../../shared/voice-cast.ts";
 import { Button, Card, Chevron, inputClass } from "./ui";
 import type { SceneStatus } from "./shared";
 import { againLabel, endAction, packScene, recapConversation } from "../endScene";
@@ -786,6 +786,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const anyTranslation = translations.some((ls) => ls.some(Boolean));
   // Everyone in the scene so far, for the header.
   const people = useMemo(() => sceneCast(entries), [entries]);
+  const unmet = useMemo(() => unmetIn(entries), [entries]);
   // Each person's voice, by name, as `heldBy` last had it.
   const [voiceNames, setVoiceNames] = useState<Record<string, string>>(() => namesOf(restoredVoices(restored?.held)));
   // The slots heard this session (and the narrator's), so the header lists
@@ -2671,8 +2672,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
               // On a phone it keeps to two lines until tapped open (a touch
               // screen has no tooltip).
               <span className="flex items-start gap-1">
-                <span ref={castLineRef} id="voice-cast" className={`${castOpen ? "" : "line-clamp-2"} sm:line-clamp-none`} data-testid="voice-cast" title={`Voices this session: ${castSummary(cast, people, voiceNames, usedSlots, drill)}. Random slots draw new voices each session; Restart draws again.`}>
-                  Voices this session: {castSummary(cast, people, voiceNames, usedSlots, drill)}
+                <span ref={castLineRef} id="voice-cast" className={`${castOpen ? "" : "line-clamp-2"} sm:line-clamp-none`} data-testid="voice-cast" title={`Voices this session: ${castSummary(cast, people, voiceNames, usedSlots, drill, unmet)}. Random slots draw new voices each session; Restart draws again.`}>
+                  Voices this session: {castSummary(cast, people, voiceNames, usedSlots, drill, unmet)}
                 </span>
                 {castClamps && (
                 <button
@@ -3716,7 +3717,7 @@ function restoredVoices(held?: [string, unknown][]): Map<string, HeldVoice> {
   return new Map((held ?? []).map(([k, h]) => [heldKey(k), h as HeldVoice]));
 }
 
-function castSummary(cast: VoiceCastReply, people: Person<VoiceAge>[], voices: Record<string, string>, used?: Set<string>, drill = false): string {
+function castSummary(cast: VoiceCastReply, people: Person<VoiceAge>[], voices: Record<string, string>, used?: Set<string>, drill = false, unmet?: Set<string>): string {
   const parts: string[] = [];
   const narrator = `narrator:${cast.narratorGender}`;
   if (cast.cast[narrator]) parts.push(`Narrator ${voices[personKey(narrator, "")] ?? cast.cast[narrator].name}`);
@@ -3726,7 +3727,7 @@ function castSummary(cast: VoiceCastReply, people: Person<VoiceAge>[], voices: R
     if (speaker === "narrator") continue;
     const role = `${speaker[0].toUpperCase()}${speaker.slice(1)} (${gender === "female" ? "woman" : "man"})`;
     const here = people.filter((p) => p.slot === slot);
-    for (const p of here) parts.push(`${[personLabel(p.name) || role, p.age && AGE_LABEL[p.age]].filter(Boolean).join(", ")}: voice ${voices[p.key] ?? v.name}`);
+    for (const p of here) parts.push(`${[(unmet?.has(p.key) ? GUEST : personLabel(p.name)) || role, p.age && AGE_LABEL[p.age]].filter(Boolean).join(", ")}: voice ${voices[p.key] ?? v.name}`);
     // Only the voices heard so far: kids mode has six slots, most unused.
     if (!here.length && (!used || used.has(slot))) parts.push(`${role} ${v.name}`);
   }
