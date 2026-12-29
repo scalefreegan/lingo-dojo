@@ -978,6 +978,10 @@ export interface VoiceLine {
   speaker: VoiceSpeaker;
   /** null when the dojo master didn't say. */
   gender: VoiceGender | null;
+  /** Who in the scene says it ("Doña Carmen"): each name has its own label
+   *  and voice (web/shared/voice-cast.ts). Absent for the narrator, when
+   *  nobody was named, and in turns stored before ld-fb94. */
+  name?: string;
   text: string;
   segments: VoiceSegment[];
   /** The dojo master's own timing mark, seconds: <pause N> → N,

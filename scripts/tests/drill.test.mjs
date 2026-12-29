@@ -183,10 +183,10 @@ test("voice: a drill allows only the narrator's tag", () => {
   assert.deepEqual(voiceSlots("kids", { drill: true }), ["narrator:female", "narrator:male"]);
   const drill = voiceSystemPrompt("# Pack", "adult", { drill: true });
   assert.ok(drill.includes("you, the narrator, are the only speaker"));
-  assert.ok(!/CHARACTER-[FM]:/.test(drill), "no example teaches a CHARACTER tag");
+  assert.ok(!/CHARACTER-[FM]\b/.test(drill), "no example teaches a CHARACTER tag");
   assert.ok(drill.includes("Write no CAST lines"));
   const scene = voiceSystemPrompt("# Pack", "adult");
-  assert.ok(scene.includes("CHARACTER-M: <t>¡Claro que sí, güero! ¿Algo más?</t>"));
+  assert.ok(scene.includes("CHARACTER-M Don Beto: <t>¡Claro que sí, güero! ¿Algo más?</t>"));
   assert.ok(scene.includes("CAST: CHARACTER-F old, Doña Carmen, the fruit vendor"));
   assert.equal(voiceSystemPrompt("# Pack", "adult", {}), scene, "no drill flag is the scene prompt");
 });

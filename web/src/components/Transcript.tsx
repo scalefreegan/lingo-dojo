@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { scaledRuns } from "../textSize";
 import { Glossed } from "./Glossed";
 import { GlossStar } from "./GlossStar";
@@ -8,7 +8,8 @@ import { CharTerm } from "./Ruby";
 import { SayButtons } from "./SayButtons";
 import { SpeakerCritter } from "./Mascots";
 import { haystack, layout, mightMatch } from "../gloss";
-import { CONTROL_LABEL, directText, jumpTarget, pickText, lineLabel, planTitle, type LineTranslation } from "../transcript";
+import { CONTROL_LABEL, directText, jumpTarget, pickText, lineLabel, planTitle, roleLabel, type LineTranslation } from "../transcript";
+import { peopleIn } from "../../shared/voice-cast.ts";
 import type { LivePronunciation, PronunciationWordsReply, VoiceGloss, VoiceHistoryItem, VoiceLine, VoicePlanItem } from "../types";
 import { takeFor, type HearWhat, type Take } from "../hearBack";
 import { HearBack } from "./HearBack";
@@ -228,6 +229,9 @@ export const Transcript = memo(function Transcript({
     return row;
   };
 
+  // Who says each line, by name (peopleIn: an old turn's from its CAST lines).
+  const names = useMemo(() => peopleIn(entries).names, [entries]);
+
   return (
 <ol ref={olRef} onScroll={onScroll} className={`flex min-w-0 flex-1 flex-col gap-2 overflow-y-auto rounded-2xl border border-line bg-panel p-3 ${className ?? "max-h-[min(28rem,calc(100dvh-22rem))] min-h-48 lg:max-h-[max(28rem,calc(100dvh-26rem))]"}`} aria-label="Session transcript" data-testid="voice-transcript">
   {veiled > 0 && (
@@ -248,6 +252,7 @@ export const Transcript = memo(function Transcript({
         i={i}
         jumpTitle={jumpTo != null ? planTitle(plan, jumpTo) : null}
         playing={mine(playing) ? playing : null}
+        names={names[i].join("\n")}
         picked={mine(picked?.at) ? picked : null}
         translations={rowTranslations(i)}
         glosses={rowGlosses(m, i)}
@@ -283,6 +288,7 @@ const TranscriptRow = memo(function TranscriptRow({
   i,
   jumpTitle,
   playing,
+  names,
   picked,
   translations,
   glosses,
@@ -305,6 +311,8 @@ const TranscriptRow = memo(function TranscriptRow({
   jumpTitle: string | null;
   /** The line playing, when it's one of this entry's. */
   playing: string | null;
+  /** Each line's person, one a row ("" for none): text, for the memo. */
+  names: string;
   /** The definition open, when it's under one of this entry's lines. */
   picked: { at: string; gloss: VoiceGloss } | null;
   translations: LineTranslation[];
@@ -359,17 +367,18 @@ const TranscriptRow = memo(function TranscriptRow({
       </li>
     );
   }
+  const who = names.split("\n");
   return (
       <li className={`flex flex-col gap-1 ${veiled ? VEIL : ""}`} inert={veiled} data-veiled={veiled || undefined}>
         {m.lines.map((l, j) => (
           <Fragment key={j}>
           <div data-line={`${i}:${j}`} className={`flex items-start gap-2.5 rounded-xl px-2 py-1.5 text-sm transition-colors ${playing === `${i}:${j}` ? "bg-kiai-soft" : ""}`}>
             <SpeakerCritter speaker={l.speaker} size={30} />
-            <span className="hidden w-24 shrink-0 pt-1.5 font-[family-name:var(--font-display)] text-xs break-words text-fg-3 sm:block">{lineLabel(l)}</span>
+            <span className="hidden w-24 shrink-0 pt-1.5 font-[family-name:var(--font-display)] text-xs break-words text-fg-3 sm:block" title={roleLabel(l)} data-testid="voice-line-name">{lineLabel(l, who[j])}</span>
             <span className="min-w-0 max-w-[72ch] flex-1 text-fg break-words">
               {/* On a phone who is speaking sits over the words: a column of
                   its own left the words a third of the screen. */}
-              <span className="block font-[family-name:var(--font-display)] text-xs text-fg-3 sm:hidden">{lineLabel(l)}</span>
+              <span className="block font-[family-name:var(--font-display)] text-xs text-fg-3 sm:hidden">{lineLabel(l, who[j])}</span>
               {(l.segments?.length ? l.segments : [{ lang: "native" as const, text: l.text }]).map((g, k, all) => {
                 const [words, tail] = g.lang === "target" && all.length > 1 ? splitTail(g.text, locale) : [g.text, ""];
                 return (

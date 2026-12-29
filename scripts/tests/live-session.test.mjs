@@ -15,7 +15,7 @@ const master = (...texts) => ({ role: "master", lines: texts.map((text) => ({ sp
 const session = (extra = {}) => ({
   v: 1, at: NOW - 60_000, entries: [master("Hola."), me("hola")], plan: [{ id: "scene", kind: "scene", title: "The scene" }],
   conversation: { id: "c1", start: 0, page: { learnerId: "L", languageId: "G" } }, unsavedFrom: null, startedAt: NOW - 120_000, baseMinutes: 10, extraMinutes: 5,
-  drawn: null, continues: "c1", answered: "c1", scene: "s:market", buildsOn: null, cast: null, held: [["character:female|ana", { asked: "adult" }]], holder: [["character:female", "character:female|ana"]], tones: [[1, { kind: "words" }]],
+  drawn: null, continues: "c1", answered: "c1", scene: "s:market", buildsOn: null, cast: null, held: [["character:female|ana", { asked: "adult" }]], tones: [[1, { kind: "words" }]],
   composer: "half a li", direct: false, heldRequest: null, chars: 12, ended: false, recapId: null, ...extra,
 });
 const parse = (s, language = "G", now = NOW) => parseLive(typeof s === "string" ? s : JSON.stringify(s), language, now);
@@ -37,8 +37,8 @@ test("what was kept comes back whole; anything that isn't a session is nothing",
 });
 
 test("a field that isn't what it should be is dropped, not the session", () => {
-  const s = parse(session({ conversation: { id: 7 }, plan: "x", cast: { cast: 3 }, held: [["a"], 3], holder: [["s", 1]], tones: [["0", {}]], startedAt: "now", ended: "yes", composer: 4, buildsOn: 5 })).session;
-  assert.deepEqual([s.conversation, s.plan, s.cast, s.held, s.holder, s.tones, s.startedAt, s.ended, s.composer, s.buildsOn], [null, [], null, [], [], [], null, false, "", null]);
+  const s = parse(session({ conversation: { id: 7 }, plan: "x", cast: { cast: 3 }, held: [["a"], 3], tones: [["0", {}]], startedAt: "now", ended: "yes", composer: 4, buildsOn: 5 })).session;
+  assert.deepEqual([s.conversation, s.plan, s.cast, s.held, s.tones, s.startedAt, s.ended, s.composer, s.buildsOn], [null, [], null, [], [], null, false, "", null]);
   // Another language's conversation is never gone on with.
   assert.equal(parse(session(), "OTHER").session.conversation, null);
 });

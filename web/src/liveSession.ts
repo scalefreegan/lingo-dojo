@@ -25,9 +25,9 @@ export interface LiveConversation {
   page: PageLearner;
 }
 
-/** Everything on screen that a reload would lose. `held` and `holder` are
+/** Everything on screen that a reload would lose. `held` is
  *  who has which voice, `tones` the learner lines' marks (without their
- *  recordings, which are only ever in the page's memory); all three are
+ *  recordings, which are only ever in the page's memory); both are
  *  VoicePanel's own shapes, opaque here. */
 export interface LiveSession {
   v: typeof VERSION;
@@ -52,7 +52,6 @@ export interface LiveSession {
   buildsOn: ConversationSummary["buildsOn"];
   cast: VoiceCastReply | null;
   held: [string, unknown][];
-  holder: [string, string][];
   tones: [number, unknown][];
   composer: string;
   /** 💬: what's in the box is for the dojo master. */
@@ -114,7 +113,6 @@ export function parseLive(raw: string | null, languageId: string, now: number): 
       buildsOn,
       cast,
       held: pairs(d.held, "string"),
-      holder: pairs(d.holder, "string").filter((p) => typeof p[1] === "string"),
       tones: pairs(d.tones, "number"),
       composer: str(d.composer) ?? "",
       direct: d.direct === true,

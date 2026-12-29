@@ -369,6 +369,13 @@ filled from the learner's. It outranks the learner's in the profile
 default a new language starts from (Add a language's **Learned from**).
 `PUT /api/profile`'s `native_language` writes the active language only.
 The picker's "Speaks" lists every one (`speaks`, `web/src/learners.ts`).
+People in a scene (ld-fb94, docs/VOICE.md §The cast "People and names"; no
+migration): everyone but the narrator has a name on their speaker tag
+(`CHARACTER-F Doña Carmen:`), kept as the line's `name`: their label in the
+transcript and the key of their voice. A voice belongs to a person, never a
+tag: a second woman in a scene is drawn another one, also when the learner
+set a voice for the tag (it is the first person's). Pure rules
+`web/shared/voice-cast.ts`; old turns take names from their CAST lines.
 Pace (ld-9gz, docs/VOICE.md §Pace; no migration): the dojo master wraps
 what it says slowly in `<slow>…</slow>` (outside `<t>`), the only thing that
 slows a voice; a slow piece is a segment with `slow: true`, kept by the

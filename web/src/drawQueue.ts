@@ -12,7 +12,7 @@
  * one draw in flight per session; what is asked meanwhile waits, merged
  * into one next draw per kind (first draws, then retries: a retry must not
  * turn someone's first draw into a retry, docs/VOICE.md §The cast), rather
- * than one draw per change. Each ask gets a promise at once, settled when
+ * than one draw per change; two people on one tag are two draws. Each ask gets a promise at once, settled when
  * the draw that covers it ends, so the person's lines wait for their draw
  * whether it is out or still queued. A first draw never waits out a retry
  * (drawQueue below). */
@@ -29,8 +29,7 @@ export interface DrawBatch {
 }
 
 
-/** Two asks as one draw: every slot of both, the later ask's person and age
- *  for a slot both name (the tag is someone else's now). */
+/** Two asks as one draw: every slot of both. Only for asks that `canMerge`. */
 export function mergeBatch(a: DrawBatch, b: DrawBatch): DrawBatch {
   return {
     slots: [...a.slots, ...b.slots.filter((s) => !a.slots.includes(s))],
@@ -38,6 +37,12 @@ export function mergeBatch(a: DrawBatch, b: DrawBatch): DrawBatch {
     ages: { ...a.ages, ...b.ages },
     keys: { ...a.keys, ...b.keys },
   };
+}
+
+/** Whether two asks fit one draw: a /cast draws one voice per tag, so two
+ *  people on one tag (two women in a scene) each need their own. */
+export function canMerge(a: DrawBatch, b: DrawBatch): boolean {
+  return b.slots.every((s) => !a.slots.includes(s) || a.keys[s] === b.keys[s]);
 }
 
 export interface DrawQueue {
@@ -82,8 +87,8 @@ function join(a: Waiting, b: Waiting): Waiting {
  */
 export function drawQueue(start: (batch: DrawBatch, signal: AbortSignal) => Promise<void>): DrawQueue {
   let current: { w: Waiting; ctrl: AbortController; cut: boolean } | null = null;
-  let fresh: Waiting | null = null;
-  let again: Waiting | null = null;
+  let fresh: Waiting[] = [];
+  let again: Waiting[] = [];
   // Bumped by reset: a retry cut short before it doesn't come back.
   let epoch = 0;
 
@@ -102,14 +107,11 @@ export function drawQueue(start: (batch: DrawBatch, signal: AbortSignal) => Prom
       current = null;
       if (me.cut && at === epoch) {
         // Asked again, behind the first draw that cut it short.
-        again = again ? join(w, again) : w;
+        again = again.length && canMerge(w.batch, again[0].batch) ? [join(w, again[0]), ...again.slice(1)] : [w, ...again];
       } else w.resolve();
       // First draws before retries: a first draw holds someone's lines.
-      const next = fresh ?? again;
-      if (!next) return;
-      if (next === fresh) fresh = null;
-      else again = null;
-      launch(next);
+      const next = fresh.shift() ?? again.shift();
+      if (next) launch(next);
     });
   };
 
@@ -125,19 +127,19 @@ export function drawQueue(start: (batch: DrawBatch, signal: AbortSignal) => Prom
         current.cut = true;
         current.ctrl.abort();
       }
-      // Merged into the one waiting ask of its kind.
+      // Merged into a waiting ask of its kind, unless each has someone else
+      // on the same tag.
       const kind = batch.retry ? again : fresh;
-      const merged = kind ? join(kind, w) : w;
-      if (batch.retry) again = merged;
-      else fresh = merged;
+      const i = kind.findIndex((x) => canMerge(x.batch, batch));
+      if (i < 0) kind.push(w);
+      else kind[i] = join(kind[i], w);
       return w.done;
     },
     reset() {
       epoch++;
-      fresh?.resolve();
-      again?.resolve();
-      fresh = null;
-      again = null;
+      for (const w of [...fresh, ...again]) w.resolve();
+      fresh = [];
+      again = [];
     },
     busy: () => current != null,
   };

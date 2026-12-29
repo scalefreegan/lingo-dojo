@@ -1887,8 +1887,8 @@ only then other locales' voices; macOS sound-effect voices (Albert,
 Bubbles, …) are labelled "novelty" and never drawn. If ElevenLabs refuses a
 drawn library voice (400, 402, 403, 404 or 422: statuses that mean this
 voice can't be used, not a bad key, spent credits, a rate limit or a
-transient error), the line is retried in your voice for that exact slot,
-else in the slot's fallback, else in a voice borrowed from another slot
+transient error), the line is retried in that person's
+fallback, else in your voice for that exact slot, else in a voice borrowed from another slot
 (`speechVoices`). For ElevenLabs `/cast` names a distinct account voice of
 the slot's gender as each slot's fallback, premade voices first, since any
 plan can speak with those (`castFallbacks`). Once a retry works the library
@@ -1929,22 +1929,37 @@ read: a free description ("an elderly woman", "the old man's daughter")
 was misread too often, so a line without the word there is ignored and the
 slot keeps its voice. Who they are is what follows, after a comma, dash or
 semicolon. The turn reply carries these as `castNotes`, and they go back
-in the replay. When a Random slot's voice is the wrong age, the browser
-recasts just that slot (`/cast` with `ages`, `slots` and `avoid`) before the
-turn plays: for ElevenLabs a library search filtered by age (young, middle
-aged, old; a child takes the youngest), else the locale's library voices of
-that gender nearest the age, else the provider's own voices nearest it
-(`castPools`, `poolFor`). If the library can't be reached during a recast,
-the slot keeps the voice it has (never an English account voice), and the
-next turn tries again. The slot's fallback is recomputed against the other
-slots' (sent in `avoid`, which also keeps the drawn voice off the other
-slots' voices) and nearest the age, so a character never falls
-back to the narrator's voice. A character who comes back keeps the voice
-they had. Voice lists carry ages where the provider
-labels them (ElevenLabs; macOS Grandma and Grandpa). A slot you set keeps
-its voice. The
-cast holds for the whole session, so each character keeps one voice. Restart
-draws again, and the header lists who is playing whom.
+in the replay.
+
+**People and names (ld-fb94).** A tag says a role and a gender, and two
+women can share a scene, so everyone but the narrator has their name on the
+tag: `CHARACTER-F Doña Carmen: …`, the scenario's name for them or one the
+dojo master gives them. It is the line's `name` (stored with the turn, no
+migration), the label in the transcript, History and Copy transcript (the
+role shows on hover), and who the voice belongs to. The rules are pure, in
+`web/shared/voice-cast.ts`: a shorter or longer form of one known name is
+that person ("Carmen"), a tag with no name is whoever had it last
+(`resolvePerson`; the turn route passes the session's people to the parser),
+and lines stored before names take theirs from their CAST lines
+(`peopleIn`). Someone only described keeps the description ("Customs
+agent"). The narrator and the kids' sidekick are one person each.
+
+Each person has a voice of their own for the whole session (`recast` in
+`VoicePanel.tsx`, `sceneCast`, `tagVoiceFits`). The voice drawn for a tag at
+Start goes to the first person on it whose age it fits; anyone else is drawn
+another before their line plays (`/cast` with `slots`, `ages` when known,
+and `avoid`: every voice and fallback in use). This holds on every provider;
+where no other voice of the gender is left, two people share one. A voice
+you set for a tag is its first person's, and the next person on that tag
+gets a Random one; a refused one falls back to their own account voice
+before yours. A recast is, for ElevenLabs, a library search filtered by age
+(young, middle aged, old; a child takes the youngest), else the locale's
+library voices of that gender nearest the age, else the provider's own
+voices nearest it (`castPools`, `poolFor`). If the library can't be reached,
+the person speaks in the tag's voice (never an English account voice), and
+the next turn tries again, twice at most. Voice lists carry ages where the
+provider labels them (ElevenLabs; macOS Grandma and Grandpa). Restart draws
+again, and the header lists who is speaking with which voice.
 
 The narrator's gender is drawn too, unless the pack's narrator unit fixes it
 (`narrator-female`, `narrator-kids-male`, …). The default
@@ -3744,7 +3759,8 @@ fetches the next part of a line only once the current one has arrived,
 while that one plays) plus one voice draw (a recast mid-session). Draws go
 out one at a time per session (`web/src/drawQueue.ts`): a streamed reply
 asks for one each time its CAST notes change, and what is asked while a
-draw is out waits, merged into one next draw (first draws before retries).
+draw is out waits, merged into one next draw (first draws before retries);
+two people on one voice tag are two draws, as a draw gives a tag one voice.
 A person whose draw is queued is already marked as being drawn for, so
 their lines wait for it as for one that is out. A first draw (it holds its
 person's lines) never waits out a retry (which holds nothing): the retry

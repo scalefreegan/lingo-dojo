@@ -7,7 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { drawQueue, mergeBatch } from "../../web/src/drawQueue.ts";
+import { canMerge, drawQueue, mergeBatch } from "../../web/src/drawQueue.ts";
 
 /** A `start` whose draws end only when the test says; counts how many are out at once. */
 function fakeDraws() {
@@ -119,10 +119,34 @@ test("a first draw asked while a retry is out cuts the retry short (never two ou
   assert.equal(most, 1, "never two draws out at once");
 });
 
-test("a later ask for the same tag names its new person; a failed draw still lets the next go; reset settles the waiting", async () => {
-  assert.deepEqual(mergeBatch(ask("character:male", "a"), ask("character:male", "b", "young")), {
-    slots: ["character:male"], retry: false, ages: { "character:male": "young" }, keys: { "character:male": "b" },
+test("two people on one tag are two draws, never one that drops the first", async () => {
+  const f = fakeDraws();
+  const q = drawQueue(f.start);
+  const done = [];
+  void q.request(ask("narrator:female", "n|")).then(() => done.push("n"));
+  void q.request(ask("character:female", "c|rosa", "middle")).then(() => done.push("rosa"));
+  void q.request(ask("character:female", "c|lupe", "middle")).then(() => done.push("lupe"));
+  void q.request(ask("character:male", "c|beto", "old")).then(() => done.push("beto"));
+  for (let i = 0; i < 3; i++) {
+    await tick();
+    f.calls[i].finish();
+  }
+  await tick();
+  assert.deepEqual(f.calls.map((c) => c.batch.keys), [
+    { "narrator:female": "n|" },
+    { "character:female": "c|rosa", "character:male": "c|beto" },
+    { "character:female": "c|lupe" },
+  ]);
+  assert.deepEqual(done.sort(), ["beto", "lupe", "n", "rosa"]);
+  assert.equal(f.most(), 1);
+  assert.ok(!q.busy());
+});
+
+test("asks for the same person merge; a failed draw still lets the next go; reset settles the waiting", async () => {
+  assert.deepEqual(mergeBatch(ask("character:male", "a"), ask("character:male", "a", "young")), {
+    slots: ["character:male"], retry: false, ages: { "character:male": "young" }, keys: { "character:male": "a" },
   });
+  assert.equal(canMerge(ask("character:male", "a"), ask("character:male", "b")), false);
   const calls = [];
   const q = drawQueue((batch) => {
     calls.push(batch);

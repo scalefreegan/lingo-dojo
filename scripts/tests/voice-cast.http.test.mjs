@@ -127,3 +127,18 @@ test("the library browser offers no Mandarin voices for Cantonese either", async
   assert.equal(tw.body.voices.length, 10);
   assert.ok(searches[0].includes("locale=cmn-TW"));
 });
+
+test("a second person on a tag never gets the voice in use, the learner's own pick for it included (ld-fb94)", async () => {
+  // Ids of a real one's shape (letters and digits): any other is no id to avoid.
+  const six = Array.from({ length: 6 }, (_, k) => ({ voice_id: `mxFemale${k}`, public_owner_id: "o", name: `Mx ${k}`, gender: "female" }));
+  library = () => ({ status: 200, body: { voices: six } });
+  const saved = await session.call("PUT", "/api/voice/settings", { voices: { elevenlabs: { "es-MX": { "character:female": "mineFemale1" } } } });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  assert.equal((await cast("es-MX")).cast["character:female"].id, "mineFemale1", "the first woman: the learner's pick");
+  const second = await cast("es-MX", { slots: ["character:female"], avoid: ["mineFemale1", "mxFemale0"] });
+  assert.match(second.cast["character:female"].id, /^mxFemale[1-5]$/);
+  // The library is down and no age was asked for: no voice rather than an
+  // accent from another language.
+  library = () => ({ status: 500, body: {} });
+  assert.deepEqual((await cast("es-MX", { slots: ["character:female"], avoid: ["mineFemale1"] })).cast, {});
+});

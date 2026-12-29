@@ -4,6 +4,7 @@
  * translation. Pure helpers plus one hook; the components are Transcript.tsx. */
 
 import { useMemo } from "react";
+import { peopleIn, personLabel } from "../shared/voice-cast.ts";
 import { haystack, isSentence, mightMatch, sentenceGlosses } from "./gloss";
 import type { VoiceGender, VoiceGloss, VoiceHistoryItem, VoiceLine, VoicePlanItem, VoiceSpeaker } from "./types";
 
@@ -30,7 +31,15 @@ export const spokenChoice = (c: string) => /^<t>([^<>]+)<\/t>$/.exec(c)?.[1] ?? 
 export const PRACTICE_KIND = "practice";
 export const directText = (t: string) => (t.startsWith(`${DIRECT} `) ? t.slice(DIRECT.length + 1) : null);
 
-export function lineLabel(l: VoiceLine): string {
+/** Who a line is, as the transcript shows it: the person's name (`name`,
+ *  from peopleIn, so sessions saved before lines carried one have it too),
+ *  else their role. */
+export function lineLabel(l: VoiceLine, name = l.name ?? ""): string {
+  return (l.speaker !== "narrator" && personLabel(name)) || roleLabel(l);
+}
+
+/** "Character · woman": the voice tag a line came with. */
+export function roleLabel(l: VoiceLine): string {
   // The narrator is one voice for the whole session (the cast fixes it), so
   // its line-by-line gender tag says nothing and can be wrong.
   if (l.speaker === "narrator" || !l.gender) return SPEAKER_LABEL[l.speaker];
@@ -38,8 +47,9 @@ export function lineLabel(l: VoiceLine): string {
 }
 
 export function transcriptText(entries: VoiceHistoryItem[]): string {
+  const { names } = peopleIn(entries);
   return entries
-    .map((m) => (m.role === "learner" ? `Me: ${CONTROL_LABEL[m.text] ? `(${CONTROL_LABEL[m.text].toLowerCase()})` : jumpTarget(m.text) != null ? `(jumped to ${jumpTarget(m.text)})` : directText(m.text) != null ? `(to the dojo master) ${directText(m.text)}` : (pickText(m.text) ?? m.text)}` : m.lines.map((l) => `${lineLabel(l)}: ${l.text}`).join("\n") + (m.glosses?.length ? `\n${m.glosses.map((g) => `  ${g.term} = ${g.meaning}`).join("\n")}` : "")))
+    .map((m, i) => (m.role === "learner" ? `Me: ${CONTROL_LABEL[m.text] ? `(${CONTROL_LABEL[m.text].toLowerCase()})` : jumpTarget(m.text) != null ? `(jumped to ${jumpTarget(m.text)})` : directText(m.text) != null ? `(to the dojo master) ${directText(m.text)}` : (pickText(m.text) ?? m.text)}` : m.lines.map((l, j) => `${lineLabel(l, names[i][j])}: ${l.text}`).join("\n") + (m.glosses?.length ? `\n${m.glosses.map((g) => `  ${g.term} = ${g.meaning}`).join("\n")}` : "")))
     .join("\n\n");
 }
 

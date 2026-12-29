@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "./content.mjs";
 import { isSpelling } from "../web/shared/roman.ts";
+import { personKey, personName, resolvePerson, seat } from "../web/shared/voice-cast.ts";
 // The session's parts live in plan.mjs (no imports) so the assembler can
 // read them for the Time budget without pulling in this module.
 export { sessionPlan, MINUTE_CHOICES } from "./plan.mjs";
@@ -272,7 +273,7 @@ const TAG = { narrator: "NARRATOR", character: "CHARACTER", sidekick: "SIDEKICK"
  *  can go to the right voice. */
 export function voiceAdapter(mode = "adult", { drill = false, readings = false, roman = "" } = {}) {
   const speakers = speakersFor(mode, { drill });
-  const tags = speakers.map((s) => `${TAG[s]}-F:`).join(", ");
+  const tags = speakers.map((s) => ({ narrator: "NARRATOR-F:", character: "CHARACTER-F Rosa:", sidekick: "SIDEKICK-M Beep:" })[s]).join(", ");
   const who = mode === "kids"
     ? "NARRATOR is you guiding, SIDEKICK is the helper character, CHARACTER is whoever the scene brings in"
     : "NARRATOR is you stepping out of the scene to guide, CHARACTER is whoever the learner talks to inside the scene";
@@ -283,17 +284,19 @@ export function voiceAdapter(mode = "adult", { drill = false, readings = false, 
     ? `- Start every line with the narrator's tag, which also says whose voice it is: NARRATOR-F for a woman, NARRATOR-M for a man. This session is a drill: you, the narrator, are the only speaker. There is no character, no scene and no other voice, so never write CHARACTER, SIDEKICK or any other tag; a line tagged anything else is spoken in the narrator's voice anyway. Keep the narrator's gender for the whole session. The tag is read by the app, not spoken: never say it out loud. Never put a tag in the middle of a line.
 - Timing between lines is yours to set. There is always a short pause between lines. To change it, start a line with <pause N> (wait N seconds first, e.g. <pause 1.5> to leave a moment after modelling a word, before you ask the learner to say it). Most lines need none.
   <pause 1.2> NARRATOR-F: Now you: <t>gracias</t>.`
-    : `- Start every line with a speaker tag that also says whose voice it is: -F for a woman, -M for a man, e.g. ${tags} (${who}). Take the gender from your instructions and the scenario's roles (a Señora is -F, a Don is -M), keep each person's gender for the whole session, and give a new person in the scene their own. The tags are read by the app, not spoken: never say a tag out loud. One speaker per line; begin a new line whenever the speaker changes. Never put a tag in the middle of a line.
+    : `- Start every line with a speaker tag that also says whose voice it is: -F for a woman, -M for a man, and, for everyone but the narrator, their name: e.g. ${tags} (${who}). Take the gender from your instructions and the scenario's roles (a Señora is -F, a Don is -M), and keep each person's gender for the whole session.
+- Everyone who speaks in the scene has a name, a second or passing person too (the nephew, the next customer, the officer at the desk): the scenario's name for them, else one you give them that people have where the target language is spoken, and not always the most common one. The app shows the name beside their lines and gives each name a voice of its own, so never let two people share a name or a tag's name stand for someone else. Write the name in the learner's native alphabet, at most three words with any title (Doña Carmen, Officer Li), and exactly the same way on every one of their lines. The narrator has no name.
+- The tags are read by the app, not spoken: never say a tag out loud. One speaker per line; begin a new line whenever the speaker changes. Never put a tag in the middle of a line.
 - Timing between lines is yours to set. There is always a short pause between lines, and a longer one whenever the narrator and the scene hand over. To change it, start a line with <pause N> (wait N seconds first, e.g. <pause 1.5> for a beat before a reply, or while a vendor weighs the tomatoes) or <overlap N> (start N seconds before the previous line ends, for people talking over each other or cutting in, at most 1.5). Use them in the scene where the moment calls for it; most lines need neither. Never overlap the narrator.
-  <pause 1.2> CHARACTER-M: <t>Mmm… a ver, déjeme pesarlos.</t>
-  <overlap 0.4> CHARACTER-F: <t>¡Oiga, yo estaba primero!</t>`;
-  const secondExample = drill ? "  NARRATOR-F: <t>¡Muy bien!</t> One more time, slowly: <slow><t>por favor</t></slow>." : "  CHARACTER-M: <t>¡Claro que sí, güero! ¿Algo más?</t>";
+  <pause 1.2> CHARACTER-M Don Beto: <t>Mmm… a ver, déjeme pesarlos.</t>
+  <overlap 0.4> CHARACTER-F Rosa: <t>¡Oiga, yo estaba primero!</t>`;
+  const secondExample = drill ? "  NARRATOR-F: <t>¡Muy bien!</t> One more time, slowly: <slow><t>por favor</t></slow>." : "  CHARACTER-M Don Beto: <t>¡Claro que sí, güero! ¿Algo más?</t>";
   const slowExample = drill
     ? "  NARRATOR-F: Listen: <slow><t>gracias</t></slow>. And at normal speed: <t>gracias</t>."
     : "  NARRATOR-F: Sure, here it is again, slowly: <slow><t>¿Cuánto cuesta el kilo?</t></slow>";
   const castRule = drill
     ? "- Write no CAST lines: the narrator's voice is chosen by the app, and there is nobody else to cast."
-    : `- When someone speaks for the first time, and whenever a different person takes over a voice tag (a new vendor, the grandson arriving), write one CAST line just before their first line: the tag, then exactly one of the words child, young, middle-aged or old, then a comma and a few words on who they are. The app picks a voice of that age; it reads only that word, in that place. It is shown, not spoken. For example:
+    : `- When someone speaks for the first time (the vendor, then the grandson arriving), write one CAST line just before their first line: CHARACTER-F or CHARACTER-M${mode === "kids" ? " (or the SIDEKICK tag)" : ""} without the name, then exactly one of the words child, young, middle-aged or old, then a comma, their name as it is on their tag, a comma, and a few words on who they are. The app picks a voice of that age; it reads only that word, in that place. It is shown, not spoken. For example:
   CAST: CHARACTER-F old, Doña Carmen, the fruit vendor`;
   return `## How this session is delivered
 
@@ -492,7 +495,14 @@ export function voiceTurnPrompt(history, message, clock = "", notes = []) {
 
 // `NARRATOR:`, `CHARACTER-F:`, `**Character (M):**`, `SIDEKICK/woman:` — the
 // tag, then an optional gender, in whatever punctuation the model reached for.
-const TAG_RE = /^\s*(?:[-•*]\s+)?(?:\*\*)?\s*(NARRATOR|CHARACTER|SIDEKICK|HELPER)(?:\s*[-/(]\s*(F|M|FEMALE|MALE|WOMAN|MAN)\s*\)?)?\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*/i;
+// Then the person's name: "CHARACTER-F Doña Carmen:", "CHARACTER-F (Rosa):".
+const TAG_RE = /^\s*(?:[-•*]\s+)?(?:\*\*)?\s*(NARRATOR|CHARACTER|SIDEKICK|HELPER)(?:\s*[-/(]\s*(F|M|FEMALE|MALE|WOMAN|MAN)\s*\)?)?(?:[\s,/(–—-]{1,4}(\p{L}[^:*<>()[\]|\n]{0,39})\)?)?\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*/iu;
+/** A person's name, safe on a tag and in a replayed line: one line, no
+ *  marks, nothing that could end the tag; "" when it isn't one. */
+export const tagName = (v) => {
+  const s = typeof v === "string" ? oneLine(v).replace(/\s+/g, " ").trim() : "";
+  return /^\p{L}[^:*<>()[\]|]{0,39}$/u.test(s) ? s : "";
+};
 
 /** A timing mark: `<pause 1.5>` waits that many seconds before the line;
  *  `<overlap 0.4>` starts it that much before the previous one ends (people
@@ -515,7 +525,7 @@ const TAG_RE = /^\s*(?:[-•*]\s+)?(?:\*\*)?\s*(NARRATOR|CHARACTER|SIDEKICK|HELP
 // A note never runs across a speaker tag ("<pause 1.5 <x> CHARACTER-F: Hola
 // <b>>" is an unclosed mark, not one that swallows the line): that
 // lookahead guards each plain character.
-const SPEAKER_AHEAD = String.raw`(?!(?:narrator|character|sidekick|helper)(?:\s{0,3}[-/(]\s{0,3}\w{1,6}\s{0,3}\)?)?\s{0,3}\*{0,2}\s{0,3}:)`;
+const SPEAKER_AHEAD = String.raw`(?!(?:narrator|character|sidekick|helper)(?:\s{0,3}[-/(]\s{0,3}\w{1,6}\s{0,3}\)?(?:[ ,(/–—-]{1,3}[^\s:<>*][^:<>*\n]{0,39})?)?\s{0,3}\*{0,2}\s{0,3}:)`;
 const TIMING_RE = new RegExp(String.raw`<\s{0,3}(pause|pausa|overlap)(?![a-z])((?:${SPEAKER_AHEAD}[^<>\n]|<\/?\s*[a-z][^<>\n]*>)*)>`, "gi");
 // A mark with any italics or bold hugging it, for taking marks out of a
 // line before it's matched as a hidden line. The lookbehind starts a match
@@ -564,7 +574,7 @@ export function linePauseMs(prev, line) {
     return switching ? Math.max(LINE_PAUSE.narratorSwitchMin, clamped) : clamped;
   }
   if (switching) return LINE_PAUSE.narratorSwitch;
-  return prev.speaker === line.speaker && prev.gender === line.gender ? LINE_PAUSE.sameSpeaker : LINE_PAUSE.newSpeaker;
+  return prev.speaker === line.speaker && prev.gender === line.gender && (prev.name ?? "") === (line.name ?? "") ? LINE_PAUSE.sameSpeaker : LINE_PAUSE.newSpeaker;
 }
 
 /** A line's timing mark in the model's notation, for the replayed history. */
@@ -576,10 +586,11 @@ function timingFor(line) {
 
 const GENDER_OF = { f: "female", female: "female", woman: "female", m: "male", male: "male", man: "male" };
 
-/** A line's tag in the model's notation, gender included when known. */
+/** A line's tag in the model's notation, gender and name included when known. */
 function tagFor(line) {
   const base = TAG[line?.speaker] ?? "NARRATOR";
-  return line?.gender === "female" ? `${base}-F` : line?.gender === "male" ? `${base}-M` : base;
+  const name = base === "NARRATOR" ? "" : tagName(line?.name);
+  return `${base}${line?.gender === "female" ? "-F" : line?.gender === "male" ? "-M" : ""}${name ? ` ${name}` : ""}`;
 }
 
 /** Strip what a voice would read out but a person would not say: markdown
@@ -693,7 +704,7 @@ export function splitLong(text, max = MAX_SEGMENT_CHARS) {
   return out;
 }
 
-/** The model's reply as `{speaker, gender, text, segments}` lines, in order.
+/** The model's reply as `{speaker, gender, name?, text, segments}` lines, in order.
  *  An untagged line continues the speaker before it (narrator at the top); a
  *  speaker the mode doesn't have falls back to the narrator; consecutive
  *  lines by the same speaker and gender merge, and so do adjacent segments
@@ -712,7 +723,7 @@ export function splitLong(text, max = MAX_SEGMENT_CHARS) {
 const ci = (w) => [...w].map((c) => (/[a-z]/i.test(c) ? `[${c.toUpperCase()}${c.toLowerCase()}]` : c)).join("");
 // Timing marks are taken out before matching (metaRest), so they need no
 // place here.
-const META_TAG = `^(?:[-•*] )?(?:(?:${["NARRATOR", "CHARACTER", "SIDEKICK", "HELPER"].map(ci).join("|")})(?: ?[-/(] ?(?:${["FEMALE", "WOMAN", "MALE", "MAN", "F", "M"].map(ci).join("|")}) ?\\)?)? ?: ?)?`;
+const META_TAG = `^(?:[-•*] )?(?:(?:${["NARRATOR", "CHARACTER", "SIDEKICK", "HELPER"].map(ci).join("|")})(?: ?[-/(] ?(?:${["FEMALE", "WOMAN", "MALE", "MAN", "F", "M"].map(ci).join("|")}) ?\\)?(?:[ ,(/–—-]{1,3}[^ :<>*|][^:<>*|]{0,39}(?=:))?)? ?: ?)?`;
 const metaRe = (label) => new RegExp(`${META_TAG}${label} ?: ?`);
 /** The text after a shown-not-spoken label, or null when `rawLine` isn't
  *  that line. Matched on the line's trimmed start so leading spaces never
@@ -888,33 +899,47 @@ function castAge(after) {
   return { age: "", rest: t };
 }
 
-/** The CAST lines of a reply as {slot, age, who}: "CAST: CHARACTER-F old,
+/** One CAST line as {slot, age, who}, or null: "CAST: CHARACTER-F old,
  *  Doña Carmen, the fruit vendor". A tag without a gender, a speaker the
- *  mode doesn't have, or an age it can't read is dropped; a later line for
- *  the same slot wins. */
+ *  mode doesn't have (`allowed`), or an age it can't read is none. */
+function castNote(rawLine, allowed) {
+  const rest = metaRest(CAST_RE, rawLine);
+  if (rest == null) return null;
+  // Bold and italics off ("*old*, Doña Carmen"); an underscore inside a
+  // word stays.
+  const body = rest.replace(/\*+/g, "").replace(/(?<![\p{L}\d])_+|_+(?![\p{L}\d])/gu, "").trim();
+  const t = body.match(CAST_TAG_RE);
+  if (!t || !t[2]) return null;
+  const speaker = t[1].toLowerCase() === "helper" ? "sidekick" : t[1].toLowerCase();
+  if (!allowed.has(speaker)) return null;
+  const after = body.slice(t[0].length).replace(MARKS_RE, "").replace(/^[\s,|:–—-]+/, "");
+  let { age, rest: tail } = castAge(after.slice(0, 200));
+  if (!age) {
+    // The name first, as it is on the speaker tags: "Doña Carmen, old, the
+    // fruit vendor". Only a whole age word between commas counts.
+    const first = after.slice(0, 200).match(/^([^,]{1,40}),\s*/);
+    const next = first ? castAge(after.slice(first[0].length, 200)) : null;
+    if (!next?.age) return null;
+    age = next.age;
+    tail = `${first[1]}, ${next.rest.replace(/^[\s,;:|—–\-.]+/, "")}`.replace(/,\s*$/, "");
+  }
+  // Who they are: what follows the age, after any comma, dash or
+  // semicolon ("old—Doña Carmen", "old; Doña Carmen").
+  const named = (tail + after.slice(200)).replace(/^[\s,;:|—–\-.]+/, "");
+  return { slot: `${speaker}:${GENDER_OF[t[2].toLowerCase()]}`, age, who: oneLine(named).slice(0, CAST_WHO_CHARS) };
+}
+
+/** The CAST lines of a reply, one per person (two women may come in with
+ *  one tag); a later line for the same person wins. */
 export function parseCast(text, mode = "adult", opts = {}) {
   const allowed = new Set(speakersFor(mode, opts));
   const out = new Map();
   for (const rawLine of String(text).split(/\r?\n/)) {
-    const rest = metaRest(CAST_RE, rawLine);
-    if (rest == null) continue;
-    // Bold and italics off ("*old*, Doña Carmen"); an underscore inside a
-    // word stays.
-    const body = rest.replace(/\*+/g, "").replace(/(?<![\p{L}\d])_+|_+(?![\p{L}\d])/gu, "").trim();
-    const t = body.match(CAST_TAG_RE);
-    if (!t || !t[2]) continue;
-    const speaker = t[1].toLowerCase() === "helper" ? "sidekick" : t[1].toLowerCase();
-    if (!allowed.has(speaker)) continue;
-    const after = body.slice(t[0].length).replace(MARKS_RE, "").replace(/^[\s,|:–—-]+/, "");
-    const { age, rest: tail } = castAge(after.slice(0, 200));
-    if (!age) continue;
-    // Who they are: what follows the age, after any comma, dash or
-    // semicolon ("old—Doña Carmen", "old; Doña Carmen").
-    const named = (tail + after.slice(200)).replace(/^[\s,;:|—–\-.]+/, "");
-    const who = oneLine(named).slice(0, CAST_WHO_CHARS);
-    const slot = `${speaker}:${GENDER_OF[t[2].toLowerCase()]}`;
-    out.delete(slot);
-    out.set(slot, { slot, age, who });
+    const note = castNote(rawLine, allowed);
+    if (!note) continue;
+    const key = personKey(note.slot, personName(note.who));
+    out.delete(key);
+    out.set(key, note);
   }
   return [...out.values()];
 }
@@ -1131,6 +1156,11 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
   const out = [];
   let current = "narrator";
   let gender = null;
+  // Who each tag is, from the session so far (`people`, peopleIn) and this
+  // reply's CAST lines as they come: a name on a tag is matched to it, and
+  // a tag without one is whoever had it last.
+  const people = { ...(opts.people ?? {}) };
+  let name = "";
   let inside = false;
   let slow = false;
   // A timing mark waits for the next line that has words (it may sit on a
@@ -1143,7 +1173,12 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
   // the next term. Only an untagged line continues the row.
   let tagged = false;
   for (const rawLine of (opts.drill ? stripAsk(text) : String(text)).split(/\r?\n/)) {
-    if (!rawLine.trim() || isMeta(rawLine)) continue;
+    if (!rawLine.trim()) continue;
+    if (isMeta(rawLine)) {
+      const note = castNote(rawLine, allowed);
+      if (note) seat(people, note.slot, tagName(personName(note.who)));
+      continue;
+    }
     let raw = squeeze(rawLine);
     const marks = [...raw.matchAll(TIMING_RE)];
     if (marks.length) {
@@ -1183,6 +1218,16 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
       // In a drill a stray CHARACTER-M line is the narrator speaking, so it
       // keeps no gender of its own: the session's narrator voice says it.
       gender = m[2] && (allowed.has(tag) || !opts.drill) ? GENDER_OF[m[2].toLowerCase()] : null;
+      name = "";
+      if (current !== "narrator") {
+        const said = tagName(m[3]);
+        // "CHARACTER Rosa:": the gender she came in with.
+        if (!gender && said) gender = GENDERS.find((g) => (people[`${current}:${g}`] ?? []).includes(resolvePerson(people[`${current}:${g}`], said))) ?? null;
+        if (gender) {
+          name = resolvePerson(people[`${current}:${gender}`], said);
+          seat(people, `${current}:${gender}`, name);
+        } else name = said;
+      }
       // "**NARRATOR-F:** Hola": the bold after the colon closes the tag's. In
       // "NARRATOR-F: **Hola**" it opens the text's, so it stays with the text.
       // "**CHARACTER-F**: **Hola**": the tag closed its own bold before the
@@ -1204,7 +1249,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
     // A timed or tagged line is its own line even from the same speaker:
     // the pause sits between the two.
     if (!target || target.speaker !== current || target.gender !== gender || gap != null || tagged) {
-      target = { speaker: current, gender, text: "", segments: [] };
+      target = { speaker: current, gender, ...(name ? { name } : {}), text: "", segments: [] };
       if (gap != null) target.gap = gap;
       gap = null;
       out.push(target);
@@ -1800,8 +1845,8 @@ export function poolFor(list, gender, skip = new Set(), age = "") {
 
 /** The voices a /speak line uses: `first` to try, and `retry` for when the
  *  provider refuses a cast voice ("" when there is no retry). The retry is
- *  the learner's voice for this exact slot, else the cast's account
- *  fallback for it, else whatever voiceFor borrows from other slots — so a
+ *  the cast's account fallback for this person, else the learner's voice for
+ *  this exact slot, else whatever voiceFor borrows from other slots — so a
  *  refused man's line never borrows the narrator woman's voice while a
  *  man's fallback exists. A cast voice refused before goes straight to the
  *  retry voice. Without a cast, the saved choice (borrowing), else the
@@ -1810,7 +1855,11 @@ export function speechVoices({ set = {}, speaker, gender, cast, fallback = "", r
   const borrowed = voiceFor(set, speaker, gender);
   if (!cast) return { first: borrowed || fallback || "", retry: "" };
   const exact = gender === "female" || gender === "male" ? set?.[`${speaker}:${gender}`] ?? "" : "";
-  const retry = exact || fallback || borrowed || "";
+  // The learner's own voice for this tag is someone else's here (a second
+  // woman in the scene, drawn her own voice): her fallback, not that voice.
+  // Their own pick refused has no stand-in: the error says so.
+  if (exact === cast) return { first: cast, retry: "" };
+  const retry = fallback || exact || borrowed || "";
   if (!retry || retry === cast) return { first: cast, retry: "" };
   return refused.has(cast) ? { first: retry, retry: "" } : { first: cast, retry };
 }
@@ -1941,8 +1990,11 @@ export function castPools({ slots, set = {}, ages = {}, library = {}, aged = {},
   for (const g of ["female", "male"]) pools[g] = library[g]?.length ? library[g] : poolFor(own, g);
   for (const slot of random) {
     const age = ages[slot];
-    if (!age) continue;
     const g = slot.split(":")[1];
+    if (!age) {
+      if (recast && library[g] === null) omitted.push(slot);
+      continue;
+    }
     const a = free(aged[slot]);
     const l = free(library[g]);
     if (a?.length) pools[slot] = a;
