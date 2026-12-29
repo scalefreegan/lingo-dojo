@@ -68,6 +68,11 @@ test("loader: format is scene by default, drill when it says so, and anything el
   assert.equal(typo.length, 1);
   assert.equal(typo[0].level, "warning");
   assert.match(typo[0].message, /format should be one of scene, drill, not "dril"; read as "scene"/);
+  // `names: ask`, or nothing and a warning.
+  for (const v of ["ask", "aks"]) write(root, `scenarios/names-${v}.md`, `---\nid: names-${v}\ntitle: T\nsummary: s\nnames: ${v}\n---\nBody.\n`);
+  const named = loadContent(root);
+  assert.deepEqual(["ask", "aks"].map((v) => named.scenarios.find((s) => s.id === `names-${v}`).names), ["ask", null]);
+  assert.match(named.problems.find((p) => p.file.includes("names-aks")).message, /names should be ask, not "aks"/);
   assert.deepEqual(c.problems.filter((p) => p.file.endsWith("hello-drill.md")), []);
 });
 

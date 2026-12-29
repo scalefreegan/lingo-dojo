@@ -36,7 +36,7 @@ import { keepPref, readPref } from "../prefs";
 import { resendTurn } from "../turnResend";
 import { drawQueue, type DrawBatch, type DrawQueue } from "../drawQueue";
 import { keepDrawn, unsavedTurnPack } from "../../shared/scenes.ts";
-import { deferredVoiceTaken, heldKey, peopleIn, peopleNow, personKey, personLabel, sceneCast, tagVoiceFits, unmetIn, GUEST, type Person } from "../../shared/voice-cast.ts";
+import { deferredVoiceTaken, heldKey, peopleIn, peopleNow, personKey, personLabel, sceneCast, tagVoiceFits, guestsIn, heardIn, unsharedVoice, type Person } from "../../shared/voice-cast.ts";
 import { Button, Card, Chevron, inputClass } from "./ui";
 import type { SceneStatus } from "./shared";
 import { againLabel, endAction, packScene, recapConversation } from "../endScene";
@@ -786,9 +786,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const anyTranslation = translations.some((ls) => ls.some(Boolean));
   // Everyone in the scene so far, for the header.
   const people = useMemo(() => sceneCast(entries), [entries]);
-  const unmet = useMemo(() => unmetIn(entries), [entries]);
+  const guests = useMemo(() => guestsIn(entries), [entries]);
+  // The header names who has spoken: someone only cast is still to come.
+  const heard = useMemo(() => heardIn(entries), [entries]);
+  const shownPeople = useMemo(() => people.filter((p) => heard.has(p.key)), [people, heard]);
   // Each person's voice, by name, as `heldBy` last had it.
-  const [voiceNames, setVoiceNames] = useState<Record<string, string>>(() => namesOf(restoredVoices(restored?.held)));
+  const [voiceNames, setVoiceNames] = useState<Record<string, string>>(() => namesOf(restoredVoices(restored?.held, restored?.entries)));
   // The slots heard this session (and the narrator's), so the header lists
   // only the voices in play.
   const usedSlots = useMemo(() => {
@@ -818,14 +821,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     ro?.observe(el);
     return () => ro?.disconnect();
-  }, [cast, people, voiceNames, usedSlots, castOpen, reply]);
+  }, [cast, shownPeople, voiceNames, usedSlots, castOpen, reply]);
   // Who has which voice, by person ("character:female|doña carmen",
   // personKey), for the whole session: two people never share one while the
   // provider has another, and one who comes back speaks as before with no
   // /cast call. The cast's own voice for a tag goes to the first person it
   // fits (tagVoiceFits); `drawFails` caps the redraws of one person whose
   // search keeps failing.
-  const heldBy = useRef(restoredVoices(restored?.held));
+  const heldBy = useRef(restoredVoices(restored?.held, restored?.entries));
   const drawFails = useRef(new Map<string, number>());
   // Draws on their way, by person, and which cast they belong to (Restart
   // or a whole new cast moves it on, and an older draw's answer is dropped).
@@ -1716,10 +1719,13 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         // Someone new speaks in this turn: their voice is drawn before their
         // line plays (playLines waits for it), as after a whole reply.
         const everyone = sceneCast(entriesRef.current);
-        const keys = everyone.map((p) => `${p.key} ${p.age ?? ""}`).join("\n");
+        // Who is in this reply too: someone from before may have no voice
+        // yet (after a change of provider), and needs one now.
+        const now = peopleNow(entriesRef.current);
+        const keys = [...everyone.map((p) => `${p.key} ${p.age ?? ""}`), ...now].join("\n");
         if (keys !== castSoFar) {
           castSoFar = keys;
-          recast(everyone, peopleNow(entriesRef.current));
+          recast(everyone, now);
         }
         feed.set(lines, false);
         if (!early && activeRef.current && !playCtrl.signal.aborted) {
@@ -2019,7 +2025,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         const r = await getCast({ mode, locale, nativeLocale: nativeLocale ?? undefined, units: pack.units, ages, slots: slotsToDraw, avoid }, AbortSignal.any([cut, AbortSignal.timeout(Math.max(1, left()))]));
         if (castEpoch.current !== epoch || !castRef.current) return;
         for (const slot of slotsToDraw) {
-          const v = r.cast[slot];
+          const others = Object.keys(base.cast).filter((x) => x !== slot && x.split(":")[1] === slot.split(":")[1]);
+          const v = r.cast[slot] && unsharedVoice(r.cast[slot], [
+            ...[...heldBy.current].filter(([k, h]) => k !== keys[slot] && !h.tentative).map(([, h]) => h.voice.id),
+            base.cast[`narrator:${base.narratorGender}`]?.id,
+          ], [base.cast[slot], ...others.map((x) => base.cast[x])]);
           // Left out: the server found nothing for that age. The person
           // keeps their tentative voice, and the next turn asks again.
           if (!v) {
@@ -2277,6 +2287,10 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  mic can't be shared: a recording is dropped, as it would record the
    *  replay, and hands-free opens it again after. */
   function replay(entryIdx: number, lineIdx: number, lines: VoiceLine[]) {
+    // Someone who hasn't spoken since the provider changed has no voice yet.
+    const then = peopleNow(entriesRef.current.slice(0, entryIdx + 1));
+    const all = sceneCast(entriesRef.current);
+    if (all.some((p) => then.has(p.key) && !heldBy.current.has(p.key))) recast(all, then);
     return borrowFloor(
       (signal) => playLines(entryIdx, lines, { from: lineIdx, only: true, signal }),
       () => {
@@ -2672,8 +2686,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
               // On a phone it keeps to two lines until tapped open (a touch
               // screen has no tooltip).
               <span className="flex items-start gap-1">
-                <span ref={castLineRef} id="voice-cast" className={`${castOpen ? "" : "line-clamp-2"} sm:line-clamp-none`} data-testid="voice-cast" title={`Voices this session: ${castSummary(cast, people, voiceNames, usedSlots, drill, unmet)}. Random slots draw new voices each session; Restart draws again.`}>
-                  Voices this session: {castSummary(cast, people, voiceNames, usedSlots, drill, unmet)}
+                <span ref={castLineRef} id="voice-cast" className={`${castOpen ? "" : "line-clamp-2"} sm:line-clamp-none`} data-testid="voice-cast" title={`Voices this session: ${castSummary(cast, shownPeople, voiceNames, usedSlots, drill, guests)}. Random slots draw new voices each session; Restart draws again.`}>
+                  Voices this session: {castSummary(cast, shownPeople, voiceNames, usedSlots, drill, guests)}
                 </span>
                 {castClamps && (
                 <button
@@ -3713,11 +3727,14 @@ const AGE_LABEL: Record<VoiceAge, string> = { child: "a child", young: "young", 
  *  in the scene so far with the voice they have. A tag heard with nobody
  *  named on it is listed by its role. A drill (First steps) has the narrator
  *  alone. */
-function restoredVoices(held?: [string, unknown][]): Map<string, HeldVoice> {
-  return new Map((held ?? []).map(([k, h]) => [heldKey(k), h as HeldVoice]));
+/** A kept session's voices by person. A key that is nobody's here is an older
+ *  version's (heldKey). */
+function restoredVoices(held?: [string, unknown][], entries: VoiceHistoryItem[] = []): Map<string, HeldVoice> {
+  const here = new Set(sceneCast(entries).map((p) => p.key));
+  return new Map((held ?? []).map(([k, h]) => [here.has(k) ? k : heldKey(k), h as HeldVoice]));
 }
 
-function castSummary(cast: VoiceCastReply, people: Person<VoiceAge>[], voices: Record<string, string>, used?: Set<string>, drill = false, unmet?: Set<string>): string {
+function castSummary(cast: VoiceCastReply, people: Person<VoiceAge>[], voices: Record<string, string>, used?: Set<string>, drill = false, guests?: Map<string, string>): string {
   const parts: string[] = [];
   const narrator = `narrator:${cast.narratorGender}`;
   if (cast.cast[narrator]) parts.push(`Narrator ${voices[personKey(narrator, "")] ?? cast.cast[narrator].name}`);
@@ -3727,7 +3744,7 @@ function castSummary(cast: VoiceCastReply, people: Person<VoiceAge>[], voices: R
     if (speaker === "narrator") continue;
     const role = `${speaker[0].toUpperCase()}${speaker.slice(1)} (${gender === "female" ? "woman" : "man"})`;
     const here = people.filter((p) => p.slot === slot);
-    for (const p of here) parts.push(`${[(unmet?.has(p.key) ? GUEST : personLabel(p.name)) || role, p.age && AGE_LABEL[p.age]].filter(Boolean).join(", ")}: voice ${voices[p.key] ?? v.name}`);
+    for (const p of here) parts.push(`${[guests?.get(p.key) ?? (personLabel(p.name) || role), p.age && AGE_LABEL[p.age]].filter(Boolean).join(", ")}: voice ${voices[p.key] ?? v.name}`);
     // Only the voices heard so far: kids mode has six slots, most unused.
     if (!here.length && (!used || used.has(slot))) parts.push(`${role} ${v.name}`);
   }

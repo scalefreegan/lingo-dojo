@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseCast, parseGlosses, parseVoiceReply, replyStream, speechVoices, tagName, voiceSystemPrompt, voiceTurnPrompt } from "../voice.mjs";
-import { heldKey, unmetIn, whoIsWho, peopleIn, peopleNow, personKey, personLabel, personName, resolvePerson, sceneCast, tagVoiceFits } from "../../web/shared/voice-cast.ts";
+import { guestsIn, heardIn, heldKey, unmetIn, unsharedVoice, whoIsWho, peopleIn, peopleNow, personKey, personLabel, personName, resolvePerson, sceneCast, tagVoiceFits } from "../../web/shared/voice-cast.ts";
 
 const who = (text, opts, mode) => parseVoiceReply(text, mode, opts).map((l) => [l.speaker, l.gender, l.name ?? null, l.text]);
 
@@ -198,13 +198,49 @@ test("Guest until the name is told, then the name everywhere; each person their 
   const turn = (...lines) => ({ role: "master", lines });
   const nar = { speaker: "narrator", gender: "female", text: "Two guests." };
   const start = [turn(nar, line("Rosa", "Hola"), line("Beto", "Buenas", true, "male"), line("Lupe", "Pásale", false))];
-  assert.deepEqual(whoIsWho(start)[0], [{ label: "", look: 0 }, { label: "Guest", look: 0 }, { label: "Guest", look: 1 }, { label: "Lupe", look: 2 }]);
+  assert.deepEqual(whoIsWho(start)[0], [{ label: "", look: 0 }, { label: "Guest", look: 0 }, { label: "Guest 2", look: 1 }, { label: "Lupe", look: 2 }]);
   // Said aloud, though the tag still has its mark; the learner's own guess doesn't tell.
   const labels = (entries) => whoIsWho(entries).flat().map((w) => w.label);
-  assert.deepEqual(labels([...start, { role: "learner", text: "¿Rosa?" }]).slice(1, 3), ["Guest", "Guest"]);
-  assert.deepEqual(labels([...start, turn(line("Rosa", "Me llamo Rosa."))]), ["", "Rosa", "Guest", "Lupe", "Rosa"]);
+  assert.deepEqual(labels([...start, { role: "learner", text: "¿Rosa?" }]).slice(1, 3), ["Guest", "Guest 2"]);
+  assert.deepEqual(labels([...start, turn(line("Rosa", "Me llamo Rosa."))]), ["", "Rosa", "Guest 2", "Lupe", "Rosa"]);
   assert.deepEqual(labels([...start, turn(line("Beto", "Hola", false, "male"))]), ["", "Guest", "Beto", "Lupe", "Beto"]);
   // A title isn't the name, and a common word isn't either.
   assert.equal(unmetIn([turn(line("Doña Luz", "La luz, doña. Doña Ana."))]).size, 1);
   assert.equal(unmetIn([turn(line("Rosa", "Hola", false))]).size, 0);
+});
+
+test("the ? mark survives a slip in the tag, and only a named tag without it tells the name", () => {
+  const met = (text, people) => parseVoiceReply(text, "adult", { unmet: new Set(), people }).map((l) => [l.name, !!l.unmet, l.text]);
+  for (const tag of ["CHARACTER-F Rosa?, laughing:", "CHARACTER-F Rosa? whispering:", "CHARACTER-F Rosa? – a guest:", "CHARACTER-F Rosa?, a guest:", "CHARACTER-F Rosa??:", "CHARACTER-F [Rosa?]:", "CHARACTER-F **Rosa?**:", "CHARACTER-F Rosa?"]) assert.deepEqual(met(`${tag} <t>Hola</t>`), [["Rosa", true, "Hola"]], tag);
+  // Speech before a colon is still speech.
+  assert.match(met("CHARACTER-F ¿Qué? Mira: <t>uno</t>")[0][2], /¿Qué\? Mira/);
+  assert.deepEqual(met("CAST: CHARACTER-F young, Rosa, a guest\nCHARACTER-F: <t>a</t>\nCHARACTER-F Rosa: <t>b</t>"), [["Rosa", true, "a"], ["Rosa", false, "b"]]);
+});
+
+test("a name is told only by hearing it said, since they came in", () => {
+  const line = (name, text, unmet = true) => ({ speaker: "character", gender: "female", name, text, ...(unmet ? { unmet } : {}) });
+  const turn = (...lines) => ({ role: "master", lines });
+  const say = (text) => ({ speaker: "narrator", gender: "female", text });
+  const guests = (...entries) => [...guestsIn(entries).keys()].map((k) => k.split("|")[1]);
+  assert.deepEqual(guests(turn(say("Say: me llamo Ana.")), turn(line("Ana", "Hola"))), ["ana"], "the warm-up's Ana is not her");
+  assert.deepEqual(guests(turn(line("Luz", "Luz roja, ¿no?"))), ["luz"]);
+  assert.deepEqual(guests(turn(line("Will", "Hi"), say("Will you go over?"))), ["will"]);
+  assert.deepEqual(guests(turn(line("Jose", "Hola, soy José."))), []);
+  assert.deepEqual(guests(turn(line("Rosa", "This is Rosa's house."))), []);
+  assert.deepEqual(guests(turn(line("李梅", "我叫李梅。"))), []);
+  const two = [line("María", "Hola"), line("María José", "Hola")];
+  assert.deepEqual(guests(turn(...two, line("María José", "Soy María José."))), ["maria"]);
+  assert.deepEqual(guests(turn(...two, line("María", "Soy María."))), ["maria jose"]);
+  assert.deepEqual(guests(turn(...two, line("María", "Soy la vecina."))), ["maria", "maria jose"]);
+  // Cast but not yet heard: not in the header, whose name may be a secret.
+  const cast = { ...turn(say("Look who's here.")), castNotes: [{ slot: "character:female", age: "young", who: "Rosa, a guest" }] };
+  assert.equal(heardIn([cast]).has("character:female|rosa"), false);
+  assert.equal(heardIn([cast, turn(line("Rosa", "Hola"))]).has("character:female|rosa"), true);
+});
+
+test("unsharedVoice: a pool that ran out gives a tag's idle voice before one in use", () => {
+  const [a, b, c] = ["a", "b", "c"].map((id) => ({ id }));
+  assert.equal(unsharedVoice(c, ["a"], [a, b]), c);
+  assert.equal(unsharedVoice(a, ["a"], [a, b]), b);
+  assert.equal(unsharedVoice(a, ["a", "b"], [a, undefined, b]), a, "none left: shared");
 });

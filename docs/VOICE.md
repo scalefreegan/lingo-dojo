@@ -1954,9 +1954,12 @@ that order, eight before one repeats, the same after a reload and in History.
 In a scene where asking for names is the point (a scenario's `names: ask`;
 the party), the adapter has the dojo master put a `?` after the name of
 anyone the learner hasn't been told ("CHARACTER-F Rosa?:"). It is the line's
-`unmet`, and the label, the header and Copy transcript say **Guest** until a
-line of theirs comes without it or the name is said aloud (`unmetIn`); then
-all their lines show the name. A tag with no name keeps what it was. In any
+`unmet`, and the label, the header and Copy transcript say **Guest** (the
+next one **Guest 2**) until a line of theirs comes without it or the name is
+said aloud after they came in (`guestsIn`; not as a sentence's first word,
+and in full while two share it); then all their lines show the name. A tag
+with no name keeps what it was, and someone new from a CAST line isn't told.
+The header lists only people who have had a line. In any
 other scene the rule isn't in the prompt and a `?` is dropped.
 
 Each person has a voice of their own for the whole session (`recast` in
@@ -1964,7 +1967,7 @@ Each person has a voice of their own for the whole session (`recast` in
 Start goes to the first person on it whose age it fits; anyone else is drawn
 another before their line plays (`/cast` with `slots`, `ages` when known,
 and `avoid`: every voice and fallback in use or kept for a tag). Only the
-people of the current reply are drawn for, and someone from a reply that was
+people of the current reply (or of a line played again) are drawn for, and someone from a reply that was
 stopped or failed gives their voice back. This holds on every provider;
 where no other voice of the gender is left, two people share one. A voice
 you set for a tag is its first person's, and the next person on that tag

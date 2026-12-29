@@ -268,7 +268,7 @@ export function configuredProviders(keys, platform = process.platform) {
 const TAG = { narrator: "NARRATOR", character: "CHARACTER", sidekick: "SIDEKICK" };
 
 /** Only in a scene with `names: ask` (docs/CONTENT.md). */
-const UNMET_RULE = `- In this scene, finding out people's names is the learner's job, and the app shows the name on the tag. So put a question mark right after the name on every line of someone whose name the learner hasn't been told yet: CHARACTER-F Rosa?: <t>…</t>. The app then calls them Guest. From the line in which they say their name, or someone else says it aloud, leave the question mark off for good. Someone the learner already knows (the host) never has one. Don't give a name away before it is asked for or offered in the scene, as the narrator least of all.`;
+const UNMET_RULE = `- In this scene, finding out people's names is the learner's job, and the app shows the name on the tag. So put a question mark right after the name on every line of someone whose name the learner hasn't been told yet: CHARACTER-F Rosa?: <t>…</t>. The app then calls them Guest. From the line in which they say their name, or someone else says it aloud, leave the question mark off for good, and keep the name on the tag exactly as it was, even if they give a longer one. Someone the learner already knows (the host) never has one. Don't give a name away before it is asked for or offered in the scene, as the narrator least of all.`;
 
 /** What the dojo master is told about this delivery, appended after the
  *  assembled pack. It is transport, not teaching: the pack still decides what
@@ -504,8 +504,9 @@ const TAG_HEAD = /^\s*(?:[-•*]\s+)?\*{0,2}\s*(NARRATOR|CHARACTER|SIDEKICK|HELP
 const TAG_TAIL = /^([^:：<>\n|]{0,80})[:：]\s*(?:\*\*)?\s*/u;
 
 /** The speaker tag a line starts with, or null: {tag, gender (a word), said
- *  (the person's name, "" for none), unmet, len}. `people` is the reply's so far. */
-function tagAt(raw, people = {}) {
+ *  (the person's name, "" for none), unmet, len}. `people` is the reply's so far; `ask` is a scene whose
+ *  names the learner has to ask for. */
+function tagAt(raw, people = {}, ask = false) {
   const h = raw.match(TAG_HEAD);
   if (!h) return null;
   const [head, tag, gender] = h;
@@ -513,17 +514,16 @@ function tagAt(raw, people = {}) {
   const upper = tag === tag.toUpperCase();
   const m = rest.match(TAG_TAIL);
   if (m) {
-    // "Rosa?": the learner hasn't been told the name yet (unmetIn).
-    const unmet = /[?？][\s*_)"”]*$/.test(m[1].replace(/\([^()]*\)\s*$/, (x) => (/[?？]/.test(x) ? x : "")));
-    const mid = m[1].replace(/[*_\s]+/g, " ").trim();
+    const { unmet, text } = unmark(m[1]);
+    const mid = text.replace(/[*_\s]+/g, " ").trim();
     const len = head.length + m[0].length;
     if (!mid) return { tag, gender, said: "", len };
     // Words after a tag with neither a gender nor capitals are a sentence:
     // "Helper verbs: haber". So are letters right on it ("Characters:").
     if ((gender || upper) && !/^[\p{L}\p{N}]/u.test(m[1])) {
-      const bare = mid.replace(/\([^()]*\)?/g, " ").replace(/[?？]["”\s]*$/, "").trim();
+      const bare = mid.replace(/\([^()]*\)?/g, " ").trim();
       const count = bare ? bare.split(/\s+/).length : 0;
-      if (!/[!?¡¿…]/.test(bare) && count <= (/^narrator$/i.test(tag) ? 1 : 6)) return { tag, gender, said: tagPerson(m[1]), unmet, len };
+      if (!/[!?¡¿…]/.test(bare) && count <= (/^narrator$/i.test(tag) ? 1 : 6)) return { tag, gender, said: tagPerson(text), unmet, len };
     }
   }
   // The colon left out ("CHARACTER-F Rosa <t>Hola</t>"), or what stands
@@ -531,10 +531,20 @@ function tagAt(raw, people = {}) {
   // only when it is someone already here.
   if (!gender || !upper) return null;
   const near = rest.match(/^\s([^<>:：\n|]{1,40})(?=<)/u);
-  const name = near ? tagPerson(near[1]) : "";
+  const marked = unmark(near?.[1] ?? "");
+  const name = near ? tagPerson(marked.text) : "";
   const slot = `${tag.toLowerCase() === "helper" ? "sidekick" : tag.toLowerCase()}:${GENDER_OF[gender.toLowerCase()]}`;
-  const known = !!name && !!people[slot]?.includes(resolvePerson(people[slot], name));
-  return { tag, gender, said: known ? name : "", len: head.length + (known ? near[0].length : 0) };
+  const known = !!name && ((ask && marked.unmet) || !!people[slot]?.includes(resolvePerson(people[slot], name)));
+  return { tag, gender, said: known ? name : "", unmet: marked.unmet, len: head.length + (known ? near[0].length : 0) };
+}
+
+/** "Rosa?", "Rosa?, laughing", "(Rosa?)": a "?" right after the name says the
+ *  learner hasn't been told it yet (guestsIn). → {unmet, text}, the mark
+ *  turned into a comma, so what follows is still a note. A question before
+ *  the colon ("¿Qué? Mira") is speech and stays as it is. */
+function unmark(mid) {
+  const m = /[¿¡!]/.test(mid) ? null : mid.match(/^([^?？]*[\p{L}\p{N}.][\s"”*_()[\]]*)[?？]+(?=[\s"”*_)\]]*(?:$|[,;(–—-]|\p{Ll}))/u);
+  return m ? { unmet: true, text: `${m[1]},${mid.slice(m[0].length)}` } : { unmet: false, text: mid };
 }
 
 /** The name in what stands between a tag's gender and its colon: not an age,
@@ -1242,7 +1252,11 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
       const note = castNote(rawLine, allowed);
       if (note) {
         const said = tagName(personName(note.who));
-        seat(people, note.slot, said && resolvePerson(people[note.slot], said));
+        const name = said && resolvePerson(people[note.slot], said);
+        // Someone new, whose next tag may leave the name out: not told yet,
+        // until a tag gives the name without the mark.
+        if (strangers && name && !people[note.slot]?.includes(name)) strangers.add(personKey(note.slot, name));
+        seat(people, note.slot, name);
       }
       continue;
     }
@@ -1269,7 +1283,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
     // and the ones that open are carried onto this line's words below.
     let lead = null;
     const before = raw.match(LEAD_MARKS_RE);
-    if (before && tagAt(raw.slice(before[0].length), people)) {
+    if (before && tagAt(raw.slice(before[0].length), people, !!strangers)) {
       lead = { inside: false, slow: false };
       for (const x of before[0].matchAll(MARK_RE)) {
         if (x[2].toLowerCase() === "t") lead.inside = !x[1];
@@ -1278,7 +1292,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
       raw = raw.slice(before[0].length);
     }
     let line = raw;
-    const m = tagAt(raw, people);
+    const m = tagAt(raw, people, !!strangers);
     if (m) {
       const tag = m.tag.toLowerCase() === "helper" ? "sidekick" : m.tag.toLowerCase();
       current = allowed.has(tag) ? tag : "narrator";
