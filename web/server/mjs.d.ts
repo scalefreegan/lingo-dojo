@@ -185,7 +185,7 @@ declare module "*/scripts/voice.mjs" {
   export function parseEnv(text: string): Record<string, string>;
   export function voiceKeys(): { elevenlabs: string; azureKey: string; azureRegion: string; bfl: string; openai: string };
   export function configuredProviders(keys: { elevenlabs: string; azureKey: string; azureRegion: string }): Record<TtsProvider, boolean>;
-  export function voiceSystemPrompt(markdown: string, mode: Mode, opts?: { drill?: boolean; readings?: boolean; roman?: string }): string;
+  export function voiceSystemPrompt(markdown: string, mode: Mode, opts?: { drill?: boolean; readings?: boolean; roman?: string; names?: string }): string;
   /** `notes`: recall's delimited blocks (bank retrieval, LOOKUP results), after the clock. */
   export function voiceTurnPrompt(history: import("../shared/wire.ts").VoiceHistoryItem[], message: string, clock?: string, notes?: string[]): string;
   /** The query of a reply's first LOOKUP line, or null. */
@@ -194,9 +194,9 @@ declare module "*/scripts/voice.mjs" {
   export const MINUTE_CHOICES: Record<Mode, number[]>;
   /** The time-budget line for a turn's prompt; "" without a budget. */
   export function clockLine(o: { minutes: unknown; elapsedMs: unknown; plan: import("../shared/wire.ts").VoicePlanItem[]; stage: string | null | undefined; mode?: Mode }): string;
-  export function parseVoiceReply(text: string, mode: Mode, opts?: { drill?: boolean }): VoiceLine[];
+  export function parseVoiceReply(text: string, mode: Mode, opts?: { drill?: boolean; people?: import("../shared/voice-cast.ts").People; unmet?: Set<string> }): VoiceLine[];
   /** A reply's spoken lines as each becomes final (the streamed turn). */
-  export function replyStream(mode?: Mode, opts?: { drill?: boolean }): {
+  export function replyStream(mode?: Mode, opts?: { drill?: boolean; people?: import("../shared/voice-cast.ts").People; unmet?: Set<string> }): {
     push(delta: string): { lines: VoiceLine[]; castNotes: import("../shared/wire.ts").VoiceCastNote[] };
     readonly sent: number;
   };
@@ -213,6 +213,8 @@ declare module "*/scripts/voice.mjs" {
   export function oneLine(s: string): string;
   export const REPLAY_MAX_CHARS: number;
   export function replayLine(s: string): string;
+  /** A person's name off the wire, or "" when it isn't one. */
+  export function tagName(v: unknown): string;
   export function replayStage(v: unknown): string;
   export function poolFor(list: { id: string; name: string; gender: string; match: boolean; home?: boolean; premade?: boolean; age?: string }[], gender: string, skip?: Set<string>, age?: string): { id: string; name: string; age: string }[];
   export function retryInOtherVoice(status: number): boolean;

@@ -5,6 +5,7 @@ summary: Joining a group already mid-conversation at a house party, keeping the 
 tags: [social, party, mingling, small talk]
 collection: Social & small talk
 category: People & social
+names: ask
 roles:
   dojo_master: a lively guest at a party in {{location}}, early 30s, in the middle of a story when the learner walks up, who loves pulling people into the conversation (give them a name common in {{location}})
   learner: a resident who knows only the host and has to work the room alone
@@ -34,4 +35,4 @@ twists:
   - "A guest tells a joke that relies on a local expression, and the others look to {{learner_name}} for a reaction"
   - "The host comes over and asks {{learner_name}} to introduce the new friends by name"
 ---
-{{learner_name}} is at a house party in {{location}} where the host is busy in the kitchen. A small group nearby is laughing over a story, and the guest telling it waves {{learner_name}} over. The skill here is mingling, not a formal self-introduction: getting into a conversation that has already started, following it, adding something, and getting out again politely. Keep names to a quick exchange; the talk moves on to the story, food, music, or a mild disagreement. Speak {{target_variant}} at a natural party pace with overlapping, casual phrasing, and let other imaginary guests drift in and out. Use whatever greetings and gathering etiquette feel customary in {{location}}. Success looks like {{learner_name}} joining the group, asking what the conversation is about, adding a reaction or a short story, asking for a forgotten name without fuss, and leaving with a natural excuse.
+{{learner_name}} is at a house party in {{location}} where the host is busy in the kitchen. A small group nearby is laughing over a story, and the guest telling it waves {{learner_name}} over. The skill here is mingling, not a formal self-introduction: getting into a conversation that has already started, following it, adding something, and getting out again politely. Nobody has told {{learner_name}} the guests' names yet: let {{learner_name}} ask, or have a guest offer theirs in passing, and do not have the narrator give them away. Keep names to a quick exchange; the talk moves on to the story, food, music, or a mild disagreement. Speak {{target_variant}} at a natural party pace with overlapping, casual phrasing, and let other imaginary guests drift in and out. Use whatever greetings and gathering etiquette feel customary in {{location}}. Success looks like {{learner_name}} joining the group, asking what the conversation is about, adding a reaction or a short story, asking for a forgotten name without fuss, and leaving with a natural excuse.

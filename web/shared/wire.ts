@@ -90,6 +90,9 @@ export interface Scenario {
   /** "scene" (a character in a setting) or "drill" (First steps: the
    *  narrator alone drills words; docs/CONTENT.md "Drills"). */
   format: ScenarioFormat;
+  /** "ask": finding out people's names is part of the scene, so the page
+   *  calls them Guest until they are told (docs/CONTENT.md). */
+  names: "ask" | null;
   /** role key (dojo_master, learner, …) → description */
   roles: Record<string, string>;
   beats: string[];
@@ -978,6 +981,13 @@ export interface VoiceLine {
   speaker: VoiceSpeaker;
   /** null when the dojo master didn't say. */
   gender: VoiceGender | null;
+  /** Who in the scene says it ("Doña Carmen"): each name has its own label
+   *  and voice (web/shared/voice-cast.ts). Absent for the narrator, when
+   *  nobody was named, and in turns stored before ld-fb94. */
+  name?: string;
+  /** The learner hasn't been told this name yet (a scene with `names: ask`):
+   *  the page says Guest (unmetIn). */
+  unmet?: boolean;
   text: string;
   segments: VoiceSegment[];
   /** The dojo master's own timing mark, seconds: <pause N> → N,

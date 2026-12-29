@@ -279,3 +279,32 @@ test("a LOOKUP after lines went out is too late: no rerun, the reply stands with
   const reply = r.events.find((e) => e.event === "reply").data;
   assert.deepEqual(reply.lines.map((l) => l.text), ["One.", "Two.", "Three."]);
 });
+
+test("a turn knows the people of the whole session by the names on their lines, older than the replayed window too", async () => {
+  const line = (name, text) => ({ role: "master", lines: [{ speaker: "character", gender: "female", name, text, segments: [{ text, lang: "target" }] }] });
+  const history = [line("Doña Carmen", "Hola"), ...Array.from({ length: 35 }, () => [{ role: "learner", text: "sí" }, line("Lupe", "Bueno")]).flat()];
+  fake.scripts([[{ text: "CHARACTER-F: <t>Yo</t>\nCHARACTER-F Carmen: <t>Hola</t>\n" }, { wait: 50 }, { text: "GLOSS: Hola = Hi" }]]);
+  const names = (lines) => lines.map((l) => l.name);
+  const r = await streamTurn(body({ history, message: "hola" }));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(names(r.events.filter((e) => e.event === "line").map((e) => e.data.line)), ["Lupe", "Doña Carmen"]);
+  assert.deepEqual(names(r.events.at(-1).data.lines), ["Lupe", "Doña Carmen"]);
+});
+
+test("names: ask reaches the prompt, and a guest stays one through the history", async () => {
+  fs.writeFileSync(path.join(root, "scenarios/party.md"), "---\nid: party\ntitle: Party\nsummary: s\nnames: ask\n---\nA party.\n");
+  const party = { ...pack, scenario: "party" };
+  fake.scripts([[{ text: "CHARACTER-F Rosa?: <t>Hola</t>\n" }, { wait: 50 }, { text: "GLOSS: Hola = Hi" }]]);
+  const first = await streamTurn(body({ pack: party }));
+  // One line may be over before it can be streamed: then it is plain JSON.
+  const reply = (r) => r.json ?? r.events.at(-1).data;
+  const { lines, glosses } = reply(first);
+  assert.deepEqual([lines[0].name, lines[0].unmet], ["Rosa", true]);
+  assert.ok(fake.args().some((a) => a.includes("CHARACTER-F Rosa?:")), "the rule is in the prompt");
+  fake.scripts([[{ text: "CHARACTER-F: <t>¿Y tú?</t>\n" }]]);
+  const next = await streamTurn(body({ pack: party, history: [{ role: "master", lines, glosses }], message: "hola" }));
+  assert.equal(reply(next).lines[0].unmet, true);
+  const other = await streamTurn(body({ history: [{ role: "master", lines, glosses }], message: "hola" }));
+  assert.equal(reply(other).lines[0].unmet, undefined, "another scene has no guests");
+  assert.ok(!fake.args().some((a) => /finding out people's names/.test(a)));
+});

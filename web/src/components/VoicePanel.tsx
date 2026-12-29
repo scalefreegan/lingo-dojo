@@ -22,7 +22,7 @@ import {
 import { IsAdmin } from "../viewer";
 import type {
   Coaching, ConversationSummary, ModelPace, LibrarySort, LibraryVoice, Mode, PackInput, RecallReview, VoiceTurnLineEvent, VoiceTurnReply, VoiceTurnRequest, TtsProvider, VoiceChoice, VoiceGender, VoiceHistoryItem, VoiceLine, VoiceSegment, VoiceSettings,
-  VoiceAge, VoiceCastNote, VoiceCastReply, VoiceGloss, VoicePlanItem, VoiceSettingsReply, VoiceSlot, VoiceSpeaker,
+  VoiceAge, VoiceCastReply, VoiceGloss, VoicePlanItem, VoiceSettingsReply, VoiceSlot, VoiceSpeaker,
 } from "../types";
 import { useCopyStatus } from "../useCopyStatus";
 import { MAX_MINUTES, validMinutes } from "../draft";
@@ -36,7 +36,7 @@ import { keepPref, readPref } from "../prefs";
 import { resendTurn } from "../turnResend";
 import { drawQueue, type DrawBatch, type DrawQueue } from "../drawQueue";
 import { keepDrawn, unsavedTurnPack } from "../../shared/scenes.ts";
-import { deferredVoiceTaken } from "../../shared/voice-cast.ts";
+import { deferredVoiceTaken, heldKey, peopleIn, peopleNow, personKey, personLabel, sceneCast, tagVoiceFits, guestsIn, heardIn, unsharedVoice, type Person } from "../../shared/voice-cast.ts";
 import { Button, Card, Chevron, inputClass } from "./ui";
 import type { SceneStatus } from "./shared";
 import { againLabel, endAction, packScene, recapConversation } from "../endScene";
@@ -784,9 +784,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
   const translations = useLineTranslations(entries, glosses, locale);
   const hints = useMemo(() => sessionHints(entries, plan, locale), [entries, plan, locale]);
   const anyTranslation = translations.some((ls) => ls.some(Boolean));
-  // Who each voice tag is now, from the dojo master's CAST lines (the latest
-  // note for a slot wins), for the header.
-  const castWho = useMemo(() => latestCast(entries), [entries]);
+  // Everyone in the scene so far, for the header.
+  const people = useMemo(() => sceneCast(entries), [entries]);
+  const guests = useMemo(() => guestsIn(entries), [entries]);
+  // The header names who has spoken: someone only cast is still to come.
+  const heard = useMemo(() => heardIn(entries), [entries]);
+  const shownPeople = useMemo(() => people.filter((p) => heard.has(p.key)), [people, heard]);
+  // Each person's voice, by name, as `heldBy` last had it.
+  const [voiceNames, setVoiceNames] = useState<Record<string, string>>(() => namesOf(restoredVoices(restored?.held, restored?.entries)));
   // The slots heard this session (and the narrator's), so the header lists
   // only the voices in play.
   const usedSlots = useMemo(() => {
@@ -816,15 +821,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     ro?.observe(el);
     return () => ro?.disconnect();
-  }, [cast, castWho, usedSlots, castOpen, reply]);
-  // Who has had which voice, by slot and name ("character:female|doña
-  // carmen"), with the age it was drawn for: a character who comes back
-  // gets their own voice again with no /cast call, and a "child" the
-  // provider can only match with a young voice isn't asked for every turn.
-  // `holder` is who each slot's voice belongs to now; `drawFails` caps the
-  // redraws of one person whose search keeps failing.
-  const heldBy = useRef(new Map(restored?.held as [string, HeldVoice][] | undefined));
-  const holder = useRef(new Map(restored?.holder));
+  }, [cast, shownPeople, voiceNames, usedSlots, castOpen, reply]);
+  // Who has which voice, by person ("character:female|doña carmen",
+  // personKey), for the whole session: two people never share one while the
+  // provider has another, and one who comes back speaks as before with no
+  // /cast call. The cast's own voice for a tag goes to the first person it
+  // fits (tagVoiceFits); `drawFails` caps the redraws of one person whose
+  // search keeps failing.
+  const heldBy = useRef(restoredVoices(restored?.held, restored?.entries));
   const drawFails = useRef(new Map<string, number>());
   // Draws on their way, by person, and which cast they belong to (Restart
   // or a whole new cast moves it on, and an older draw's answer is dropped).
@@ -992,7 +996,6 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         buildsOn: buildsOnRef.current,
         cast: castRef.current,
         held: [...heldBy.current],
-        holder: [...holder.current],
         tones: [...tones].map(([i, t]) => [i, t.reply]),
         composer,
         direct,
@@ -1003,7 +1006,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       });
     };
   });
-  useEffect(() => keepNow.current(), [entries, plan, cast, startedAt, extraMinutes, saving, tones, direct, heldRequest, ended, recapId, chars, playedScene]);
+  useEffect(() => keepNow.current(), [entries, plan, cast, voiceNames, startedAt, extraMinutes, saving, tones, direct, heldRequest, ended, recapId, chars, playedScene]);
   useEffect(() => {
     const t = window.setTimeout(() => keepNow.current(), 500);
     return () => window.clearTimeout(t);
@@ -1473,14 +1476,15 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     });
   }
 
-  /** Who says a line of entry `entryIdx`: the person its slot's latest CAST
-   *  note names as of that entry (so a replay of an old line is still that
-   *  person, not whoever has the tag now), or undefined when the dojo master
-   *  never said. */
-  function personFor(notes: Record<string, VoiceCastNote>, line: VoiceLine): string | undefined {
+  /** Who says a line of entry `entryIdx`: its own name, else (a line from
+   *  before lines had one) whoever its tag's CAST lines had named by then,
+   *  or the tag's nameless one when the dojo master never said. */
+  function personFor(entryIdx: number, lineIdx: number, line: VoiceLine): string | undefined {
     const slot = castSlotFor(castRef.current, line);
-    const n = slot ? notes[slot] : undefined;
-    return n ? whoKey(n) : undefined;
+    if (!slot) return undefined;
+    if (line.speaker === "narrator") return personKey(slot, "");
+    const name = line.name || peopleIn(entriesRef.current.slice(0, entryIdx + 1)).names[entryIdx]?.[lineIdx];
+    return personKey(slot, name ?? "");
   }
 
   /** The voice (and refusal fallback) a line is said in: its person's own,
@@ -1505,11 +1509,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  line not yet heard, as each is. */
   async function playLines(entryIdx: number, source: VoiceLine[] | LineFeed, { from = 0, only = false, signal, cut = signal, heard }: { from?: number; only?: boolean; signal: AbortSignal; cut?: AbortSignal; heard?: (next: number) => void }) {
     const feed = Array.isArray(source) ? lineFeed(source, true) : source;
-    // Read again for each line: a streamed turn's CAST notes grow with its
-    // lines (each arrives with the notes so far).
-    const notes = () => latestCast(entriesRef.current.slice(0, entryIdx + 1));
-    const pending = (line: VoiceLine) => {
-      const person = personFor(notes(), line);
+    const pending = (line: VoiceLine, lineIdx: number) => {
+      const person = personFor(entryIdx, lineIdx, line);
       return person ? drawing.current.get(person) : undefined;
     };
     // Quiet (no clip still playing under an overlap): say what for.
@@ -1520,7 +1521,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     if (!only) quiet("making");
     // `pauseMs` is the gap before a line's first segment (none before the
     // first line played); segments within a line run back to back.
-    const queue: { key: string; lineKey: string; line: VoiceLine; seg: VoiceSegment; pauseMs: number; ends: number | null }[] = [];
+    const queue: { key: string; lineKey: string; at: number; line: VoiceLine; seg: VoiceSegment; pauseMs: number; ends: number | null }[] = [];
     let built = from;
     const fill = () => {
       const lines = feed.lines;
@@ -1529,7 +1530,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         const i = built;
         const segs = lines[i].segments?.length ? lines[i].segments : [{ lang: "target" as const, text: lines[i].text }];
         segs.forEach((seg, k) =>
-          queue.push({ key: `${entryIdx}:${i}:${k}`, lineKey: `${entryIdx}:${i}`, line: lines[i], seg, pauseMs: k === 0 && i > from ? (lines[i].pauseMs ?? 0) : 0, ends: k === segs.length - 1 ? i + 1 : null }),
+          queue.push({ key: `${entryIdx}:${i}:${k}`, lineKey: `${entryIdx}:${i}`, at: i, line: lines[i], seg, pauseMs: k === 0 && i > from ? (lines[i].pauseMs ?? 0) : 0, ends: k === segs.length - 1 ? i + 1 : null }),
         );
       }
     };
@@ -1548,18 +1549,18 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       const cur = queue[q];
       // A draw never rejects (recast catches), and a new one may start
       // while waiting (a second draw for the same person): wait them out.
-      for (let w = pending(cur.line); w; w = pending(cur.line)) {
+      for (let w = pending(cur.line, cur.at); w; w = pending(cur.line, cur.at)) {
         await waitForDraw(w, cut);
         if (cut.aborted) return;
       }
       // Between lines it is usually there already: only a real wait shows.
-      const clip = audioFor(cur.key, cur.line, cur.seg, signal, speakAs(personFor(notes(), cur.line), cur.line));
+      const clip = audioFor(cur.key, cur.line, cur.seg, signal, speakAs(personFor(entryIdx, cur.at, cur.line), cur.line));
       const url = await tellWhile(until(clip, cut), () => quiet("making"), QUIET_WAIT_MS);
       if (url == null) return;
       // Lines that came in meanwhile, so the next one is fetched ahead too.
       fill();
       const next = queue[q + 1];
-      if (next && !pending(next.line)) void audioFor(next.key, next.line, next.seg, signal, speakAs(personFor(notes(), next.line), next.line)).catch(() => {});
+      if (next && !pending(next.line, next.at)) void audioFor(next.key, next.line, next.seg, signal, speakAs(personFor(entryIdx, next.at, next.line), next.line)).catch(() => {});
       // A gap between lines stretches with the speed as the speech does
       // (0.75×: longer, 1.3×: shorter), so the scene keeps its rhythm.
       if (cur.pauseMs > 0) await pause(Math.round(cur.pauseMs / speedRef.current), cut);
@@ -1653,8 +1654,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
       // the learner changes it on another tab): the old voices speak the old
       // locale. A redraw keeps the ages the dojo master asked for.
       if (locale && (!castRef.current || castRef.current.provider !== settingsRef.current.tts || castRef.current.locale !== locale)) {
-        const wanted = latestCast(before);
-        const ages = Object.fromEntries(Object.values(wanted).map((n) => [n.slot, n.age]));
+        // Each tag's new voice is for whoever spoke with it last; anyone else
+        // is drawn one again when they next speak (recast).
+        const last = peopleIn(before).people;
+        const wanted = new Map(sceneCast(before).filter((p) => !p.slot.startsWith("character:") || p.name === last[p.slot]?.at(-1)).map((p) => [p.slot, p]));
+        const ages: Record<string, VoiceAge> = {};
+        for (const p of wanted.values()) if (p.age) ages[p.slot] = p.age;
         const next = await getCast({ mode, locale, nativeLocale: nativeLocale ?? undefined, units: packRef.current.units, ...(Object.keys(ages).length ? { ages } : {}), ...(drillRef.current ? { drill: true } : {}) }, ctrl.signal);
         if (ctrl.signal.aborted || gen !== genRef.current) return;
         castEpoch.current += 1;
@@ -1667,14 +1672,12 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         // The old voices belong to another provider or locale: forget them,
         // and give the people already in the scene the new ones.
         heldBy.current.clear();
-        holder.current.clear();
         drawFails.current.clear();
-        for (const n of Object.values(wanted)) {
-          const v = next.cast[n.slot];
-          if (!v) continue;
-          holder.current.set(n.slot, whoKey(n));
-          heldBy.current.set(whoKey(n), { voice: v, fallback: next.fallbacks?.[n.slot], asked: n.age });
+        for (const p of wanted.values()) {
+          const v = next.cast[p.slot];
+          if (v) heldBy.current.set(p.key, { voice: v, fallback: next.fallbacks?.[p.slot], asked: p.age });
         }
+        setVoiceNames(namesOf(heldBy.current));
       }
       // The session's budget goes to the server as the pack's minutes, so the
       // prompt's Time budget and the clock line both see the +5 min.
@@ -1715,10 +1718,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         setSession([...history, provisional]);
         // Someone new speaks in this turn: their voice is drawn before their
         // line plays (playLines waits for it), as after a whole reply.
-        const notes = JSON.stringify(e.castNotes);
-        if (notes !== castSoFar) {
-          castSoFar = notes;
-          recast(latestCast(entriesRef.current));
+        const everyone = sceneCast(entriesRef.current);
+        // Who is in this reply too: someone from before may have no voice
+        // yet (after a change of provider), and needs one now.
+        const now = peopleNow(entriesRef.current);
+        const keys = [...everyone.map((p) => `${p.key} ${p.age ?? ""}`), ...now].join("\n");
+        if (keys !== castSoFar) {
+          castSoFar = keys;
+          recast(everyone, now);
         }
         feed.set(lines, false);
         if (!early && activeRef.current && !playCtrl.signal.aborted) {
@@ -1831,12 +1838,11 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         reloadMyReadings(languageId);
         window.setTimeout(() => reloadMyReadings(languageId), 15_000);
       }
-      // Someone new in the scene (or back in it): give their tag a voice of
-      // the right age before they speak. Every slot's latest note across
-      // the session is checked, not only this turn's, so a redraw that was
-      // cut off is tried again. Lines before the first one in a slot being
-      // redrawn play meanwhile.
-      recast(latestCast(entriesRef.current));
+      // Someone new in the scene: a voice of their own, of the right age,
+      // before they speak. Whoever is in this turn and has none yet is asked
+      // for again, if an earlier draw failed. Lines of those who have their
+      // voice play meanwhile.
+      recast(sceneCast(entriesRef.current), peopleNow(entriesRef.current));
       // The learner left Go while this turn was on its way: keep it, don't
       // start talking on a hidden tab.
       if (!activeRef.current) {
@@ -1880,96 +1886,86 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     }
   }
 
-  /** Give each voice tag the voice of whoever the dojo master says speaks
-   *  with it now (its CAST lines, `wanted`): their own voice again when they
-   *  were in the scene before, the current one when its age fits, and else a
-   *  Random voice drawn for their age (only where the provider labels ages:
-   *  ElevenLabs' library does; macOS and Azure mostly don't). Slots the
-   *  learner set and the narrator gender not in use are left alone. A draw
-   *  is kept in `drawing` by person until it's done, and every playback of
-   *  that person's lines waits for it (playLines). The draw isn't cut off by
-   *  Stop or by leaving Go (the call is free, and its voice is wanted next
-   *  time either way); only Restart or a new cast drops its answer. When it
-   *  lands, the voice is that person's (heldBy), and the slot's only if the
-   *  dojo master still names them for it then. A failed draw keeps the old
-   *  voice, held only tentatively, so the next turn tries again (twice at
-   *  most per person). */
   /** Retries that landed since the last turn started: their voices start
    *  now. Called as a turn begins (recast), and before a reply that arrived
    *  while away is first played, which hasn't started either. */
   function applyDeferred() {
     const cur = castRef.current;
     if (!cur || !deferred.current.size) return;
-    let cast = cur.cast;
-    let fallbacks = cur.fallbacks;
     for (const [key, d] of deferred.current) {
       // A first draw for someone else may have gone ahead without waiting
       // for this retry and got the same voice: keep this person's own.
-      const others = Object.entries(cast).filter(([x]) => x !== d.slot).flatMap(([x, v]) => [v.id, fallbacks?.[x]]);
-      if (deferredVoiceTaken({ key, slot: d.slot, voiceId: d.held.voice.id, held: [...heldBy.current].map(([k, h]) => [k, h.voice.id]), others })) continue;
-      heldBy.current.set(key, d.held);
-      if (holder.current.get(d.slot) === key && cast[d.slot]) {
-        cast = { ...cast, [d.slot]: d.held.voice };
-        if (d.held.fallback) fallbacks = { ...fallbacks, [d.slot]: d.held.fallback };
+      const others = Object.entries(cur.cast).filter(([x]) => x !== d.slot).flatMap(([x, v]) => [v.id, cur.fallbacks?.[x]]);
+      if (deferredVoiceTaken({ key, slot: d.slot, voiceId: d.held.voice.id, held: [...heldBy.current].map(([k, h]) => [k, h.voice.id]), others })) {
+        // It counts as a try, or a small pool is asked every turn for good.
+        drawFails.current.set(key, (drawFails.current.get(key) ?? 0) + 1);
+        continue;
       }
+      heldBy.current.set(key, d.held);
     }
     deferred.current.clear();
-    castRef.current = { ...cur, cast, ...(fallbacks ? { fallbacks } : {}) };
-    setCast(castRef.current);
+    setVoiceNames(namesOf(heldBy.current));
   }
 
-  function recast(wanted: Record<string, VoiceCastNote>) {
+  /** Give everyone in the scene (`everyone`, sceneCast) a voice of their
+   *  own, kept for the session: their tag's, when it fits them and nobody
+   *  has it, else a Random one drawn for them (of their age where the
+   *  provider labels ages: ElevenLabs' library does; macOS and Azure mostly
+   *  don't). A voice the learner chose for a tag is its first person's. The
+   *  narrator gender not in use is left alone. A draw is kept in `drawing`
+   *  by person until it's done, and every playback of that person's lines
+   *  waits for it (playLines). The draw isn't cut off by Stop or by leaving
+   *  Go (the call is free, and its voice is wanted next time either way);
+   *  only Restart or a new cast drops its answer. A failed draw keeps the
+   *  tag's voice, held only tentatively, so the next turn tries again (twice
+   *  at most per person). Only who is in the last entry (`now`) is drawn
+   *  for: someone who left waits until they are back. */
+  function recast(everyone: Person<VoiceAge>[], now: Set<string>) {
     applyDeferred();
+    // Someone from a reply that was stopped or failed was never here: their
+    // voice (the learner's own pick, maybe) is free again.
+    const real = new Set(everyone.map((p) => p.key));
+    for (const k of [...heldBy.current.keys()]) if (!real.has(k)) heldBy.current.delete(k);
     const cur = castRef.current;
     if (!cur || !locale) return;
     const labelled = Object.values(cur.cast).some((v) => v.age);
     const set = settingsRef.current?.voices[cur.provider]?.[cur.locale] ?? {};
-    let cast = cur.cast;
-    let fallbacks = cur.fallbacks;
-    const draw: Record<string, VoiceAge> = {};
-    const keys: Record<string, string> = {};
-    for (const n of Object.values(wanted)) {
-      const slot = n.slot;
-      if (!cast[slot] || set[slot as VoiceSlot]) continue;
-      if (slot.startsWith("narrator:") && slot !== `narrator:${cur.narratorGender}`) continue;
-      const key = whoKey(n);
-      // Already being drawn for (an earlier turn's draw still on its way):
-      // their lines wait for that one, and it takes the slot when it lands.
-      if (drawing.current.get(key) || retrying.current.get(key)) continue;
-      const held = heldBy.current.get(key);
-      if (holder.current.get(slot) !== key && held) {
-        // Back in the scene: their voice again.
-        cast = { ...cast, [slot]: held.voice };
-        if (held.fallback) fallbacks = { ...fallbacks, [slot]: held.fallback };
-        holder.current.set(slot, key);
-      }
-      const now = cast[slot];
-      const fits = !labelled || now.age === n.age || (held?.voice.id === now.id && held.asked === n.age && !held.tentative) || (drawFails.current.get(key) ?? 0) >= 2;
-      if (fits) {
-        holder.current.set(slot, key);
-        if (held?.voice.id !== now.id || held.tentative) heldBy.current.set(key, { voice: now, fallback: fallbacks?.[slot], asked: n.age });
-        continue;
-      }
-      // Until the draw lands (or if it fails), this person speaks with the
-      // slot's voice as it is now, even if someone else takes the tag.
-      if (!held) heldBy.current.set(key, { voice: now, fallback: fallbacks?.[slot], asked: n.age, tentative: true });
-      holder.current.set(slot, key);
-      draw[slot] = n.age;
-      keys[slot] = key;
-    }
-    if (cast !== cur.cast || fallbacks !== cur.fallbacks) {
-      castRef.current = { ...cur, cast, ...(fallbacks ? { fallbacks } : {}) };
-      setCast(castRef.current);
-    }
     // First draws and retries go out separately: a retry (this person's
     // draw failed before) doesn't hold their lines, but a first draw does,
     // and one person's retry must not make another's first draw a retry.
-    const all = Object.keys(draw);
-    const isRetry = (x: string) => (drawFails.current.get(keys[x]) ?? 0) > 0;
-    const fresh = all.filter((x) => !isRetry(x));
-    const again = all.filter(isRetry);
-    if (fresh.length) requestDraw(fresh, false, draw, keys);
-    if (again.length) requestDraw(again, true, draw, keys);
+    const draws: { fresh: Person<VoiceAge>[]; again: Person<VoiceAge>[] } = { fresh: [], again: [] };
+    for (const p of everyone) {
+      const tagVoice = cur.cast[p.slot];
+      if (!tagVoice || !now.has(p.key)) continue;
+      if (p.slot.startsWith("narrator:") && p.slot !== `narrator:${cur.narratorGender}`) continue;
+      // Already being drawn for (an earlier turn's draw still on its way):
+      // their lines wait for that one.
+      if (drawing.current.get(p.key) || retrying.current.get(p.key)) continue;
+      const mine = heldBy.current.get(p.key);
+      if (mine && !mine.tentative) continue;
+      const fails = drawFails.current.get(p.key) ?? 0;
+      const held = [...heldBy.current].filter(([, h]) => !h.tentative).map(([k, h]): [string, string] => [k, h.voice.id]);
+      const fits = tagVoiceFits({ person: p, now: tagVoice, held, chosen: set[p.slot as VoiceSlot] === tagVoice.id, labelled });
+      const own: HeldVoice = { voice: tagVoice, fallback: cur.fallbacks?.[p.slot], asked: p.age };
+      if (fits || fails >= 2) {
+        heldBy.current.set(p.key, own);
+        continue;
+      }
+      // Until the draw lands (or if it fails), the tag's voice.
+      if (!mine) heldBy.current.set(p.key, { ...own, tentative: true });
+      (fails ? draws.again : draws.fresh).push(p);
+    }
+    setVoiceNames(namesOf(heldBy.current));
+    // One voice per tag a draw: a second person on a tag goes in the next.
+    for (const [list, retry] of [[draws.fresh, false], [draws.again, true]] as const) {
+      const rounds: Person<VoiceAge>[][] = [];
+      for (const p of list) {
+        const round = rounds.find((x) => !x.some((q) => q.slot === p.slot));
+        if (round) round.push(p);
+        else rounds.push([p]);
+      }
+      for (const round of rounds) requestDraw(round, retry);
+    }
   }
 
   /** Ask the session's draw queue (web/src/drawQueue.ts) for a /cast for
@@ -1980,16 +1976,14 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  one next draw (first draws before retries, so a retry's `avoid` holds
    *  the voice the first draw got). Each person is marked as being drawn
    *  for at once, out or queued, so their lines wait for their own voice. */
-  function requestDraw(slotsToDraw: string[], retry: boolean, draw: Record<string, VoiceAge>, keys: Record<string, string>) {
+  function requestDraw(who: Person<VoiceAge>[], retry: boolean) {
     if (!locale || !drawsRef.current) return;
-    const pick = <T,>(m: Record<string, T>) => Object.fromEntries(slotsToDraw.map((x) => [x, m[x]]));
-    const run = drawsRef.current.request({ slots: slotsToDraw, retry, ages: pick(draw), keys: pick(keys) });
+    const ages = Object.fromEntries(who.flatMap((p) => (p.age ? [[p.slot, p.age]] : [])));
+    const run = drawsRef.current.request({ slots: who.map((p) => p.slot), retry, ages, keys: Object.fromEntries(who.map((p) => [p.slot, p.key])) });
     const by = retry ? retrying.current : drawing.current;
-    for (const slot of slotsToDraw) by.set(keys[slot], run);
+    for (const p of who) by.set(p.key, run);
     void run.then(() => {
-      for (const slot of slotsToDraw) {
-        if (by.get(keys[slot]) === run) by.delete(keys[slot]);
-      }
+      for (const p of who) if (by.get(p.key) === run) by.delete(p.key);
     });
   }
 
@@ -1998,7 +1992,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  cut short (drawQueue): no failure, it is asked again after that draw. */
   function runDraw(batch: DrawBatch, cut: AbortSignal): Promise<void> {
     const { slots: slotsToDraw, retry, keys } = batch;
-    const draw = batch.ages as Record<string, VoiceAge>;
+    const draw = batch.ages as Record<string, VoiceAge | undefined>;
     if (!locale) return Promise.resolve();
     const epoch = castEpoch.current;
     const failed = (slot: string) => drawFails.current.set(keys[slot], (drawFails.current.get(keys[slot]) ?? 0) + 1);
@@ -2012,55 +2006,45 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         if (castEpoch.current !== epoch || !castRef.current) return;
         if (left() <= 0) throw new DOMException("no time left for the draw", "TimeoutError");
         const base = castRef.current;
-        // Taken: every other slot's voice and fallback, and the voices other
-        // people have had with these tags (a draw that landed for someone
-        // since gone, the one just before this). The drawn voice, and the
-        // fallback the server names, must differ from them.
-        const others = Object.keys(base.cast).filter((x) => !slotsToDraw.includes(x));
+        // Taken: everyone else's voice and fallback, retries waiting for the
+        // next turn (`deferred`) included, then every tag's voice and
+        // fallback, these tags' own too (they stay free for the next person
+        // they fit), and a voice the learner has since set for one. The
+        // drawn voice, and the fallback the server names, must differ from
+        // them. (Tentative ones are nobody's yet.)
         const mine = new Set(slotsToDraw.map((x) => keys[x]));
-        // A retry that landed for someone else on these tags (waiting in
-        // `deferred` for the next turn) counts too.
-        const theirs = [
-          ...[...heldBy.current.entries()].filter(([k]) => !mine.has(k) && slotsToDraw.some((x) => k.startsWith(`${x}|`))).map(([, h]) => h),
-          ...[...deferred.current.entries()].filter(([k, d]) => !mine.has(k) && slotsToDraw.includes(d.slot)).map(([, d]) => d.held),
-        ].flatMap((h) => [h.voice.id, h.fallback]);
-        const avoid = [...new Set([...others.map((x) => base.cast[x].id), ...others.map((x) => base.fallbacks?.[x]), ...theirs].filter((v): v is string => !!v))].slice(0, 20);
+        const theirs = [...[...heldBy.current].filter(([, h]) => !h.tentative), ...[...deferred.current].map(([k, d]): [string, HeldVoice] => [k, d.held])]
+          .filter(([k]) => !mine.has(k))
+          .map(([, h]) => h);
+        const tags = Object.keys(base.cast);
+        const set = settingsRef.current?.voices[base.provider]?.[base.locale] ?? {};
+        const avoid = [...new Set([...theirs.map((h) => h.voice.id), ...tags.map((x) => base.cast[x].id), ...slotsToDraw.map((x) => set[x as VoiceSlot]), ...theirs.map((h) => h.fallback), ...tags.map((x) => base.fallbacks?.[x])].filter((v): v is string => !!v))].slice(0, 40);
         // A draw that hangs counts as failed after CAST_TIMEOUT_MS: the voice
         // in use stays and the next turn retries (within drawFails).
-        const ages = Object.fromEntries(slotsToDraw.map((x) => [x, draw[x]]));
+        const ages = Object.fromEntries(slotsToDraw.flatMap((x) => (draw[x] ? [[x, draw[x]]] : [])));
         const r = await getCast({ mode, locale, nativeLocale: nativeLocale ?? undefined, units: pack.units, ages, slots: slotsToDraw, avoid }, AbortSignal.any([cut, AbortSignal.timeout(Math.max(1, left()))]));
         if (castEpoch.current !== epoch || !castRef.current) return;
-        const live = castRef.current;
-        const nextCast = { ...live.cast };
-        const nextFallbacks = { ...(live.fallbacks ?? {}) };
-        // Who each tag is now, as the transcript says (a later turn may have
-        // handed it to someone else while this draw was out).
-        const latest = latestCast(entriesRef.current);
         for (const slot of slotsToDraw) {
-          const v = r.cast[slot];
+          const others = Object.keys(base.cast).filter((x) => x !== slot && x.split(":")[1] === slot.split(":")[1]);
+          const v = r.cast[slot] && unsharedVoice(r.cast[slot], [
+            ...[...heldBy.current].filter(([k, h]) => k !== keys[slot] && !h.tentative).map(([, h]) => h.voice.id),
+            base.cast[`narrator:${base.narratorGender}`]?.id,
+          ], [base.cast[slot], ...others.map((x) => base.cast[x])]);
           // Left out: the server found nothing for that age. The person
           // keeps their tentative voice, and the next turn asks again.
           if (!v) {
             failed(slot);
             continue;
           }
-          const fallback = r.fallbacks?.[slot] ?? heldBy.current.get(keys[slot])?.fallback ?? live.fallbacks?.[slot];
+          const fallback = r.fallbacks?.[slot] ?? heldBy.current.get(keys[slot])?.fallback;
           if (retry) {
             // Taken up at the next turn, not in the middle of this one.
             deferred.current.set(keys[slot], { slot, held: { voice: v, fallback, asked: draw[slot] } });
             continue;
           }
           heldBy.current.set(keys[slot], { voice: v, fallback, asked: draw[slot] });
-          // The tag is someone else's now: the voice waits for this
-          // person's return.
-          const n = latest[slot];
-          if (!n || whoKey(n) !== keys[slot]) continue;
-          nextCast[slot] = v;
-          if (fallback) nextFallbacks[slot] = fallback;
-          holder.current.set(slot, keys[slot]);
         }
-        castRef.current = { ...live, cast: nextCast, ...(Object.keys(nextFallbacks).length ? { fallbacks: nextFallbacks } : {}) };
-        setCast(castRef.current);
+        setVoiceNames(namesOf(heldBy.current));
       } catch (e) {
         // A timeout (TimeoutError, not AbortError) is a failed draw.
         if (isAbort(e) || castEpoch.current !== epoch) return;
@@ -2283,7 +2267,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
         // doesn't wait for a draw still on its way: "yes?" has to be
         // instant, and a slow draw must not hold the mic. The clip is cached
         // per voice (audioFor), so a new narrator voice gets its own.
-        const person = personFor(latestCast(entriesRef.current), line);
+        const person = personFor(entriesRef.current.length, 0, line);
         const clip = audioFor(`ack:${castRef.current.provider}:${castRef.current.narratorGender}`, line, line.segments[0], ctrl.signal, speakAs(person, line));
         const url = await within((s) => until(clip, s), ACK_TIMEOUT_MS, "", ctrl.signal);
         if (ctrl.signal.aborted || gen !== genRef.current) return;
@@ -2303,6 +2287,10 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
    *  mic can't be shared: a recording is dropped, as it would record the
    *  replay, and hands-free opens it again after. */
   function replay(entryIdx: number, lineIdx: number, lines: VoiceLine[]) {
+    // Someone who hasn't spoken since the provider changed has no voice yet.
+    const then = peopleNow(entriesRef.current.slice(0, entryIdx + 1));
+    const all = sceneCast(entriesRef.current);
+    if (all.some((p) => then.has(p.key) && !heldBy.current.has(p.key))) recast(all, then);
     return borrowFloor(
       (signal) => playLines(entryIdx, lines, { from: lineIdx, only: true, signal }),
       () => {
@@ -2422,7 +2410,6 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     counted.current.clear();
     setChars(0);
     heldBy.current.clear();
-    holder.current.clear();
     drawFails.current.clear();
     drawing.current.clear();
     drawsRef.current?.reset();
@@ -2433,6 +2420,7 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
     // A new session draws a new cast.
     castRef.current = null;
     setCast(null);
+    setVoiceNames({});
     setSession([]);
     setTones(new Map());
     takeRef.current = null;
@@ -2698,8 +2686,8 @@ function VoiceSession({ keeper, minutesReady, mode, pack, langs, active, minutes
               // On a phone it keeps to two lines until tapped open (a touch
               // screen has no tooltip).
               <span className="flex items-start gap-1">
-                <span ref={castLineRef} id="voice-cast" className={`${castOpen ? "" : "line-clamp-2"} sm:line-clamp-none`} data-testid="voice-cast" title={`Voices this session: ${castSummary(cast, castWho, usedSlots, drill)}. Random slots draw new voices each session; Restart draws again.`}>
-                  Voices this session: {castSummary(cast, castWho, usedSlots, drill)}
+                <span ref={castLineRef} id="voice-cast" className={`${castOpen ? "" : "line-clamp-2"} sm:line-clamp-none`} data-testid="voice-cast" title={`Voices this session: ${castSummary(cast, shownPeople, voiceNames, usedSlots, drill, guests)}. Random slots draw new voices each session; Restart draws again.`}>
+                  Voices this session: {castSummary(cast, shownPeople, voiceNames, usedSlots, drill, guests)}
                 </span>
                 {castClamps && (
                 <button
@@ -3422,7 +3410,7 @@ function VoicePickers({
         <div className="grid gap-3 sm:grid-cols-2" data-testid="voice-pickers">
           {slots.map((slot) => (
             <label key={slot} className="flex flex-col gap-1 text-sm text-fg-2">
-              {slotLabel(slot)}
+              <span title={slot.startsWith("character:") ? "Anyone else of that gender in the scene gets a different voice" : undefined}>{slotLabel(slot)}</span>
               <select className={inputClass} value={current[slot] ?? ""} onChange={(e) => setVoice({ [slot]: e.target.value })}>
                 <option value="">🎲 Random — a new native voice each session</option>
                 {natives.length > 0 && <optgroup label={`Speaks ${locale}`}>{natives.map(option)}</optgroup>}
@@ -3700,25 +3688,13 @@ function expectedPhrases(history: VoiceHistoryItem[]): string[] {
  *  the age it was drawn (or kept) for. */
 /** A person's voice. `tentative`: the slot's voice when their draw began,
  *  used until it lands (or after it fails), but not yet theirs for good. */
-type HeldVoice = { voice: VoiceCastReply["cast"][string]; fallback?: string; asked: VoiceAge; tentative?: true };
+type HeldVoice = { voice: VoiceCastReply["cast"][string]; fallback?: string; asked?: VoiceAge; tentative?: true };
 
 /** The voice a clip is made in, and the account voice for a refusal. */
 type SpeakAs = { voice?: string; fallback?: string };
 
-/** Each slot's latest CAST note across the session: who speaks with that
- *  voice tag now. */
-function latestCast(entries: VoiceHistoryItem[]): Record<string, VoiceCastNote> {
-  const out: Record<string, VoiceCastNote> = {};
-  for (const e of entries) if (e.role === "master") for (const n of e.castNotes ?? []) out[n.slot] = n;
-  return out;
-}
-
-/** A person's name from a CAST note ("Doña Carmen, the fruit vendor" →
- *  "Doña Carmen"). */
-const whoName = (who: string) => who.split(",")[0].trim();
-
-/** One person in one slot: "character:female|doña carmen". */
-const whoKey = (n: VoiceCastNote) => `${n.slot}|${whoName(n.who).toLocaleLowerCase()}`;
+/** Each person's voice by its name, for the header. */
+const namesOf = (held: ReadonlyMap<string, HeldVoice>): Record<string, string> => Object.fromEntries([...held].map(([k, h]) => [k, h.voice.name]));
 
 /** The voice id this session's cast gives a line: its speaker and gender's
  *  slot. An untagged narrator line takes the session's narrator gender; an
@@ -3746,24 +3722,31 @@ function castFallbackFor(cast: VoiceCastReply | null, line: VoiceLine): string |
 
 const AGE_LABEL: Record<VoiceAge, string> = { child: "a child", young: "young", middle: "middle-aged", old: "old" };
 
-/** "Narrator Marlene · Character (woman) Doña Carmen, old: voice Rosa ·
- *  Character (man) Alejandro": the narrator for the gender this session
- *  uses, then the scene's voices heard so far (`used`), with who the dojo
- *  master says each one is (its CAST lines) when it has said. A drill
- *  (First steps) has the narrator alone: no character to list. */
-function castSummary(cast: VoiceCastReply, who: Record<string, VoiceCastNote> = {}, used?: Set<string>, drill = false): string {
+/** "Narrator Marlene · Doña Carmen, old: voice Rosa · Beto, young: voice
+ *  Alejandro": the narrator for the gender this session uses, then everyone
+ *  in the scene so far with the voice they have. A tag heard with nobody
+ *  named on it is listed by its role. A drill (First steps) has the narrator
+ *  alone. */
+/** A kept session's voices by person. A key that is nobody's here is an older
+ *  version's (heldKey). */
+function restoredVoices(held?: [string, unknown][], entries: VoiceHistoryItem[] = []): Map<string, HeldVoice> {
+  const here = new Set(sceneCast(entries).map((p) => p.key));
+  return new Map((held ?? []).map(([k, h]) => [here.has(k) ? k : heldKey(k), h as HeldVoice]));
+}
+
+function castSummary(cast: VoiceCastReply, people: Person<VoiceAge>[], voices: Record<string, string>, used?: Set<string>, drill = false, guests?: Map<string, string>): string {
   const parts: string[] = [];
-  const narrator = cast.cast[`narrator:${cast.narratorGender}`];
-  if (narrator) parts.push(`Narrator ${narrator.name}`);
+  const narrator = `narrator:${cast.narratorGender}`;
+  if (cast.cast[narrator]) parts.push(`Narrator ${voices[personKey(narrator, "")] ?? cast.cast[narrator].name}`);
   if (drill) return parts.join(" · ");
   for (const [slot, v] of Object.entries(cast.cast)) {
     const [speaker, gender] = slot.split(":");
-    // Only the voices heard so far: kids mode has six slots, most unused.
-    if (speaker === "narrator" || (used && !used.has(slot))) continue;
+    if (speaker === "narrator") continue;
     const role = `${speaker[0].toUpperCase()}${speaker.slice(1)} (${gender === "female" ? "woman" : "man"})`;
-    const n = who[slot];
-    // The name only ("Doña Carmen, old"), not the whole description.
-    parts.push(n ? `${role} ${[whoName(n.who), AGE_LABEL[n.age]].filter(Boolean).join(", ")}: voice ${v.name}` : `${role} ${v.name}`);
+    const here = people.filter((p) => p.slot === slot);
+    for (const p of here) parts.push(`${[guests?.get(p.key) ?? (personLabel(p.name) || role), p.age && AGE_LABEL[p.age]].filter(Boolean).join(", ")}: voice ${voices[p.key] ?? v.name}`);
+    // Only the voices heard so far: kids mode has six slots, most unused.
+    if (!here.length && (!used || used.has(slot))) parts.push(`${role} ${v.name}`);
   }
   return parts.join(" · ");
 }

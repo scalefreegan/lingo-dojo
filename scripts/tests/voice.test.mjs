@@ -75,13 +75,13 @@ test("voiceKeys: the file fills in, the environment wins; configuredProviders ne
 test("voiceSystemPrompt: the pack first, then the adapter naming this mode's speakers", () => {
   const sys = voiceSystemPrompt("# Pack\nBe kind.", "adult");
   assert.ok(sys.startsWith("# Pack\nBe kind."));
-  assert.match(sys, /NARRATOR-F:, CHARACTER-F:/);
+  assert.match(sys, /NARRATOR-F:, CHARACTER-F Rosa:/);
   assert.match(sys, /-F for a woman, -M for a man/);
   assert.ok(sys.includes(`"${SKIP}"`), "the adapter explains the Skip button's message");
   assert.ok(sys.includes(`"${HELP}"`), "and the Help button's");
   assert.ok(sys.includes(`"${DIRECT}"`), "and a direct request's prefix");
   assert.doesNotMatch(sys, /SIDEKICK/);
-  assert.match(voiceAdapter("kids"), /NARRATOR-F:, SIDEKICK-F:, CHARACTER-F:/);
+  assert.match(voiceAdapter("kids"), /NARRATOR-F:, SIDEKICK-M Beep:, CHARACTER-F Rosa:/);
   assert.match(sys, /normal script/, "asks for characters, not pinyin");
   assert.match(sys, /<t>…<\/t>/, "asks for target-language marks");
 });
@@ -781,8 +781,11 @@ test("speechVoices: a refused cast voice falls back to the exact saved slot, the
   // man's account fallback, not the narrator's voice.
   const set = { "narrator:female": "NARR_F" };
   assert.deepEqual(speechVoices({ set, speaker: "character", gender: "male", cast: "LIB_M", fallback: "ACC_M", refused }), { first: "LIB_M", retry: "ACC_M" });
-  // The exact slot saved wins over the fallback.
-  assert.deepEqual(speechVoices({ set: { "character:male": "MINE" }, speaker: "character", gender: "male", cast: "LIB_M", fallback: "ACC_M", refused }), { first: "LIB_M", retry: "MINE" });
+  // The learner's own voice for the tag is the first person's: someone else
+  // on it, drawn a voice that is refused, takes her own fallback, not his.
+  assert.deepEqual(speechVoices({ set: { "character:male": "MINE" }, speaker: "character", gender: "male", cast: "LIB_M", fallback: "ACC_M", refused }), { first: "LIB_M", retry: "ACC_M" });
+  assert.deepEqual(speechVoices({ set: { "character:male": "MINE" }, speaker: "character", gender: "male", cast: "MINE", fallback: "ACC_M", refused }), { first: "MINE", retry: "" }, "their own pick refused says so");
+  assert.deepEqual(speechVoices({ set: { "character:male": "MINE" }, speaker: "character", gender: "male", cast: "LIB_M", refused }), { first: "LIB_M", retry: "MINE" });
   // Nothing exact and no fallback: borrow, as before.
   assert.deepEqual(speechVoices({ set, speaker: "character", gender: "male", cast: "LIB_M", fallback: "", refused }), { first: "LIB_M", retry: "NARR_F" });
   // Once refused, straight to the retry voice, with no second retry.
@@ -891,8 +894,14 @@ test("parseCast: CAST lines say who each tag now is; never spoken", () => {
   ], "a sidekick doesn't exist in adult mode; a tag without a gender is dropped");
   assert.equal(parseCast(reply, "kids").find((n) => n.slot === "sidekick:female").age, "middle");
   assert.deepEqual(parseVoiceReply(reply).map((l) => l.text), ["Let's go to the market.", "¡Pásele!"]);
-  // A later note for the same slot wins; ages in words map too.
-  assert.deepEqual(parseCast("CAST: CHARACTER-F young, A\nCAST: CHARACTER-F elderly, B"), [{ slot: "character:female", age: "old", who: "B" }]);
+  // Two people on one tag are two notes; a later one for the same person
+  // wins; ages in words map too.
+  assert.deepEqual(parseCast("CAST: CHARACTER-F young, A\nCAST: CHARACTER-F elderly, B\nCAST: CHARACTER-F middle-aged, a, the baker"), [
+    { slot: "character:female", age: "old", who: "B" },
+    { slot: "character:female", age: "middle", who: "a, the baker" },
+  ]);
+  // The name first, as on the speaker tags.
+  assert.deepEqual(parseCast("CAST: CHARACTER-F Doña Carmen, old, the fruit vendor"), [{ slot: "character:female", age: "old", who: "Doña Carmen, the fruit vendor" }]);
 });
 
 test("the CAST line goes back in the replay, and the adapter asks for it", () => {

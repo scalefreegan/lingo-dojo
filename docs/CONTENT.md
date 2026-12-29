@@ -195,6 +195,9 @@ category: Food & drink        # optional; Scene tab filter chip. Use one of:
                               #   Emergencies · People & social ·
                               #   Errands & admin
 format: scene                 # optional; scene (the default) or drill (below)
+names: ask                    # optional; the learner has to find out who people
+                              #   are: the app calls each one Guest until they
+                              #   are told the name (docs/VOICE.md §The cast)
 roles:
   dojo_master: the maestro mezcalero, Don Eulogio, 60s, warm, proud of his craft
   learner: a curious visitor on a first trip to Oaxaca

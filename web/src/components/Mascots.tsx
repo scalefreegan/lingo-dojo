@@ -1,10 +1,13 @@
+import type { ReactNode } from "react";
+
 /* The dojo's critters: original characters drawn for Lingo Dojo.
  *
  * Sensei Mochi (a round rice cake with a black-belt headband) is the dojo
  * master and narrator, and the practice panel's one animated thing: its
  * mood follows the session (bowing when idle, thinking, talking, listening).
- * Tako-chan, a small octopus, stands for whoever is in the scene; Pip, a
- * bean-fox, is the kids' sidekick. In the transcript they mark who is
+ * Tako-chan, a small octopus, stands for the first person in the scene, and
+ * the other CAST critters for whoever comes next, one each; Pip, a bean-fox,
+ * is the kids' sidekick. In the transcript they mark who is
  * speaking, so they carry information, not decoration.
  *
  * Every colour is fixed, outline included: a mascot keeps its look in dark
@@ -136,9 +139,88 @@ export function Kame({ size = 28, className = "" }: { size?: number; className?:
   );
 }
 
-/** The critter for a transcript line's speaker. */
-export function SpeakerCritter({ speaker, size = 28 }: { speaker: "narrator" | "character" | "sidekick"; size?: number }) {
-  if (speaker === "character") return <Tako size={size} />;
+/* The rest of a scene's people: each its own animal and colour, told apart
+ * by shape as well as colour. They say nothing of a person's age or gender. */
+
+function Critter({ size, children, eyes = 34 }: { size: number; children: ReactNode; eyes?: number }) {
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+      <g stroke={INK} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round">{children}</g>
+      <circle cx="24" cy={eyes} r="2.6" fill={INK} />
+      <circle cx="40" cy={eyes} r="2.6" fill={INK} />
+    </svg>
+  );
+}
+const mouth = <path d="M28 43q2 2.4 4 0q2 2.4 4 0" fill="none" />;
+
+/** Usagi, a lavender rabbit: long ears. */
+const Usagi = ({ size }: { size: number }) => (
+  <Critter size={size} eyes={38}>
+    <path d="M22 26C14 14 15 4 20 4s9 9 8 20M42 26c8-12 7-22 2-22s-9 9-8 20" fill="#c3b1f5" />
+    <path d="M11 40c0-11 9-17 21-17s21 6 21 17-9 18-21 18-21-7-21-18Z" fill="#c3b1f5" />
+    <path d="M32 44v3M28 49q2 2 4-2q2 4 4 2" fill="none" />
+  </Critter>
+);
+/** Kaeru, a green frog: eyes on top, a wide mouth. */
+const Kaeru = ({ size }: { size: number }) => (
+  <Critter size={size} eyes={19}>
+    <path d="M8 40c0-8 5-13 8-15-3-9 4-15 9-14 4 0 6 3 7 6 1-3 3-6 7-6 5-1 12 5 9 14 3 2 8 7 8 15 0 11-11 17-24 17S8 51 8 40Z" fill="#7ccf6b" />
+    <path d="M18 41q14 11 28 0" fill="none" />
+  </Critter>
+);
+/** Neko, a yellow cat: pointed ears, whiskers. */
+const Neko = ({ size }: { size: number }) => (
+  <Critter size={size} eyes={35}>
+    <path d="M12 30 11 8l13 9q8-2 16 0l13-9-1 22c3 15-6 27-20 27S9 45 12 30Z" fill="#ffd45e" />
+    {mouth}
+    <path d="M4 37l8 1M5 45l8-2M60 37l-8 1M59 45l-8-2" fill="none" strokeWidth="2" />
+  </Critter>
+);
+/** Fugu, a blue pufferfish: round, with spikes. */
+const Fugu = ({ size }: { size: number }) => (
+  <Critter size={size} eyes={31}>
+    <path d="M32 5l5 8 9-4 1 10 10 1-4 9 7 6-8 5 2 9-10 1-3 9-9-4-9 4-3-9-10-1 2-9-8-5 7-6-4-9 10-1 1-10 9 4Z" fill="#5bb8f0" />
+    <path d="M17 42c4 9 26 9 30 0-9 3-21 3-30 0Z" fill="#fff8ec" strokeWidth="2" />
+  </Critter>
+);
+/** Kuma, a brown bear: round ears, a pale muzzle. */
+const Kuma = ({ size }: { size: number }) => (
+  <Critter size={size} eyes={32}>
+    <circle cx="16" cy="17" r="8" fill="#b98056" />
+    <circle cx="48" cy="17" r="8" fill="#b98056" />
+    <path d="M9 36c0-14 10-23 23-23s23 9 23 23-10 21-23 21S9 50 9 36Z" fill="#b98056" />
+    <ellipse cx="32" cy="45" rx="10" ry="8" fill="#fff0dc" strokeWidth="2" />
+    <path d="M30 42h4M32 43v4" fill="none" />
+  </Critter>
+);
+/** Fukuro, a teal owl: ear tufts, a beak. */
+const Fukuro = ({ size }: { size: number }) => (
+  <Critter size={size} eyes={29}>
+    <path d="M12 9q9 5 20 5t20-5c2 9 3 17 3 26 0 13-9 22-23 22S9 48 9 35c0-9 1-17 3-26Z" fill="#3fb5a8" />
+    <circle cx="24" cy="29" r="8.5" fill="#fff8ec" strokeWidth="2" />
+    <circle cx="40" cy="29" r="8.5" fill="#fff8ec" strokeWidth="2" />
+    <path d="M29 38h6l-3 6Z" fill="#ffb347" strokeWidth="2" />
+  </Critter>
+);
+/** Pengin, a pink-cheeked penguin: a dark hood, a pale face. */
+const Pengin = ({ size }: { size: number }) => (
+  <Critter size={size} eyes={33}>
+    <path d="M9 37C9 20 19 9 32 9s23 11 23 28-10 20-23 20S9 54 9 37Z" fill="#6f7fd6" />
+    <path d="M32 26c-4-7-17-5-17 8 0 12 8 18 17 18s17-6 17-18c0-13-13-15-17-8Z" fill="#fff8ec" strokeWidth="2" />
+    <path d="M27 39h10l-5 5Z" fill="#ffb347" strokeWidth="2" />
+    <path d="M18.5 41h3M42.5 41h3" stroke={BLUSH} strokeWidth="3" />
+  </Critter>
+);
+
+const CAST = [Tako, Usagi, Kaeru, Neko, Fugu, Kuma, Fukuro, Pengin];
+
+/** The critter for a transcript line's speaker; `look` numbers the scene's
+ *  people (whoIsWho), so nobody shares one until there are more than eight. */
+export function SpeakerCritter({ speaker, look = 0, size = 28 }: { speaker: "narrator" | "character" | "sidekick"; look?: number; size?: number }) {
+  if (speaker === "character") {
+    const Who = CAST[look % CAST.length];
+    return <Who size={size} />;
+  }
   if (speaker === "sidekick") return <Pip size={size} />;
   return <Mochi size={size} />;
 }
