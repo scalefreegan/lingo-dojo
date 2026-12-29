@@ -279,3 +279,14 @@ test("a LOOKUP after lines went out is too late: no rerun, the reply stands with
   const reply = r.events.find((e) => e.event === "reply").data;
   assert.deepEqual(reply.lines.map((l) => l.text), ["One.", "Two.", "Three."]);
 });
+
+test("a turn knows the people of the whole session by the names on their lines, older than the replayed window too", async () => {
+  const line = (name, text) => ({ role: "master", lines: [{ speaker: "character", gender: "female", name, text, segments: [{ text, lang: "target" }] }] });
+  const history = [line("Doña Carmen", "Hola"), ...Array.from({ length: 35 }, () => [{ role: "learner", text: "sí" }, line("Lupe", "Bueno")]).flat()];
+  fake.scripts([[{ text: "CHARACTER-F: <t>Yo</t>\nCHARACTER-F Carmen: <t>Hola</t>\n" }, { wait: 50 }, { text: "GLOSS: Hola = Hi" }]]);
+  const names = (lines) => lines.map((l) => l.name);
+  const r = await streamTurn(body({ history, message: "hola" }));
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual(names(r.events.filter((e) => e.event === "line").map((e) => e.data.line)), ["Lupe", "Doña Carmen"]);
+  assert.deepEqual(names(r.events.at(-1).data.lines), ["Lupe", "Doña Carmen"]);
+});

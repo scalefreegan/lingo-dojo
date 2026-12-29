@@ -514,8 +514,9 @@ export async function handleVoiceTurn(req: IncomingMessage, res: ServerResponse,
     // With a time budget (the pack's minutes, plus any +5 min the browser
     // added), one clock line: the browser's elapsed time since the first
     // turn, and the part the last turn ended in. No budget, no line.
-    // Who has been in the scene, so a tag without its name is still someone.
-    const { people } = peopleIn(history);
+    // Who has been in the scene, so a tag without its name is still someone:
+    // from the whole session, as the page keeps their voices for all of it.
+    const { people } = peopleIn(all);
     let lastStage: string | null = null;
     for (const m of history) if (m.role === "master" && m.stage) lastStage = m.stage;
     const clock = clockLine({ minutes: pack.overrides?.minutes, elapsedMs: body.elapsedMs, plan, stage: lastStage, mode });
@@ -768,9 +769,9 @@ async function handleSpeak(req: IncomingMessage, res: ServerResponse, ctx: Ctx):
   // A cast drawn for another provider (the provider changed mid-session;
   // settings are shared by every window) names voices this one can't use.
   const cast = body?.provider === provider ? castVoice(provider, body?.voice) : null;
-  // What a refused cast voice falls back to (speechVoices): the learner's
-  // voice for this exact slot, else the account voice /cast named for it
-  // (all-Random on a free plan has no saved voice, and library voices are
+  // What a refused cast voice falls back to (speechVoices): the account
+  // voice /cast named for this person, else the learner's voice for this
+  // exact slot (all-Random on a free plan has no saved voice, and library voices are
   // refused there), else a voice borrowed from another slot.
   const fallback = body?.provider === provider ? (castVoice(provider, body?.fallback) ?? "") : "";
   const { first: chosen, retry } = speechVoices({ set: settings.voices[provider]?.[locale] ?? {}, speaker, gender, cast, fallback, refused: refusedVoices });

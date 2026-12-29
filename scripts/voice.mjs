@@ -496,12 +496,66 @@ export function voiceTurnPrompt(history, message, clock = "", notes = []) {
 // `NARRATOR:`, `CHARACTER-F:`, `**Character (M):**`, `SIDEKICK/woman:` — the
 // tag, then an optional gender, in whatever punctuation the model reached for.
 // Then the person's name: "CHARACTER-F Doña Carmen:", "CHARACTER-F (Rosa):".
-const TAG_RE = /^\s*(?:[-•*]\s+)?(?:\*\*)?\s*(NARRATOR|CHARACTER|SIDEKICK|HELPER)(?:\s*[-/(]\s*(F|M|FEMALE|MALE|WOMAN|MAN)\s*\)?)?(?:[\s,/(–—-]{1,4}(\p{L}[^:*<>()[\]|\n]{0,39})\)?)?\s*(?:\*\*)?\s*:\s*(?:\*\*)?\s*/iu;
+const TAG_HEAD = /^\s*(?:[-•*]\s+)?\*{0,2}\s*(NARRATOR|CHARACTER|SIDEKICK|HELPER)(?:\s*[-/(]\s*(FEMALE|WOMAN|MALE|MAN|F|M)(?![\p{L}\p{N}])(?:\s*\))?)?/iu;
+const TAG_TAIL = /^([^:：<>\n|]{0,80})[:：]\s*(?:\*\*)?\s*/u;
+
+/** The speaker tag a line starts with, or null: {tag, gender (a word), said
+ *  (the person's name, "" for none), len}. `people` is the reply's so far. */
+function tagAt(raw, people = {}) {
+  const h = raw.match(TAG_HEAD);
+  if (!h) return null;
+  const [head, tag, gender] = h;
+  const rest = raw.slice(head.length);
+  const upper = tag === tag.toUpperCase();
+  const m = rest.match(TAG_TAIL);
+  if (m) {
+    const mid = m[1].replace(/[*_\s]+/g, " ").trim();
+    const len = head.length + m[0].length;
+    if (!mid) return { tag, gender, said: "", len };
+    // Words after a tag with neither a gender nor capitals are a sentence:
+    // "Helper verbs: haber". So are letters right on it ("Characters:").
+    if ((gender || upper) && !/^[\p{L}\p{N}]/u.test(m[1])) {
+      const bare = mid.replace(/\([^()]*\)?/g, " ").trim();
+      const count = bare ? bare.split(/\s+/).length : 0;
+      if (!/[!?¡¿…]/.test(bare) && count <= (/^narrator$/i.test(tag) ? 1 : 6)) return { tag, gender, said: tagPerson(m[1]), len };
+    }
+  }
+  // The colon left out ("CHARACTER-F Rosa <t>Hola</t>"), or what stands
+  // before one is speech: the tag alone is taken off. A name goes with it
+  // only when it is someone already here.
+  if (!gender || !upper) return null;
+  const near = rest.match(/^\s([^<>:：\n|]{1,40})(?=<)/u);
+  const name = near ? tagPerson(near[1]) : "";
+  const slot = `${tag.toLowerCase() === "helper" ? "sidekick" : tag.toLowerCase()}:${GENDER_OF[gender.toLowerCase()]}`;
+  const known = !!name && !!people[slot]?.includes(resolvePerson(people[slot], name));
+  return { tag, gender, said: known ? name : "", len: head.length + (known ? near[0].length : 0) };
+}
+
+/** The name in what stands between a tag's gender and its colon: not an age,
+ *  a note on who they are, or how the line is said ("Rosa (whispering)",
+ *  "old, Rosa", "softly"). "" for none. */
+function tagPerson(mid) {
+  const s = mid.replace(/[*_"“”«»„`[\]]/g, " ");
+  const outside = s.replace(/\([^()]*\)?/g, " ").replace(/^[\s/–—-]+|\s+$/g, "");
+  const inside = !outside;
+  const pieces = (inside ? s.replace(/[()]/g, " ") : outside).split(/[,;]|\s[–—-]\s/);
+  for (const [i, p] of pieces.entries()) {
+    const piece = p.trim();
+    if (!piece || (castAge(piece).age && !castAge(piece).rest.trim())) continue;
+    // Lower case only, in a script that has it: how it's said, when set off
+    // from the tag or worded so. "the cashier" is someone.
+    if (/^[\p{Script=Latin}\s'’-]+$/u.test(piece) && !/\p{Lu}/u.test(piece) && !/^(?:the|an?|your)\s/.test(piece) && (inside || i > 0 || /(?:ing|ly)$/.test(piece))) continue;
+    const name = tagName(personName(piece));
+    if (name) return name;
+  }
+  return "";
+}
+
 /** A person's name, safe on a tag and in a replayed line: one line, no
  *  marks, nothing that could end the tag; "" when it isn't one. */
 export const tagName = (v) => {
   const s = typeof v === "string" ? oneLine(v).replace(/\s+/g, " ").trim() : "";
-  return /^\p{L}[^:*<>()[\]|]{0,39}$/u.test(s) ? s : "";
+  return /^[\p{L}\p{N}][^:：*<>()[\]|]{0,39}$/u.test(s) ? s : "";
 };
 
 /** A timing mark: `<pause 1.5>` waits that many seconds before the line;
@@ -525,7 +579,7 @@ export const tagName = (v) => {
 // A note never runs across a speaker tag ("<pause 1.5 <x> CHARACTER-F: Hola
 // <b>>" is an unclosed mark, not one that swallows the line): that
 // lookahead guards each plain character.
-const SPEAKER_AHEAD = String.raw`(?!(?:narrator|character|sidekick|helper)(?:\s{0,3}[-/(]\s{0,3}\w{1,6}\s{0,3}\)?(?:[ ,(/–—-]{1,3}[^\s:<>*][^:<>*\n]{0,39})?)?\s{0,3}\*{0,2}\s{0,3}:)`;
+const SPEAKER_AHEAD = String.raw`(?!(?:narrator|character|sidekick|helper)(?:\s{0,3}[-/(]\s{0,3}\w{1,6}\s{0,3}\)?(?:[ ,(/–—-]{1,3}[^\s:<>*][^:<>*\n]{0,39})?)?\s{0,3}\*{0,2}\s{0,3}[:：])`;
 const TIMING_RE = new RegExp(String.raw`<\s{0,3}(pause|pausa|overlap)(?![a-z])((?:${SPEAKER_AHEAD}[^<>\n]|<\/?\s*[a-z][^<>\n]*>)*)>`, "gi");
 // A mark with any italics or bold hugging it, for taking marks out of a
 // line before it's matched as a hidden line. The lookbehind starts a match
@@ -714,7 +768,7 @@ export function splitLong(text, max = MAX_SEGMENT_CHARS) {
 // Shown-not-spoken lines are matched by their exact upper-case label, so a
 // spoken "Gloss: …" or "Options: …" stays speech. A speaker tag in front
 // (the adapter's "every line starts with a tag" pulls that way) is allowed.
-// The tag is matched in any case, as TAG_RE does ("Narrator-F:"); only the
+// The tag is matched in any case, as TAG_HEAD does ("Narrator-F:"); only the
 // label itself must be upper case. A bullet, and timing marks (bold or not)
 // before or after the tag, are allowed too. The lines lose their ** bold,
 // are trimmed and squeezed (one blank between tokens) and capped before
@@ -723,7 +777,7 @@ export function splitLong(text, max = MAX_SEGMENT_CHARS) {
 const ci = (w) => [...w].map((c) => (/[a-z]/i.test(c) ? `[${c.toUpperCase()}${c.toLowerCase()}]` : c)).join("");
 // Timing marks are taken out before matching (metaRest), so they need no
 // place here.
-const META_TAG = `^(?:[-•*] )?(?:(?:${["NARRATOR", "CHARACTER", "SIDEKICK", "HELPER"].map(ci).join("|")})(?: ?[-/(] ?(?:${["FEMALE", "WOMAN", "MALE", "MAN", "F", "M"].map(ci).join("|")}) ?\\)?(?:[ ,(/–—-]{1,3}[^ :<>*|][^:<>*|]{0,39}(?=:))?)? ?: ?)?`;
+const META_TAG = `^(?:[-•*] )?(?:(?:${["NARRATOR", "CHARACTER", "SIDEKICK", "HELPER"].map(ci).join("|")})(?: ?[-/(] ?(?:${["FEMALE", "WOMAN", "MALE", "MAN", "F", "M"].map(ci).join("|")}) ?\\)?(?:[ ,(/–—-]{1,3}[^ :<>*|][^:<>*|]{0,39}(?=[:：]))?)? ?[:：] ?)?`;
 const metaRe = (label) => new RegExp(`${META_TAG}${label} ?: ?`);
 /** The text after a shown-not-spoken label, or null when `rawLine` isn't
  *  that line. Matched on the line's trimmed start so leading spaces never
@@ -1176,7 +1230,10 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
     if (!rawLine.trim()) continue;
     if (isMeta(rawLine)) {
       const note = castNote(rawLine, allowed);
-      if (note) seat(people, note.slot, tagName(personName(note.who)));
+      if (note) {
+        const said = tagName(personName(note.who));
+        seat(people, note.slot, said && resolvePerson(people[note.slot], said));
+      }
       continue;
     }
     let raw = squeeze(rawLine);
@@ -1202,7 +1259,7 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
     // and the ones that open are carried onto this line's words below.
     let lead = null;
     const before = raw.match(LEAD_MARKS_RE);
-    if (before && TAG_RE.test(raw.slice(before[0].length))) {
+    if (before && tagAt(raw.slice(before[0].length), people)) {
       lead = { inside: false, slow: false };
       for (const x of before[0].matchAll(MARK_RE)) {
         if (x[2].toLowerCase() === "t") lead.inside = !x[1];
@@ -1211,21 +1268,21 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
       raw = raw.slice(before[0].length);
     }
     let line = raw;
-    const m = raw.match(TAG_RE);
+    const m = tagAt(raw, people);
     if (m) {
-      const tag = m[1].toLowerCase() === "helper" ? "sidekick" : m[1].toLowerCase();
+      const tag = m.tag.toLowerCase() === "helper" ? "sidekick" : m.tag.toLowerCase();
       current = allowed.has(tag) ? tag : "narrator";
       // In a drill a stray CHARACTER-M line is the narrator speaking, so it
       // keeps no gender of its own: the session's narrator voice says it.
-      gender = m[2] && (allowed.has(tag) || !opts.drill) ? GENDER_OF[m[2].toLowerCase()] : null;
+      gender = m.gender && (allowed.has(tag) || !opts.drill) ? GENDER_OF[m.gender.toLowerCase()] : null;
       name = "";
       if (current !== "narrator") {
-        const said = tagName(m[3]);
+        const said = m.said;
         // "CHARACTER Rosa:": the gender she came in with.
         if (!gender && said) gender = GENDERS.find((g) => (people[`${current}:${g}`] ?? []).includes(resolvePerson(people[`${current}:${g}`], said))) ?? null;
         if (gender) {
           name = resolvePerson(people[`${current}:${gender}`], said);
-          seat(people, `${current}:${gender}`, name);
+          if (name) seat(people, `${current}:${gender}`, name);
         } else name = said;
       }
       // "**NARRATOR-F:** Hola": the bold after the colon closes the tag's. In
@@ -1233,8 +1290,9 @@ export function parseVoiceReply(text, mode = "adult", opts = {}) {
       // "**CHARACTER-F**: **Hola**": the tag closed its own bold before the
       // colon, so the ** after it opens the text's. Told apart by parity: an
       // odd count of ** in the match means the last one is the text's.
-      const opensBold = /\*\*\s*$/.test(m[0]) && (m[0].match(/\*\*/g) ?? []).length % 2 === 1;
-      line = raw.slice(opensBold ? m[0].replace(/\*\*\s*$/, "").length : m[0].length);
+      const taken = raw.slice(0, m.len);
+      const opensBold = /\*\*\s*$/.test(taken) && (taken.match(/\*\*/g) ?? []).length % 2 === 1;
+      line = raw.slice(opensBold ? taken.replace(/\*\*\s*$/, "").length : m.len);
       // A new speaker starts outside any wrap: a <t> the previous speaker
       // never closed must not turn this one's English into Spanish.
       // The same for a <slow> left open: the pace is each speaker's own.
@@ -1859,7 +1917,8 @@ export function speechVoices({ set = {}, speaker, gender, cast, fallback = "", r
   // woman in the scene, drawn her own voice): her fallback, not that voice.
   // Their own pick refused has no stand-in: the error says so.
   if (exact === cast) return { first: cast, retry: "" };
-  const retry = fallback || exact || borrowed || "";
+  // A fallback that is the refused voice itself is none.
+  const retry = (fallback !== cast && fallback) || exact || borrowed || "";
   if (!retry || retry === cast) return { first: cast, retry: "" };
   return refused.has(cast) ? { first: retry, retry: "" } : { first: cast, retry };
 }

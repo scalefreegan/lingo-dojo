@@ -1937,9 +1937,12 @@ tag: `CHARACTER-F Doña Carmen: …`, the scenario's name for them or one the
 dojo master gives them. It is the line's `name` (stored with the turn, no
 migration), the label in the transcript, History and Copy transcript (the
 role shows on hover), and who the voice belongs to. The rules are pure, in
-`web/shared/voice-cast.ts`: a shorter or longer form of one known name is
-that person ("Carmen"), a tag with no name is whoever had it last
-(`resolvePerson`; the turn route passes the session's people to the parser),
+`web/shared/voice-cast.ts`: a shorter form of one known name, or the same
+with a title, is that person ("Carmen"; accents don't count), on a tag and
+in a CAST line alike, while a longer name is someone else ("María José"
+after "María"). A tag with no name, or with only an age or a way of
+speaking ("(whispering)"), is whoever had it last (`resolvePerson`; the turn
+route passes the whole session's people to the parser),
 and lines stored before names take theirs from their CAST lines
 (`peopleIn`). Someone only described keeps the description ("Customs
 agent"). The narrator and the kids' sidekick are one person each.
@@ -1948,7 +1951,9 @@ Each person has a voice of their own for the whole session (`recast` in
 `VoicePanel.tsx`, `sceneCast`, `tagVoiceFits`). The voice drawn for a tag at
 Start goes to the first person on it whose age it fits; anyone else is drawn
 another before their line plays (`/cast` with `slots`, `ages` when known,
-and `avoid`: every voice and fallback in use). This holds on every provider;
+and `avoid`: every voice and fallback in use or kept for a tag). Only the
+people of the current reply are drawn for, and someone from a reply that was
+stopped or failed gives their voice back. This holds on every provider;
 where no other voice of the gender is left, two people share one. A voice
 you set for a tag is its first person's, and the next person on that tag
 gets a Random one; a refused one falls back to their own account voice

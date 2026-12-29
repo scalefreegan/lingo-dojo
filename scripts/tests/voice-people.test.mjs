@@ -5,8 +5,8 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseCast, parseGlosses, parseVoiceReply, replyStream, tagName, voiceTurnPrompt } from "../voice.mjs";
-import { peopleIn, personKey, personLabel, personName, resolvePerson, sceneCast, tagVoiceFits } from "../../web/shared/voice-cast.ts";
+import { parseCast, parseGlosses, parseVoiceReply, replyStream, speechVoices, tagName, voiceTurnPrompt } from "../voice.mjs";
+import { heldKey, peopleIn, peopleNow, personKey, personLabel, personName, resolvePerson, sceneCast, tagVoiceFits } from "../../web/shared/voice-cast.ts";
 
 const who = (text, opts, mode) => parseVoiceReply(text, mode, opts).map((l) => [l.speaker, l.gender, l.name ?? null, l.text]);
 
@@ -71,7 +71,7 @@ test("names from descriptions, and how they are shown", () => {
   assert.equal(personName("Doña Carmen, the fruit vendor"), "Doña Carmen");
   assert.equal(personName("Beep the silly robot helper"), "Beep");
   assert.equal(personName("(70s), Don Pedro"), "Don Pedro");
-  assert.equal(personLabel(personName("the customs agent at the exit")), "Customs agent at");
+  assert.equal(personLabel(personName("the customs agent at the exit")), "Customs agent");
   assert.equal(personLabel("Lupe's daughter"), "Lupe's daughter");
   assert.equal(resolvePerson(["Lupe", "Lupe's daughter"], "Lupe"), "Lupe");
   assert.equal(resolvePerson(["Ana Ruiz", "Ana Gil"], "Ana"), "Ana", "two it could be: neither");
@@ -112,4 +112,69 @@ test("tagVoiceFits: nobody shares a voice; a wrong age is redrawn; the learner's
   assert.equal(fits({ now: { id: "v1", age: "old" }, chosen: true }), true);
   assert.equal(fits({ held: [["narrator:female|", "v1"]], chosen: true }), true, "one pick for two tags is the learner's choice");
   assert.equal(fits({ held: [["character:female|rosa", "v1"]], chosen: true }), false);
+});
+
+test("near-miss tags: never read aloud, and a stage direction is nobody", () => {
+  const people = () => ({ "character:female": ["Lupe", "Rosa"] });
+  const one = (tag, p = people()) => who(`CHARACTER-M Beto: <t>Sí</t>\n${tag} <t>Hola</t>`, { people: p })[1];
+  for (const tag of ["CHARACTER-F Rosa (the vendor):", "CHARACTER-F Rosa (whispering):", "CHARACTER-F (old) Rosa:", "CHARACTER-F Rosa, laughing:", "CHARACTER-F, old, Rosa:", "**CHARACTER-F** Rosa:", "**CHARACTER-F** **Rosa**:", "CHARACTER-F **Rosa**:", "CHARACTER-F *Rosa*:", "CHARACTER-F [Rosa]:", 'CHARACTER-F "Rosa":', "CHARACTER-F “Rosa”:", "CHARACTER-F _Rosa_:", "CHARACTER-F Rosa：", "CHARACTER-F Rosa", "CHARACTER-F",
+    "CHARACTER-F (whispering):", "CHARACTER-F, softly:", "CHARACTER-F whispering:", "CHARACTER-F (old):"]) {
+    assert.deepEqual(one(tag), ["character", "female", "Rosa", "Hola"], tag);
+  }
+  assert.deepEqual(one("CHARACTER-F (laughing):", {}), ["character", "female", null, "Hola"]);
+  // Someone new, named or only described.
+  assert.deepEqual(one("CHARACTER-F 2nd customer:"), ["character", "female", "2nd customer", "Hola"]);
+  assert.deepEqual(one("CHARACTER-F the cashier:"), ["character", "female", "the cashier", "Hola"]);
+  assert.deepEqual(one("CHARACTER-F ’Aisha:"), ["character", "female", "Aisha", "Hola"]);
+  const long = one(`CHARACTER-F ${"Ana".repeat(20)}:`);
+  assert.equal(long[2].length, 40);
+  assert.equal(long[3], "Hola");
+});
+
+test("speech that looks like a tag keeps its words", () => {
+  for (const said of ["Helper verbs: <t>haber</t>", "- Helper word: <t>haber</t>", "Character counts here: <t>haber</t>", "Characters: <t>haber</t>"]) {
+    assert.match(who(`NARRATOR-F: Two tips.\n${said}`).map((l) => l[3]).join(" "), new RegExp(said.replace(/^- /, "").split(":")[0]), said);
+  }
+  assert.deepEqual(who("NARRATOR-F Now you try it: <t>uno</t>"), [["narrator", "female", null, "Now you try it: uno"]]);
+  assert.deepEqual(who("CHARACTER-F ¡Mira! Esto: <t>uno</t>")[0].slice(0, 3), ["character", "female", null]);
+});
+
+test("resolvePerson: a short form or a title is the same person, a longer name is another", () => {
+  assert.equal(resolvePerson(["Doña Carmen"], "Carmen"), "Doña Carmen");
+  assert.equal(resolvePerson(["Doña Carmen"], "Dona Carmen"), "Doña Carmen");
+  assert.equal(resolvePerson(["Carmen"], "Doña Carmen"), "Carmen");
+  assert.equal(resolvePerson(["María"], "María José"), "María José");
+  assert.deepEqual(who("CHARACTER-M Officer: <t>a</t>\nCHARACTER-M Officer Li: <t>b</t>\nCHARACTER-M Officer Wang: <t>c</t>").map((l) => l[2]), ["Officer", "Officer Li", "Officer Wang"]);
+  assert.equal(personKey("character:female", "Doña Carmen"), personKey("character:female", "Dona Carmen"));
+});
+
+test("a CAST line with a short name is the person already here, in the parser and on the page", () => {
+  const cast = (age, w) => ({ slot: "character:female", age, who: w });
+  const session = [
+    { role: "master", castNotes: [cast("old", "Doña Carmen, the vendor")], lines: [{ speaker: "character", gender: "female", name: "Doña Carmen" }] },
+    { role: "master", castNotes: [cast("old", "Carmen, the vendor")], lines: [{ speaker: "character", gender: "female" }] },
+  ];
+  assert.deepEqual(sceneCast(session).map((p) => p.key), [personKey("character:female", "Doña Carmen")]);
+  assert.deepEqual([...peopleNow(session)], [personKey("character:female", "Doña Carmen")]);
+  const { people } = peopleIn(session.slice(0, 1));
+  assert.equal(who("CAST: CHARACTER-F old, Carmen, the vendor\nCHARACTER-F: <t>Hola</t>", { people })[0][2], "Doña Carmen");
+  // Someone the CAST line didn't name is not the person before.
+  assert.equal(who("CAST: CHARACTER-F young\nCHARACTER-F: <t>Hola</t>", { people })[0][2], null);
+  assert.equal(who("CAST: CHARACTER-F young, 3rd customer\nCHARACTER-F: <t>Hola</t>", { people })[0][2], "3rd customer");
+});
+
+test("peopleNow is the last entry's people only; heldKey reads an older version's keys", () => {
+  const line = (name) => ({ speaker: "character", gender: "female", name });
+  assert.deepEqual([...peopleNow([{ role: "master", lines: [line("Rosa")] }, { role: "master", lines: [line("Lupe")] }])], ["character:female|lupe"]);
+  assert.equal(peopleNow([{ role: "learner" }]).size, 0);
+  assert.equal(heldKey("sidekick:male|beep the silly robot"), "sidekick:male|");
+  assert.equal(heldKey("character:female|doña carmen"), personKey("character:female", "Doña Carmen"));
+});
+
+test("names cut where the description starts", () => {
+  for (const [from, to] of [["Rosa — the vendor", "Rosa"], ["Rosa - a vendor", "Rosa"], ["Rosa from the bakery", "Rosa"], ["the mother of the bride", "the mother of the bride"], ["“Rosa”, a vendor", "Rosa"], ["Nguyen An Binh", "Nguyen An Binh"], ["Jean-Luc", "Jean-Luc"]]) assert.equal(personName(from), to);
+});
+
+test("a fallback that is the refused voice itself leaves the learner's voice to retry in", () => {
+  assert.equal(speechVoices({ set: { "character:female": "MINE" }, speaker: "character", gender: "female", cast: "ACC", fallback: "ACC" }).retry, "MINE");
 });
