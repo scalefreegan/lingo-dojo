@@ -7,6 +7,7 @@ import { keepPref, readPref } from "../prefs";
 import { answerCard, flagCloze, overrideAnswer, phraseAudio, practiceQueue, practiceStats, transcribeAnswer } from "../practiceApi";
 import { checksWordsHere, scorableText, scorePronunciation, scoresTonesHere } from "../pronunciationApi";
 import { speakItProcessing } from "../../shared/tone-text.ts";
+import { answerWords, recordedAnswer, wasEdited, type SentAnswer } from "../spokenAnswer";
 import { startRecording, type MicProcessing, type Recording } from "../recorder";
 import type {
   PracticeAnswerReply, PracticeAnswerRequest, PracticeItem, PracticeMode, PracticeRating, PracticeSentence, PracticeStatsReply, PracticeVerdict, PronunciationScoreReply,
@@ -1099,11 +1100,14 @@ function SpokenControls({
   busy,
   lang,
   onCheck,
+  editedNote,
   extra,
 }: {
   spoken: Spoken;
   busy: boolean;
   lang?: string;
+  /** Said under the box once the words are changed. */
+  editedNote?: string;
   onCheck: (heard: string, wav: Blob, edited: boolean) => void;
   extra?: ReactNode;
 }) {
@@ -1111,7 +1115,7 @@ function SpokenControls({
   return (
     <>
       {state.step === "heard" ? (
-        <HeardAnswer state={state} busy={busy} lang={lang} onRecordAgain={() => void spoken.record()} onCheck={onCheck} />
+        <HeardAnswer state={state} busy={busy} lang={lang} editedNote={editedNote} onRecordAgain={() => void spoken.record()} onCheck={onCheck} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {state.step === "recording" ? (
@@ -1141,65 +1145,80 @@ function SpokenControls({
 }
 
 /**
- * What the recording was transcribed as: a plain, editable text box, not a
- * verdict, since the transcriber can mishear a word with no second chance
- * once Check is pressed. Fixing it just replaces what is sent as the
- * answer; the recording itself is unchanged. A new take (Record again)
- * replaces whatever was being edited. `edited` tells the caller the text no
- * longer matches what was heard (SpeakCard then leaves the recording's
- * pronunciation unchecked).
+ * What the recording was transcribed as, in a box, since the transcriber can
+ * mishear: Check sends the box's words, and says whether they were changed
+ * (SpeakCard then leaves the recording's pronunciation unchecked). Focus is
+ * on Check, not the box: most takes need no correction, and on a phone the
+ * keyboard would cover the card. Record again unmounts this, so each take
+ * starts from what was heard.
  */
 function HeardAnswer({
   state,
   busy,
   lang,
+  editedNote,
   onRecordAgain,
   onCheck,
 }: {
   state: { text: string; wav: Blob };
   busy: boolean;
   lang?: string;
+  editedNote?: string;
   onRecordAgain: () => void;
   onCheck: (heard: string, wav: Blob, edited: boolean) => void;
 }) {
   const [text, setText] = useState(state.text);
-  // A new take replaces whatever was being edited: adjusted during render
-  // (React's pattern for state keyed to a changed prop), not an effect.
-  const [forWav, setForWav] = useState(state.wav);
-  if (state.wav !== forWav) {
-    setForWav(state.wav);
-    setText(state.text);
-  }
-  const trimmed = text.trim();
-  function check(e: FormEvent) {
-    e.preventDefault();
-    if (!trimmed || busy) return;
-    onCheck(trimmed, state.wav, trimmed !== state.text.trim());
+  const words = answerWords(text);
+  const edited = wasEdited(state.text, text);
+  function check() {
+    if (words && !busy) onCheck(words, state.wav, edited);
   }
   return (
-    <form onSubmit={check} className="flex flex-col gap-2" data-testid="practice-heard">
-      <label className={`${fine} flex flex-col gap-1 text-fg-2`} htmlFor="practice-heard-input">
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        check();
+      }}
+      className="flex flex-col gap-2"
+      data-testid="practice-heard"
+    >
+      <label className={`${fine} text-fg-2`} htmlFor="practice-heard-input">
         Heard (fix it if it misheard you):
-        <input
-          id="practice-heard-input"
-          className={inputClass}
-          value={text}
-          maxLength={300}
-          autoFocus
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          lang={lang}
-          onChange={(e) => setText(e.target.value)}
-          disabled={busy}
-          data-testid="practice-heard-input"
-        />
       </label>
+      {/* A textarea so a sentence wraps. Read-only, not disabled, while
+          busy: a failed Check then leaves the caret where it was. */}
+      <textarea
+        id="practice-heard-input"
+        className={`${inputClass} field-sizing-content max-h-48 resize-none text-lg!`}
+        rows={2}
+        value={text}
+        maxLength={300}
+        autoComplete="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        lang={lang}
+        dir="auto"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          // Enter while an input method is composing picks its candidate
+          // (229: Safari ends the composition before the key arrives).
+          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+          e.preventDefault();
+          check();
+        }}
+        readOnly={busy}
+        data-testid="practice-heard-input"
+      />
+      {edited && editedNote && (
+        <p className={`${fine} text-fg-3`} role="status">
+          {editedNote}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="primary" disabled={busy || !trimmed}>
+        <Button autoFocus type="submit" variant="primary" disabled={busy || !words}>
           {busy ? "Checking…" : "Check"}
         </Button>
-        <Button type="button" disabled={busy} onClick={onRecordAgain}>
+        <Button disabled={busy} onClick={onRecordAgain}>
           Record again
         </Button>
       </div>
@@ -1232,10 +1251,12 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
   // matter, as in a voice turn.
   const spoken = useSpokenAnswer(answer, speakItProcessing(locale, item.text));
   const [typing, setTyping] = useState(false);
-  // The recording of the answer sent, for its tone check.
-  const [take, setTake] = useState<Blob | null>(null);
-  // The answer sent was typed over what was heard: the result says so.
-  const [corrected, setCorrected] = useState(false);
+  // The answers sent (more than one only after a failed Check), and the one
+  // the result is about. An edited one is graded on its words alone: its
+  // recording's tones or words are neither checked nor shown.
+  const [sent, setSent] = useState<SentAnswer[]>([]);
+  const { answer: recorded, superseded } = recordedAnswer(sent, answer.result);
+  const take = recorded && !recorded.edited ? recorded.take : null;
   // Its tone check (Mandarin), made before the answer is sent (stage 3,
   // ld-ne0.4): the server holds its live-bar flags for this submit, and
   // the grade may then count right words with a clear tone miss as a miss.
@@ -1265,10 +1286,7 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
     [],
   );
   async function check(heard: string, wav: Blob, edited: boolean) {
-    // An edited answer is graded on its words alone: with no take, neither
-    // the tones nor the words of the recording are checked or shown.
-    setTake(edited ? null : wav);
-    setCorrected(edited);
+    setSent((s) => [...s, { text: heard, edited, take: wav }]);
     let held = false;
     if (!edited && scoresTonesHere(locale) && scorableText(item.text)) {
       let got = preRef.current?.take === wav ? preRef.current : null;
@@ -1319,6 +1337,7 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
             busy={busy || scoring}
             lang={item.lang || undefined}
             onCheck={(heard, wav, edited) => void check(heard, wav, edited)}
+            editedNote={(scoresTonesHere(locale) && scorableText(item.text)) || checksWordsHere(locale, item.text) ? "Edited, so only the words are graded: no pronunciation check." : undefined}
             extra={
               <>
                 <Button variant="ghost" className="px-2 py-1 text-sm" disabled={!idle} onClick={() => setTyping(true)}>
@@ -1344,7 +1363,8 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
           answer={answer}
           last={last}
           onNext={onNext}
-          how={typing || corrected ? "wrote" : "said"}
+          how={typing || recorded?.edited ? "wrote" : "said"}
+          superseded={!typing && superseded}
           play={phrasePlayer}
           extra={!typing && take ? scoresTonesHere(locale) ? <SpokenTones pre={pre && pre.take === take ? pre : null} result={result} locale={locale} model={modelPlayer} /> : <SpokenWords take={take} result={result} locale={locale} model={modelPlayer} /> : undefined}
         />
@@ -1420,8 +1440,9 @@ function ClozeCard({ item, languageName, locale, speechProblem, answer, last, on
   // A said cloze is never checked for tones: only its words matter.
   const spoken = useSpokenAnswer(answer, "conversation");
   const [saying, setSaying] = useState(false);
-  // As in SpeakCard: the answer sent was typed over what was heard.
-  const [corrected, setCorrected] = useState(false);
+  // As in SpeakCard: the spoken answers sent, and the one recorded.
+  const [sent, setSent] = useState<SentAnswer[]>([]);
+  const { answer: recorded, superseded } = recordedAnswer(sent, answer.result);
   const [flag, setFlag] = useState<"idle" | "busy" | "done">("idle");
   const [flagError, setFlagError] = useState<string | null>(null);
   const { busy, result } = answer;
@@ -1502,8 +1523,8 @@ function ClozeCard({ item, languageName, locale, speechProblem, answer, last, on
             spoken={spoken}
             busy={busy}
             lang={item.lang || undefined}
-            onCheck={(heard, _wav, edited) => {
-              setCorrected(edited);
+            onCheck={(heard, wav, edited) => {
+              setSent((s) => [...s, { text: heard, edited, take: wav }]);
               void answer.submit({ answer: heard, spoken: true });
             }}
             extra={
@@ -1523,7 +1544,7 @@ function ClozeCard({ item, languageName, locale, speechProblem, answer, last, on
         </div>
       )}
       {!result && flag !== "done" && flagRow}
-      {result && <Result result={result} item={item} locale={locale} answer={answer} last={last} onNext={onNext} how={saying && !corrected ? "said" : "wrote"} />}
+      {result && <Result result={result} item={item} locale={locale} answer={answer} last={last} onNext={onNext} how={saying && !recorded?.edited ? "said" : "wrote"} superseded={saying && superseded} />}
       {result && flagRow}
     </>
   );
@@ -1556,6 +1577,7 @@ function Result({
   last,
   onNext,
   how = "wrote",
+  superseded = false,
   extra,
   play,
 }: {
@@ -1567,6 +1589,8 @@ function Result({
   onNext: (answered: PracticeAnswerReply | null) => void;
   /** How the answer was given: typed, a picked choice, or said aloud. */
   how?: "wrote" | "picked" | "said";
+  /** The answer recorded is an earlier one, not the last sent. */
+  superseded?: boolean;
   /** Shown under the card's two sides (a flashcard's sentence). */
   extra?: ReactNode;
   /** A Play button under the phrase (flashcard and speak-it; the listening
@@ -1596,7 +1620,9 @@ function Result({
       {extra}
       {result.replayed && (
         <p className={`${fine} text-fg-3`} data-testid="practice-replayed">
-          This answer was already recorded (it was sent twice); nothing new was saved.
+          {superseded
+            ? "Your earlier answer had already been recorded, so the changed one wasn't saved. Pick your own grade if this one is wrong."
+            : "This answer was already recorded (it was sent twice); nothing new was saved."}
         </p>
       )}
       {result.alternateAdded && <p className={`${fine} text-fg-3`}>Saved as another way to say it: next time it counts as exact.</p>}
