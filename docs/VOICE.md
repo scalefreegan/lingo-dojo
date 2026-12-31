@@ -2702,7 +2702,8 @@ couldn't play; and on the card, a microphone problem. A tap opens the
 syllable's picture: the textbook shape dashed against what was heard, the
 learner's own take (the blob in memory) and the model sound.
 
-- **Practice speak-it**: the recording is scored against the phrase's
+- **Practice speak-it** (never an answer corrected by hand, ld-vco6:
+  graded on its words alone): the recording is scored against the phrase's
   words when the phrase is scorable, since stage 3 *before* the answer is
   sent (with `phrase` and `submit`: §Tones after the session), and its
   marks are shown once the grade is not "wrong" (a wrong answer said other
@@ -3237,7 +3238,7 @@ a share (the engine doesn't judge them).
   is the table of every day's counts. Hidden while the window has no
   checks at all. At most 20,000 rows are read (`TREND_MAX_ROWS`).
 - **Practice feed.** Speak-it now scores the recording *before* sending the
-  answer, with the card's `phrase` and the answer's `submit` id. The score
+  answer (unless what was heard was edited: no check, no `tones`), with the card's `phrase` and the answer's `submit` id. The score
   route keeps the live bar's flags (`liveFlags` + `flagNote`, the strict
   high-precision bar of a conversation turn, never the engine's plain
   `off`) in memory for that submit (`toneReview.ts`: one per learner and
@@ -3434,8 +3435,8 @@ sounds beyond Mandarin (366 live replies, 13 locales, macOS voices only).
   span for that word, ±80 ms, from Azure's timing, played from the blob in
   memory) and **🔊 Model** (the phrase's existing audio). The rules keep a
   `weakSounds` list for a locale the proof later shows to be reliable.
-- **Where.** Practice speak-it (after a grade that isn't wrong; grading is
-  unchanged) and the Phrase bank's phrase card (**Say it, check it**,
+- **Where.** Practice speak-it (after a grade that isn't wrong, and never for
+  an answer edited by hand; grading is unchanged) and the Phrase bank's phrase card (**Say it, check it**,
   adults only). `web/src/components/WordCheck.tsx`, `useWordScore.ts`.
 - **Kids.** The recording may go to Azure as stage 1's does; the reply has
   each word's place only (no verdict, score or timing) and `nudge` when
