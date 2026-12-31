@@ -2238,8 +2238,11 @@ holds; this adds two drills and a mode picker.
   `POST /api/practice/transcribe`, which answers `{text}` and records
   nothing. It transcribes in the language's locale with the user's
   speech-to-text provider and **no keyterms** (nothing about the card
-  reaches the recogniser). The page shows what was heard; Check sends it
-  as the answer (`drill: speak`), Record again throws it away. So a
+  reaches the recogniser). The page shows what was heard in a text box, so
+  a mishearing can be corrected by hand (ld-vco6; a said cloze too); Check
+  sends the box's text as the answer (`drill: speak`), Record again throws
+  it away. A corrected answer is graded on its words alone: no tone check,
+  no word check. The review doesn't record that it was corrected. So a
   blocked or missing microphone, an empty recording, nothing heard
   (`text: ""`), a provider failure (502) or a mishearing never becomes a
   review, and the server refuses an empty `speak` answer (400). The match

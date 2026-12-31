@@ -1091,26 +1091,27 @@ function useSpokenAnswer(answer: Answer, processing: MicProcessing) {
 
 type Spoken = ReturnType<typeof useSpokenAnswer>;
 
-/** Record / Stop with a level meter, and what was heard with Check and
- *  Record again. `extra` goes beside Record (the drill's other ways out). */
-function SpokenControls({ spoken, busy, lang, onCheck, extra }: { spoken: Spoken; busy: boolean; lang?: string; onCheck: (heard: string, wav: Blob) => void; extra?: ReactNode }) {
+/** Record / Stop with a level meter, and what was heard, editable, with
+ *  Check and Record again. `extra` goes beside Record (the drill's other
+ *  ways out). */
+function SpokenControls({
+  spoken,
+  busy,
+  lang,
+  onCheck,
+  extra,
+}: {
+  spoken: Spoken;
+  busy: boolean;
+  lang?: string;
+  onCheck: (heard: string, wav: Blob, edited: boolean) => void;
+  extra?: ReactNode;
+}) {
   const { state, problem } = spoken;
   return (
     <>
       {state.step === "heard" ? (
-        <div className="flex flex-col gap-2" data-testid="practice-heard">
-          <p className="rounded-xl bg-raised px-3 py-2 text-lg text-fg" lang={lang}>
-            Heard: “{state.text}”
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button autoFocus variant="primary" disabled={busy} onClick={() => onCheck(state.text, state.wav)}>
-              {busy ? "Checking…" : "Check"}
-            </Button>
-            <Button disabled={busy} onClick={() => void spoken.record()}>
-              Record again
-            </Button>
-          </div>
-        </div>
+        <HeardAnswer state={state} busy={busy} lang={lang} onRecordAgain={() => void spoken.record()} onCheck={onCheck} />
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           {state.step === "recording" ? (
@@ -1139,6 +1140,73 @@ function SpokenControls({ spoken, busy, lang, onCheck, extra }: { spoken: Spoken
   );
 }
 
+/**
+ * What the recording was transcribed as: a plain, editable text box, not a
+ * verdict, since the transcriber can mishear a word with no second chance
+ * once Check is pressed. Fixing it just replaces what is sent as the
+ * answer; the recording itself is unchanged. A new take (Record again)
+ * replaces whatever was being edited. `edited` tells the caller the text no
+ * longer matches what was heard (SpeakCard then leaves the recording's
+ * pronunciation unchecked).
+ */
+function HeardAnswer({
+  state,
+  busy,
+  lang,
+  onRecordAgain,
+  onCheck,
+}: {
+  state: { text: string; wav: Blob };
+  busy: boolean;
+  lang?: string;
+  onRecordAgain: () => void;
+  onCheck: (heard: string, wav: Blob, edited: boolean) => void;
+}) {
+  const [text, setText] = useState(state.text);
+  // A new take replaces whatever was being edited: adjusted during render
+  // (React's pattern for state keyed to a changed prop), not an effect.
+  const [forWav, setForWav] = useState(state.wav);
+  if (state.wav !== forWav) {
+    setForWav(state.wav);
+    setText(state.text);
+  }
+  const trimmed = text.trim();
+  function check(e: FormEvent) {
+    e.preventDefault();
+    if (!trimmed || busy) return;
+    onCheck(trimmed, state.wav, trimmed !== state.text.trim());
+  }
+  return (
+    <form onSubmit={check} className="flex flex-col gap-2" data-testid="practice-heard">
+      <label className={`${fine} flex flex-col gap-1 text-fg-2`} htmlFor="practice-heard-input">
+        Heard (fix it if it misheard you):
+        <input
+          id="practice-heard-input"
+          className={inputClass}
+          value={text}
+          maxLength={300}
+          autoFocus
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          lang={lang}
+          onChange={(e) => setText(e.target.value)}
+          disabled={busy}
+          data-testid="practice-heard-input"
+        />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="primary" disabled={busy || !trimmed}>
+          {busy ? "Checking…" : "Check"}
+        </Button>
+        <Button type="button" disabled={busy} onClick={onRecordAgain}>
+          Record again
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 /** A take's tone check (speak-it, stage 3): the reply, or why there is
  *  none (failed, or not in time). */
 type TakeCheck = { take: Blob; reply: PronunciationScoreReply | null; message: string | null; late?: boolean };
@@ -1146,16 +1214,17 @@ type TakeCheck = { take: Blob; reply: PronunciationScoreReply | null; message: s
 /**
  * Speak-it: the meaning shown, the learner says the words. The recording
  * is transcribed (with no hint of the expected answer), what was heard is
- * shown, and only Check records it: a mishearing can be recorded again,
- * and a blocked microphone, an empty recording or a failed transcription
- * never becomes a review. "Type it instead" makes it a typed produce
- * flashcard. For Mandarin, Check first checks the recording's tones (at
- * most TONE_WAIT_MS, once per take) and then sends the answer: right words
- * with a syllable flagged at the live bar are a miss, with "I said it
- * right" (stage 3, ToneMissNote); the marks are shown on the phrase
- * (SpokenTones). In a language the word check covers, its words are
- * checked once the answer is graded (SpokenWords, ld-ne0.16), which never
- * changes the grade.
+ * shown editable, and only Check records it: a transcript that misheard a
+ * word can be fixed by hand or the take recorded again, and a blocked
+ * microphone, an empty recording or a failed transcription never becomes a
+ * review. "Type it instead" makes it a typed produce flashcard. For
+ * Mandarin, Check first checks the recording's tones (at most TONE_WAIT_MS,
+ * once per take) and then sends the answer: right words with a syllable flagged at the live
+ * bar are a miss, with "I said it right" (stage 3, ToneMissNote); the marks
+ * are shown on the phrase (SpokenTones). In a language the word check
+ * covers, its words are checked once the answer is graded (SpokenWords,
+ * ld-ne0.16), which never changes the grade. An edited answer gets neither
+ * check: it is graded on its words alone.
  */
 function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardProps) {
   // Raw for the tone check where there will be one (Mandarin, a phrase it
@@ -1165,6 +1234,8 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
   const [typing, setTyping] = useState(false);
   // The recording of the answer sent, for its tone check.
   const [take, setTake] = useState<Blob | null>(null);
+  // The answer sent was typed over what was heard: the result says so.
+  const [corrected, setCorrected] = useState(false);
   // Its tone check (Mandarin), made before the answer is sent (stage 3,
   // ld-ne0.4): the server holds its live-bar flags for this submit, and
   // the grade may then count right words with a clear tone miss as a miss.
@@ -1193,10 +1264,13 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
     },
     [],
   );
-  async function check(heard: string, wav: Blob) {
-    setTake(wav);
+  async function check(heard: string, wav: Blob, edited: boolean) {
+    // An edited answer is graded on its words alone: with no take, neither
+    // the tones nor the words of the recording are checked or shown.
+    setTake(edited ? null : wav);
+    setCorrected(edited);
     let held = false;
-    if (scoresTonesHere(locale) && scorableText(item.text)) {
+    if (!edited && scoresTonesHere(locale) && scorableText(item.text)) {
       let got = preRef.current?.take === wav ? preRef.current : null;
       if (!got) {
         const ctrl = new AbortController();
@@ -1244,7 +1318,7 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
             spoken={spoken}
             busy={busy || scoring}
             lang={item.lang || undefined}
-            onCheck={(heard, wav) => void check(heard, wav)}
+            onCheck={(heard, wav, edited) => void check(heard, wav, edited)}
             extra={
               <>
                 <Button variant="ghost" className="px-2 py-1 text-sm" disabled={!idle} onClick={() => setTyping(true)}>
@@ -1270,7 +1344,7 @@ function SpeakCard({ item, languageName, locale, answer, last, onNext }: CardPro
           answer={answer}
           last={last}
           onNext={onNext}
-          how={typing ? "wrote" : "said"}
+          how={typing || corrected ? "wrote" : "said"}
           play={phrasePlayer}
           extra={!typing && take ? scoresTonesHere(locale) ? <SpokenTones pre={pre && pre.take === take ? pre : null} result={result} locale={locale} model={modelPlayer} /> : <SpokenWords take={take} result={result} locale={locale} model={modelPlayer} /> : undefined}
         />
@@ -1346,6 +1420,8 @@ function ClozeCard({ item, languageName, locale, speechProblem, answer, last, on
   // A said cloze is never checked for tones: only its words matter.
   const spoken = useSpokenAnswer(answer, "conversation");
   const [saying, setSaying] = useState(false);
+  // As in SpeakCard: the answer sent was typed over what was heard.
+  const [corrected, setCorrected] = useState(false);
   const [flag, setFlag] = useState<"idle" | "busy" | "done">("idle");
   const [flagError, setFlagError] = useState<string | null>(null);
   const { busy, result } = answer;
@@ -1426,7 +1502,10 @@ function ClozeCard({ item, languageName, locale, speechProblem, answer, last, on
             spoken={spoken}
             busy={busy}
             lang={item.lang || undefined}
-            onCheck={(heard) => void answer.submit({ answer: heard, spoken: true })}
+            onCheck={(heard, _wav, edited) => {
+              setCorrected(edited);
+              void answer.submit({ answer: heard, spoken: true });
+            }}
             extra={
               <Button
                 variant="ghost"
@@ -1444,7 +1523,7 @@ function ClozeCard({ item, languageName, locale, speechProblem, answer, last, on
         </div>
       )}
       {!result && flag !== "done" && flagRow}
-      {result && <Result result={result} item={item} locale={locale} answer={answer} last={last} onNext={onNext} how={saying ? "said" : "wrote"} />}
+      {result && <Result result={result} item={item} locale={locale} answer={answer} last={last} onNext={onNext} how={saying && !corrected ? "said" : "wrote"} />}
       {result && flagRow}
     </>
   );
